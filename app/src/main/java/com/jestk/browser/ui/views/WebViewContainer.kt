@@ -2,10 +2,7 @@ package com.jestk.browser.ui.views
 
 import android.content.Context
 import android.content.MutableContextWrapper
-import android.view.View
-import android.view.ViewGroup
 import android.webkit.WebView
-import android.widget.FrameLayout
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.animateColorAsState
@@ -17,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -29,29 +27,21 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
-import com.jestk.browser.engine.JestkWebViewClient
+import com.jestk.browser.domain.model.BrowserTab
 import com.jestk.browser.engine.NestedWebView
 import com.jestk.browser.engine.WebViewPool
 import com.jestk.browser.engine.profileNameFor
 import com.jestk.browser.engine.warmUp
-import com.jestk.browser.engine.webPrefsFor
 import com.jestk.browser.ui.components.SnapshotImage
 import com.jestk.browser.ui.theme.DynamicBarColors
 import com.jestk.browser.ui.theme.LocalIsDarkTheme
 import com.jestk.browser.ui.viewmodel.BrowserUiEvent
 import com.jestk.browser.ui.viewmodel.BrowserUiState
 import com.jestk.browser.ui.viewmodel.FirstPaintPlaceholder
-import com.jestk.browser.ui.viewmodel.ReloadTab
 import com.jestk.browser.util.LocalVibrationFeedback
+import com.jestk.browser.util.VibrationFeedback
 import com.jestk.browser.util.findActivity
 
-/**
- * Hosts the WebView of one tab.
- *
- * The body is deliberately split into small pieces: as a single function the generated JVM
- * method exceeded the 64 KB limit and the Kotlin back-end crashed with
- * "Couldn't transform method node". Keep every piece small when editing.
- */
 @Composable
 fun WebViewContainer(
     tabId: String,
@@ -64,12 +54,16 @@ fun WebViewContainer(
 ) {
     val isDark = LocalIsDarkTheme.current
     val vibration = LocalVibrationFeedback.current
-    val currentUiState by rememberUpdatedState(uiState)
-    val currentOnEvent by rememberUpdatedState(onEvent)
-    val currentTab = remember(tabId, uiState.tabs) { uiState.tabs.find { it.id == tabId } }
+    val currentUiState = rememberUpdatedState(uiState)
+    val currentOnEvent = rememberUpdatedState(onEvent)
+    val currentActiveTabId = rememberUpdatedState(tabId)
+    val currentIsDark = rememberUpdatedState(isDark)
+    val currentShouldIntercept = rememberUpdatedState(shouldInterceptForCleanPlayer)
+    val currentTab = remember(tabId, uiState.tabs) {
+        uiState.tabs.find { it.id == tabId }
+    }
     val targetUrl = currentTab?.url ?: (if (uiState.activeTabId == tabId) uiState.currentUrl else "")
 
-    val scope = rememberCoroutineScope()
     val primaryColor = MaterialTheme.colorScheme.primary.toArgb()
     val surfaceColor = MaterialTheme.colorScheme.surfaceContainerHigh.toArgb()
 
@@ -77,45 +71,159 @@ fun WebViewContainer(
     HoldPageStill(viewportPadding.top) { webViewPool.getWebView(tabId) as? NestedWebView }
     RevealFocusedFieldAboveKeyboard(viewportPadding.bottom) { webViewPool.getWebView(tabId) }
 
+    WarmUpWebViewEffect(
+        currentTab = currentTab,
+        currentUiState = currentUiState,
+        webViewPool = webViewPool,
+    )
+
+    val clientDeps = rememberWebViewClientDeps(
+        webViewPool = webViewPool,
+        currentUiState = currentUiState,
+        currentOnEvent = currentOnEvent,
+        currentIsDark = currentIsDark,
+        currentShouldIntercept = currentShouldIntercept,
+        liveUiState = liveUiState,
+    )
+    val configureWebView = rememberWebViewConfigurer(
+        clientDeps = clientDeps,
+        currentOnEvent = currentOnEvent,
+    )
+
+    val siteBackgroundBrush = rememberSiteBackgroundBrush(
+        uiState = uiState,
+        currentTab = currentTab,
+        isDark = isDark,
+    )
+    val contentModifier = pageViewportModifier(viewportPadding)
+    val isHome = currentUiState.value.isHome
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(siteBackgroundBrush),
+    ) {
+        Box(modifier = contentModifier) {
+            WebViewHostContent(
+                tabId = tabId,
+                targetUrl = targetUrl,
+                currentTab = currentTab,
+                webViewPool = webViewPool,
+                uiState = uiState,
+                isHome = isHome,
+                primaryColor = primaryColor,
+                surfaceColor = surfaceColor,
+                vibration = vibration,
+                currentUiState = currentUiState,
+                currentOnEvent = currentOnEvent,
+                currentActiveTabId = currentActiveTabId,
+                configureWebView = configureWebView,
+            )
+            WebViewSnapshotOverlay(
+                visible = !isHome && uiState.activeTabId == tabId &&
+                    uiState.firstPaintPlaceholder == FirstPaintPlaceholder.SNAPSHOT,
+                snapshotPath = currentTab?.snapshotPath,
+            )
+        }
+    }
+}
+
+@Composable
+private fun WarmUpWebViewEffect(
+    currentTab: BrowserTab?,
+    currentUiState: State<BrowserUiState>,
+    webViewPool: WebViewPool,
+) {
     val context = LocalContext.current
     // After the first frame: spawn the renderer and prepare a spare WebView for the next tab.
     LaunchedEffect(Unit) {
         withFrameNanos { }
         val activity = context.findActivity() ?: return@LaunchedEffect
-        val workspaceId = currentTab?.workspaceId ?: currentUiState.activeWorkspaceId
-        val profileName = profileNameFor(currentTab, currentUiState.workspaces, workspaceId)
+        val state = currentUiState.value
+        val workspaceId = currentTab?.workspaceId ?: state.activeWorkspaceId
+        val profileName = profileNameFor(currentTab, state.workspaces, workspaceId)
         webViewPool.warmUp(activity, profileName)
     }
+}
 
-    val currentIsDark by rememberUpdatedState(isDark)
-    val currentShouldInterceptForCleanPlayer by rememberUpdatedState(shouldInterceptForCleanPlayer)
-    val clientDeps = remember(webViewPool) {
+@Composable
+private fun rememberWebViewClientDeps(
+    webViewPool: WebViewPool,
+    currentUiState: State<BrowserUiState>,
+    currentOnEvent: State<(BrowserUiEvent) -> Unit>,
+    currentIsDark: State<Boolean>,
+    currentShouldIntercept: State<(String) -> Boolean>,
+    liveUiState: (() -> BrowserUiState)?,
+): WebViewClientDeps {
+    val scope = rememberCoroutineScope()
+    return remember(webViewPool) {
         WebViewClientDeps(
             webViewPool = webViewPool,
             // WebView callbacks run on other threads right after an event: they must read the
             // ViewModel's live state, not the last composed one (Proceed on a block page updates
             // the allowance and loads the URL in the same call).
-            uiState = { liveUiState?.invoke() ?: currentUiState },
-            onEvent = { currentOnEvent(it) },
-            isDark = { currentIsDark },
-            shouldInterceptForCleanPlayer = { currentShouldInterceptForCleanPlayer(it) },
+            uiState = { liveUiState?.invoke() ?: currentUiState.value },
+            onEvent = { currentOnEvent.value(it) },
+            isDark = { currentIsDark.value },
+            shouldInterceptForCleanPlayer = { currentShouldIntercept.value(it) },
             scope = scope,
         )
     }
+}
 
-    val configureWebView = remember(webViewPool) {
-        webViewConfigurer(webViewPool, clientDeps, currentOnEvent)
+@Composable
+private fun rememberWebViewConfigurer(
+    clientDeps: WebViewClientDeps,
+    currentOnEvent: State<(BrowserUiEvent) -> Unit>,
+): (WebView, String, Context) -> Unit = remember(clientDeps) {
+    { wv, forTabId, act ->
+        (wv.context as? MutableContextWrapper)?.baseContext = act
+        wv.isFocusable = true
+        wv.isFocusableInTouchMode = true
+        wv.installLongClickContextMenu { currentOnEvent.value(it) }
+
+        wv.setOnScrollChangeListener { v, _, scrollY, _, oldScrollY ->
+            val dy = scrollY - oldScrollY
+            if ((v as? NestedWebView)?.isUnaskedScroll(dy) == true) return@setOnScrollChangeListener
+            val viewportHeight = if (v.height > 0) v.height else v.resources.displayMetrics.heightPixels
+            val scrollThreshold = viewportHeight / 2
+            val crossedThreshold = (oldScrollY > scrollThreshold && scrollY <= scrollThreshold) ||
+                (oldScrollY <= scrollThreshold && scrollY > scrollThreshold)
+            if (kotlin.math.abs(dy) > 8 || scrollY <= 0 || crossedThreshold) {
+                currentOnEvent.value(
+                    BrowserUiEvent.OnWebScroll(
+                        deltaY = dy.toFloat(),
+                        scrollY = scrollY,
+                        viewportHeight = viewportHeight,
+                    ),
+                )
+            }
+        }
+
+        if (wv.tag != forTabId || wv.webChromeClient == null) {
+            bindWebViewClients(wv, forTabId, clientDeps)
+        }
     }
+}
 
-    val isHome = uiState.isHome
-    val isHomeOrNeutral = isHome || uiState.isSettingsVisible || uiState.isDownloadsVisible ||
+@Composable
+private fun rememberSiteBackgroundBrush(
+    uiState: BrowserUiState,
+    currentTab: BrowserTab?,
+    isDark: Boolean,
+): Brush {
+    val resolvedTopColor = uiState.activeTopThemeColor ?: currentTab?.topThemeColor
+    val resolvedBottomColor = uiState.activeBottomThemeColor ?: currentTab?.bottomThemeColor
+    val isHomeOrNeutral = uiState.isHome ||
+        uiState.isSettingsVisible ||
+        uiState.isDownloadsVisible ||
         uiState.shownCertificateError != null
 
     val resolvedColors = DynamicBarColors.resolve(
         isDark = isDark,
         isHomeOrNeutralScreen = isHomeOrNeutral,
-        topThemeColor = uiState.activeTopThemeColor ?: currentTab?.topThemeColor,
-        bottomThemeColor = uiState.activeBottomThemeColor ?: currentTab?.bottomThemeColor,
+        topThemeColor = resolvedTopColor,
+        bottomThemeColor = resolvedBottomColor,
         defaultBg = MaterialTheme.colorScheme.surface,
     )
 
@@ -130,8 +238,7 @@ fun WebViewContainer(
         label = "WebViewContainerBottomBg",
     )
 
-    val contentModifier = pageViewportModifier(viewportPadding)
-    val siteBackgroundBrush = remember(animatedTopBg, animatedBottomBg) {
+    return remember(animatedTopBg, animatedBottomBg) {
         Brush.verticalGradient(
             0.0f to animatedTopBg,
             0.5f to animatedTopBg,
@@ -139,115 +246,54 @@ fun WebViewContainer(
             1.0f to animatedBottomBg,
         )
     }
-
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(siteBackgroundBrush),
-    ) {
-        Box(modifier = contentModifier) {
-            PageWebViewHost(
-                tabId = tabId,
-                webViewPool = webViewPool,
-                uiState = uiState,
-                targetUrl = targetUrl,
-                isHome = isHome,
-                primaryColor = primaryColor,
-                surfaceColor = surfaceColor,
-                configureWebView = configureWebView,
-                stateProvider = { currentUiState },
-                onEvent = { currentOnEvent(it) },
-                onConfirmVibration = { vibration.confirm() },
-            )
-            FirstPaintSnapshotOverlay(
-                visible = !isHome && uiState.activeTabId == tabId &&
-                    uiState.firstPaintPlaceholder == FirstPaintPlaceholder.SNAPSHOT,
-                snapshotPath = currentTab?.snapshotPath,
-            )
-        }
-    }
 }
 
-/**
- * Wires a freshly created WebView: context rebinding, long-press menu, scroll events and the
- * client binder. Kept out of the composable body so the generated method stays small.
- */
-private fun webViewConfigurer(
-    webViewPool: WebViewPool,
-    clientDeps: WebViewClientDeps,
-    onEvent: (BrowserUiEvent) -> Unit,
-): (WebView, String, Context) -> Unit = { wv, forTabId, act ->
-    (wv.context as? MutableContextWrapper)?.baseContext = act
-    wv.isFocusable = true
-    wv.isFocusableInTouchMode = true
-    wv.installLongClickContextMenu { onEvent(it) }
-
-    wv.setOnScrollChangeListener { v, _, scrollY, _, oldScrollY ->
-        val dy = scrollY - oldScrollY
-        if ((v as? NestedWebView)?.isUnaskedScroll(dy) == true) return@setOnScrollChangeListener
-        val viewportHeight = if (v.height > 0) v.height else v.resources.displayMetrics.heightPixels
-        val scrollThreshold = viewportHeight / 2
-        val crossedThreshold = (oldScrollY > scrollThreshold && scrollY <= scrollThreshold) ||
-            (oldScrollY <= scrollThreshold && scrollY > scrollThreshold)
-        if (kotlin.math.abs(dy) > 8 || scrollY <= 0 || crossedThreshold) {
-            onEvent(
-                BrowserUiEvent.OnWebScroll(
-                    deltaY = dy.toFloat(),
-                    scrollY = scrollY,
-                    viewportHeight = viewportHeight,
-                ),
-            )
-        }
-    }
-
-    if (wv.tag != forTabId || wv.webChromeClient == null) {
-        bindWebViewClients(wv, forTabId, clientDeps)
-    }
-}
-
-/** The pull-to-refresh host that owns the tab's WebView. */
 @Composable
-private fun PageWebViewHost(
+private fun WebViewHostContent(
     tabId: String,
+    targetUrl: String,
+    currentTab: BrowserTab?,
     webViewPool: WebViewPool,
     uiState: BrowserUiState,
-    targetUrl: String,
     isHome: Boolean,
     primaryColor: Int,
     surfaceColor: Int,
+    vibration: VibrationFeedback,
+    currentUiState: State<BrowserUiState>,
+    currentOnEvent: State<(BrowserUiEvent) -> Unit>,
+    currentActiveTabId: State<String>,
     configureWebView: (WebView, String, Context) -> Unit,
-    stateProvider: () -> BrowserUiState,
-    onEvent: (BrowserUiEvent) -> Unit,
-    onConfirmVibration: () -> Unit,
 ) {
     AndroidView<SwipeRefreshLayout>(
         factory = { ctx ->
-            createPageSwipeRefresh(
+            createSwipeRefreshHost(
                 ctx = ctx,
                 tabId = tabId,
+                targetUrl = targetUrl,
+                currentTab = currentTab,
                 webViewPool = webViewPool,
+                isHome = isHome,
                 primaryColor = primaryColor,
                 surfaceColor = surfaceColor,
-                isHome = isHome,
-                targetUrl = targetUrl,
+                vibration = vibration,
+                currentUiState = currentUiState,
+                currentOnEvent = currentOnEvent,
+                currentActiveTabId = currentActiveTabId,
                 configureWebView = configureWebView,
-                stateProvider = stateProvider,
-                onEvent = onEvent,
-                onConfirmVibration = onConfirmVibration,
             )
         },
         update = { swipeRefresh ->
-            updatePageSwipeRefresh(
+            updateSwipeRefreshHost(
                 swipeRefresh = swipeRefresh,
-                uiState = uiState,
                 tabId = tabId,
+                targetUrl = targetUrl,
                 webViewPool = webViewPool,
+                uiState = uiState,
+                isHome = isHome,
                 primaryColor = primaryColor,
                 surfaceColor = surfaceColor,
-                isHome = isHome,
-                targetUrl = targetUrl,
+                vibration = vibration,
                 configureWebView = configureWebView,
-                onConfirmVibration = onConfirmVibration,
             )
         },
         onReset = { swipeRefresh ->
@@ -257,9 +303,13 @@ private fun PageWebViewHost(
     )
 }
 
-/** Last-frame snapshot that covers the viewport until Chromium paints again. */
 @Composable
-private fun FirstPaintSnapshotOverlay(visible: Boolean, snapshotPath: String?) {
+private fun WebViewSnapshotOverlay(
+    visible: Boolean,
+    snapshotPath: String?,
+) {
+    // Paint holding for a recreated WebView: the last snapshot covers the empty viewport
+    // until Chromium commits the first frame, then fades out.
     AnimatedVisibility(
         visible = visible,
         enter = EnterTransition.None,
@@ -273,198 +323,4 @@ private fun FirstPaintSnapshotOverlay(visible: Boolean, snapshotPath: String?) {
             modifier = Modifier.fillMaxSize(),
         ) {}
     }
-}
-
-/**
- * Builds the pull-to-refresh container and attaches the tab's first WebView.
- * Plain function (not a composable) so the generated bytecode stays well under the JVM limit.
- */
-private fun createPageSwipeRefresh(
-    ctx: Context,
-    tabId: String,
-    webViewPool: WebViewPool,
-    primaryColor: Int,
-    surfaceColor: Int,
-    isHome: Boolean,
-    targetUrl: String,
-    configureWebView: (WebView, String, Context) -> Unit,
-    stateProvider: () -> BrowserUiState,
-    onEvent: (BrowserUiEvent) -> Unit,
-    onConfirmVibration: () -> Unit,
-): SwipeRefreshLayout {
-    webViewPool.isAdBlockerEnabled = { stateProvider().settings.isAdBlockerEnabled }
-    webViewPool.isTrackingProtectionEnabled = { stateProvider().settings.isTrackingProtectionEnabled }
-    webViewPool.isCleanPlayerEnabled = { stateProvider().settings.isCleanYouTubePlayerEnabled }
-
-    val act = ctx.findActivity() ?: ctx
-    val initialVisibility = if (isHome) View.INVISIBLE else View.VISIBLE
-    val tabsContainer = FrameLayout(ctx).apply {
-        layoutParams = ViewGroup.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.MATCH_PARENT,
-        )
-        visibility = initialVisibility
-    }
-
-    val swipeRefresh = JestkSwipeRefreshLayout(ctx).apply {
-        setColorSchemeColors(primaryColor)
-        setProgressBackgroundColorSchemeColor(surfaceColor)
-        descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
-        setOnPullRefreshListener { onEvent(ReloadTab(tabId)) }
-        onRefreshTriggerReached = { onConfirmVibration() }
-        setOnChildScrollUpCallback { _, _ ->
-            canChildScrollUp(webViewPool, tabId, tabsContainer, stateProvider())
-        }
-        addView(
-            tabsContainer,
-            ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT,
-            ),
-        )
-    }
-
-    val state = stateProvider()
-    val currentTab = state.tabs.find { it.id == tabId }
-    val initialWorkspaceId = currentTab?.workspaceId ?: state.activeWorkspaceId
-    val initialProfileName = profileNameFor(currentTab, state.workspaces, initialWorkspaceId)
-    val initialWebPrefs = webPrefsFor(currentTab, state.workspaces, initialWorkspaceId)
-    val initialWebView = webViewPool.getOrCreateWebView(tabId, act, initialProfileName, initialWebPrefs)
-    (initialWebView.parent as? ViewGroup)?.removeView(initialWebView)
-    configureWebView(initialWebView, tabId, act)
-    tabsContainer.addView(
-        initialWebView,
-        ViewGroup.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.MATCH_PARENT,
-        ),
-    )
-    initialWebView.visibility = initialVisibility
-    initialWebView.safeResume()
-
-    loadTargetUrlIfNeeded(webViewPool, tabId, initialWebView, targetUrl, currentTab?.themeColor)
-    return swipeRefresh
-}
-
-/** Mirrors the composed state onto the container and keeps exactly one WebView attached. */
-private fun updatePageSwipeRefresh(
-    swipeRefresh: SwipeRefreshLayout,
-    uiState: BrowserUiState,
-    tabId: String,
-    webViewPool: WebViewPool,
-    primaryColor: Int,
-    surfaceColor: Int,
-    isHome: Boolean,
-    targetUrl: String,
-    configureWebView: (WebView, String, Context) -> Unit,
-    onConfirmVibration: () -> Unit,
-) {
-    webViewPool.isAdBlockerEnabled = { uiState.settings.isAdBlockerEnabled }
-    webViewPool.isTrackingProtectionEnabled = { uiState.settings.isTrackingProtectionEnabled }
-    webViewPool.isCleanPlayerEnabled = { uiState.settings.isCleanYouTubePlayerEnabled }
-    webViewPool.hiddenMedia.isEnabled = { uiState.settings.isBackgroundPlaybackEnabled }
-
-    val isBlocked = uiState.isVideoPlaying ||
-        uiState.isFullscreenCustomView ||
-        uiState.fullscreenCustomView != null
-
-    (swipeRefresh as? JestkSwipeRefreshLayout)?.syncWithPageLoading(uiState.isLoading)
-    swipeRefresh.isEnabled = !isBlocked && !isHome && uiState.shownCertificateError == null
-    swipeRefresh.setColorSchemeColors(primaryColor)
-    swipeRefresh.setProgressBackgroundColorSchemeColor(surfaceColor)
-    (swipeRefresh as? JestkSwipeRefreshLayout)?.onRefreshTriggerReached = { onConfirmVibration() }
-    swipeRefresh.applyPageCoverage(isPageCoveredByOverlay(uiState))
-
-    val tabsContainer = (swipeRefresh as? JestkSwipeRefreshLayout)?.tabsContainer ?: return
-    val targetVisibility = if (isHome) View.INVISIBLE else View.VISIBLE
-    if (tabsContainer.visibility != targetVisibility) {
-        tabsContainer.visibility = targetVisibility
-    }
-
-    val act = swipeRefresh.context.findActivity() ?: swipeRefresh.context
-    val updateTab = uiState.tabs.find { it.id == tabId }
-    val targetWorkspaceId = updateTab?.workspaceId ?: uiState.activeWorkspaceId
-    val targetProfileName = profileNameFor(updateTab, uiState.workspaces, targetWorkspaceId)
-    val targetWebPrefs = webPrefsFor(updateTab, uiState.workspaces, targetWorkspaceId)
-    val targetWebView = webViewPool.getOrCreateWebView(tabId, act, targetProfileName, targetWebPrefs)
-
-    // Hidden tabs are paused like DuckDuckGo's onTabHidden(), except one that plays audible
-    // media while Background playback is on (PRO-524); the shown tab resumes.
-    attachAndShowTabView(
-        tabsContainer,
-        targetWebView,
-        isHome,
-        configure = { configureWebView(targetWebView, tabId, act) },
-        pause = { view -> pauseHiddenTab(webViewPool, view) },
-        resume = { view -> resumeShownTab(webViewPool, view) },
-    )
-
-    val pooledWebViews = uiState.tabs.mapNotNull { webViewPool.getWebView(it.id) }.toSet()
-    for (i in tabsContainer.childCount - 1 downTo 0) {
-        val child = tabsContainer.getChildAt(i) as? WebView
-        if (child != null && child !== targetWebView && !pooledWebViews.contains(child)) {
-            tabsContainer.removeViewAt(i)
-        }
-    }
-
-    loadTargetUrlIfNeeded(webViewPool, tabId, targetWebView, targetUrl, null)
-}
-
-/** True when the visible page cannot be pulled down (loading, media, fullscreen, scrolled). */
-private fun canChildScrollUp(
-    webViewPool: WebViewPool,
-    tabId: String,
-    tabsContainer: FrameLayout,
-    state: BrowserUiState,
-): Boolean {
-    val activeWv = webViewPool.getWebView(tabId)
-        ?: (tabsContainer.getChildAt(tabsContainer.childCount - 1) as? WebView)
-    val nested = activeWv as? NestedWebView
-    val isBlocked = state.isLoading ||
-        state.isVideoPlaying ||
-        state.isFullscreenCustomView ||
-        state.fullscreenCustomView != null
-    return when {
-        isBlocked -> true
-        nested != null && !nested.isPullToRefreshEligible() -> true
-        else -> activeWv?.canScrollVertically(-1) == true || (activeWv?.scrollY ?: 0) > 0
-    }
-}
-
-/** Restores a saved page state, otherwise loads the URL, and refreshes the theme colour. */
-private fun loadTargetUrlIfNeeded(
-    webViewPool: WebViewPool,
-    tabId: String,
-    webView: WebView,
-    targetUrl: String,
-    themeColor: Int?,
-) {
-    if (targetUrl.isBlank() || targetUrl == "about:blank") return
-    val nested = webView as? NestedWebView
-    val loadedUrl = nested?.loadedUrl
-    val isUnloaded = loadedUrl.isNullOrEmpty() || loadedUrl == "about:blank"
-    if (isUnloaded && (webView.url.isNullOrEmpty() || webView.url == "about:blank")) {
-        if (!webViewPool.restoreSavedState(tabId, webView, targetUrl)) {
-            webView.loadUrl(targetUrl)
-        }
-    } else if (themeColor == null) {
-        (webView.webViewClient as? JestkWebViewClient)?.extractThemeColor(webView)
-    }
-}
-
-/** Pauses a tab that just went to the background, keeping audible media alive. */
-private fun pauseHiddenTab(webViewPool: WebViewPool, view: View) {
-    val hidden = view as? WebView
-    val hiddenTabId = hidden?.tag as? String
-    if (hidden != null && hiddenTabId != null) {
-        webViewPool.hiddenMedia.onTabHidden(hiddenTabId, hidden) { hidden.safePause() }
-    } else {
-        hidden?.safePause()
-    }
-}
-
-/** Resumes the tab that came back to the foreground. */
-private fun resumeShownTab(webViewPool: WebViewPool, view: View) {
-    (view.tag as? String)?.let { webViewPool.hiddenMedia.onTabShown(it) }
-    (view as? WebView)?.safeResume()
 }

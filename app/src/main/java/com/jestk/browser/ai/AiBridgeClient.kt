@@ -1,70 +1,61 @@
 package com.jestk.browser.ai
 
-import okhttp3.MediaType.Companion.toMediaType
+import android.os.Handler
+import android.os.Looper
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
+import org.json.JSONArray
 import org.json.JSONObject
-import java.io.IOException
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
-import android.os.Handler
-import android.os.Looper
+import java.util.concurrent.atomic.AtomicLong
 
 /**
- * Speaks the deployed NavAI Cloudflare bridge protocol:
- * - GET /api/device/ping (X-Device-Id, X-Device-Secret)
- * - POST /api/device/connectors (X-Device-Id, X-Device-Secret)
- * - DELETE /api/device/connectors/{id} (X-Device-Id, X-Device-Secret)
- * - POST /api/v1/browser/list-tabs (Authorization: Bearer <token>)
- * - WSS /ws/device?deviceId=<id>&secret=<secret>
- *
- * Never invents tokens locally and never reports success from unauthenticated GET /.
+ * WebSocket session manager & public facade for the NavAI Cloudflare bridge.
+ * Delegates HTTP REST calls to [AiBridgeHttp] and manages:
+ * - `device_hello` capability announcement on socket open
+ * - Immediate `pong` reply to bridge `ping`
+ * - 20s outgoing `heartbeat` frame
+ * - 45s `Stale` watchdog + 75s forced reconnect with exponential backoff
+ * - Thread-safe `sendJson`, `recordFrameAnswered`, and honest `healthSnapshot`
  */
 internal object AiBridgeClient {
 
-    private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
     private val mainHandler = Handler(Looper.getMainLooper())
 
-    private val httpClient: OkHttpClient by lazy {
-        OkHttpClient.Builder()
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(20, TimeUnit.SECONDS)
-            .writeTimeout(15, TimeUnit.SECONDS)
-            .build()
-    }
-
-    /**
-     * WebSockets must never hit a read timeout: the bridge can stay quiet for minutes
-     * between tool calls. OkHttp's read timeout also covers WebSocket frames, so the
-     * socket needs its own client with an infinite read timeout plus keep-alive pings.
-     */
     private val wsClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(0, TimeUnit.MILLISECONDS)
+            .readTimeout(0, TimeUnit.SECONDS)
             .writeTimeout(15, TimeUnit.SECONDS)
             .pingInterval(25, TimeUnit.SECONDS)
             .build()
     }
 
-    @Volatile
-    private var activeSocket: WebSocket? = null
+    @Volatile private var activeSocket: WebSocket? = null
+    @Volatile private var activeSocketDeviceId: String? = null
+    @Volatile private var connectedSinceMs: Long = 0L
+    @Volatile private var lastFrameAtMs: Long = 0L
+    @Volatile private var lastFrameId: String? = null
+    @Volatile private var lastRoundTripMs: Long? = null
+    @Volatile private var lastHeartbeatSentMs: Long = 0L
+    @Volatile private var lastSocketStateName: String = "disconnected"
+    @Volatile private var isCurrentlyStale: Boolean = false
+    @Volatile private var pendingReconnect: Runnable? = null
+    @Volatile private var heartbeatRunnable: Runnable? = null
+    @Volatile private var watchdogRunnable: Runnable? = null
 
-    /** Last state pushed to the UI, used to avoid reopening a healthy socket. */
-    private val sessionStateHolder =
-        java.util.concurrent.atomic.AtomicReference<AiSessionState>(AiSessionState.Disconnected)
-
-    @Volatile
-    private var desiredOpen = AtomicBoolean(false)
-
+    private val socketConnectingOrOpen = AtomicBoolean(false)
+    private val desiredOpen = AtomicBoolean(false)
+    private val handshakeComplete = AtomicBoolean(false)
     private val reconnectAttempt = AtomicInteger(0)
-    private var pendingReconnect: Runnable? = null
+    private val framesReceived = AtomicLong(0L)
+    private val framesAnswered = AtomicLong(0L)
 
     sealed interface BridgeResult<out T> {
         data class Success<T>(val value: T, val statusCode: Int, val rawBody: String) : BridgeResult<T>
@@ -81,240 +72,283 @@ internal object AiBridgeClient {
         val state: AiConnectorLifecycleState,
     )
 
-    fun pairDevice(identity: AiDeviceKeyStore.DeviceIdentity): BridgeResult<Boolean> {
-        val request = Request.Builder()
-            .url(AiProtocolConstants.CONNECTOR_ENDPOINT + AiProtocolConstants.PING_PATH)
-            .header("X-Device-Id", identity.deviceId)
-            .header("X-Device-Secret", identity.deviceSecret)
-            .get()
-            .build()
-        return try {
-            httpClient.newCall(request).execute().use { response ->
-                val body = response.body?.string().orEmpty().take(400)
-                if (response.isSuccessful) {
-                    BridgeResult.Success(true, response.code, body)
-                } else {
-                    BridgeResult.Failure(
-                        kind = mapHttpError(response.code, body),
-                        statusCode = response.code,
-                        rawBody = body,
-                    )
-                }
-            }
-        } catch (e: IOException) {
-            BridgeResult.Failure(AiBridgeErrorKind.NETWORK_ERROR, rawBody = e.javaClass.simpleName)
-        }
-    }
+    fun pairDevice(identity: AiDeviceKeyStore.DeviceIdentity): BridgeResult<Boolean> =
+        AiBridgeHttp.pairDevice(identity)
 
     fun createConnector(
         identity: AiDeviceKeyStore.DeviceIdentity,
         label: String,
         providerLabel: String,
-    ): BridgeResult<CreatedConnector> {
-        // Always bind the device identity first on the bridge.
-        val ping = pairDevice(identity)
-        if (ping is BridgeResult.Failure) return ping
+    ): BridgeResult<CreatedConnector> = AiBridgeHttp.createConnector(identity, label, providerLabel)
 
-        val payload = JSONObject()
-            .put("label", label.ifBlank { "NavAI Connector" })
-            .put("provider", providerLabel.ifBlank { "custom" })
-            .toString()
-
-        val request = Request.Builder()
-            .url(AiProtocolConstants.CONNECTOR_ENDPOINT + AiProtocolConstants.CONNECTORS_CREATE_PATH)
-            .header("X-Device-Id", identity.deviceId)
-            .header("X-Device-Secret", identity.deviceSecret)
-            .post(payload.toRequestBody(jsonMediaType))
-            .build()
-
-        return try {
-            httpClient.newCall(request).execute().use { response ->
-                // Parse the FULL body: the bridge returns a long JSON document (token, oauth
-                // fields, mcp urls) and truncating it before parsing made every 201 look like
-                // a failure. Only the copy kept for display is shortened.
-                val fullBody = response.body?.string().orEmpty()
-                val body = fullBody.take(4000)
-                if (!response.isSuccessful) {
-                    return BridgeResult.Failure(
-                        kind = mapHttpError(response.code, body),
-                        statusCode = response.code,
-                        rawBody = body,
-                    )
-                }
-                val json = runCatching { JSONObject(fullBody) }.getOrNull()
-                    ?: return BridgeResult.Failure(AiBridgeErrorKind.UNKNOWN, response.code, body)
-                val nested = json.optJSONObject("connector") ?: json
-                val token = nested.optString("token")
-                    .ifBlank { nested.optString("bearerToken") }
-                    .ifBlank { json.optString("token") }
-                if (!AiProtocolConstants.isValidBridgeToken(token)) {
-                    return BridgeResult.Failure(AiBridgeErrorKind.TOKEN_REJECTED, response.code, body)
-                }
-                val connectorId = nested.optString("id")
-                    .ifBlank { nested.optString("connectorId") }
-                    .ifBlank { null }
-                val state = AiConnectorLifecycleState.fromTag(nested.optString("state", "active"))
-                BridgeResult.Success(
-                    CreatedConnector(bridgeConnectorId = connectorId, token = token, state = state),
-                    response.code,
-                    sanitizeBody(body, token),
-                )
-            }
-        } catch (e: IOException) {
-            BridgeResult.Failure(AiBridgeErrorKind.NETWORK_ERROR, rawBody = e.javaClass.simpleName)
-        }
-    }
+    fun listConnectors(identity: AiDeviceKeyStore.DeviceIdentity): BridgeResult<List<JSONObject>> =
+        AiBridgeHttp.listConnectors(identity)
 
     fun revokeConnector(
         identity: AiDeviceKeyStore.DeviceIdentity,
         bridgeConnectorId: String?,
-    ): BridgeResult<Boolean> {
-        if (bridgeConnectorId.isNullOrBlank()) {
-            return BridgeResult.Success(true, 200, "")
-        }
-        val encodedId = URLEncoder.encode(bridgeConnectorId, "UTF-8")
-        val request = Request.Builder()
-            .url("${AiProtocolConstants.CONNECTOR_ENDPOINT}${AiProtocolConstants.CONNECTORS_PATH}/$encodedId")
-            .header("X-Device-Id", identity.deviceId)
-            .header("X-Device-Secret", identity.deviceSecret)
-            .delete()
-            .build()
-        return try {
-            httpClient.newCall(request).execute().use { response ->
-                val body = response.body?.string().orEmpty().take(300)
-                if (response.isSuccessful || response.code == 404) {
-                    BridgeResult.Success(true, response.code, body)
-                } else {
-                    BridgeResult.Failure(mapHttpError(response.code, body), response.code, body)
-                }
-            }
-        } catch (e: IOException) {
-            BridgeResult.Failure(AiBridgeErrorKind.NETWORK_ERROR, rawBody = e.javaClass.simpleName)
-        }
+    ): BridgeResult<Boolean> = AiBridgeHttp.revokeConnector(identity, bridgeConnectorId)
+
+    fun testAuthenticatedConnection(token: String?): BridgeResult<String> =
+        AiBridgeHttp.testAuthenticatedConnection(token)
+
+    fun sendJson(payload: String): Boolean = activeSocket?.send(payload) ?: false
+
+    fun recordFrameAnswered(frameId: String?) {
+        framesAnswered.incrementAndGet()
+        if (!frameId.isNullOrBlank()) lastFrameId = frameId
     }
 
-    /**
-     * Real authenticated probe: calls POST /api/v1/browser/list-tabs with {}.
-     * Never reports success from unauthenticated GET /.
-     */
-    fun testAuthenticatedConnection(token: String?): BridgeResult<String> {
-        if (token.isNullOrBlank()) {
-            return BridgeResult.Failure(AiBridgeErrorKind.NO_TOKEN)
-        }
-        if (!AiProtocolConstants.isValidBridgeToken(token)) {
-            return BridgeResult.Failure(AiBridgeErrorKind.TOKEN_REJECTED, rawBody = "Token format mismatch")
-        }
-        val request = Request.Builder()
-            .url(AiProtocolConstants.CONNECTOR_ENDPOINT + AiProtocolConstants.LIST_TABS_PATH)
-            .header("Authorization", "Bearer ${token.trim()}")
-            .post("{}".toRequestBody(jsonMediaType))
-            .build()
-        return try {
-            httpClient.newCall(request).execute().use { response ->
-                val body = response.body?.string().orEmpty().take(500)
-                val sanitized = sanitizeBody(body, token)
-                if (response.isSuccessful) {
-                    BridgeResult.Success(sanitized, response.code, sanitized)
-                } else {
-                    BridgeResult.Failure(
-                        kind = mapHttpError(response.code, sanitized),
-                        statusCode = response.code,
-                        rawBody = sanitized,
-                    )
-                }
-            }
-        } catch (e: IOException) {
-            BridgeResult.Failure(AiBridgeErrorKind.NETWORK_ERROR, rawBody = e.javaClass.simpleName)
-        }
+    fun reconnectAttemptCount(): Int = reconnectAttempt.get()
+
+    fun healthSnapshot(activeConnectorId: String?): AiBridgeHealthSnapshot {
+        val now = System.currentTimeMillis()
+        val lastAt = lastFrameAtMs.takeIf { it > 0L }
+        val stale = isCurrentlyStale || (handshakeComplete.get() && lastAt != null && now - lastAt > AiProtocolConstants.STALE_AFTER_MS)
+        val uptime = if (connectedSinceMs > 0L && handshakeComplete.get()) (now - connectedSinceMs).coerceAtLeast(0L) else 0L
+        return AiBridgeHealthSnapshot(
+            socketState = if (stale && handshakeComplete.get()) "stale" else lastSocketStateName,
+            isStale = stale,
+            lastFrameAtMs = lastAt,
+            lastFrameId = lastFrameId,
+            lastRoundTripMs = lastRoundTripMs,
+            framesReceived = framesReceived.get(),
+            framesAnswered = framesAnswered.get(),
+            activeConnectorId = activeConnectorId,
+            uptimeMs = uptime,
+            reconnectAttempt = reconnectAttempt.get(),
+        )
     }
 
     fun connectWebSocket(
         identity: AiDeviceKeyStore.DeviceIdentity,
         onState: (AiSessionState, AiBridgeErrorKind?, Int?, String?) -> Unit,
         onToolMessage: (String) -> Unit,
+        onReconnectScheduled: ((Int) -> Unit)? = null,
+        force: Boolean = false,
     ) {
         desiredOpen.set(true)
-        cancelPendingReconnect()
-        // A socket that is already open must not be replaced: closing and reopening on every
-        // recomposition made the bridge drop the phone (101 followed by SocketException).
-        val existing = activeSocket
-        if (existing != null && sessionStateHolder.get() != AiSessionState.Disconnected) {
+        if (!force && activeSocket != null && socketConnectingOrOpen.get() && activeSocketDeviceId == identity.deviceId) {
             return
         }
-        existing?.close(1000, "reconnect")
+        stopWatchers()
+        cancelPendingReconnect()
+        val previous = activeSocket
         activeSocket = null
+        handshakeComplete.set(false)
+        isCurrentlyStale = false
+        lastSocketStateName = "connecting"
+        socketConnectingOrOpen.set(true)
+        activeSocketDeviceId = identity.deviceId
+        previous?.close(1000, "reconnect")
 
         val encodedId = URLEncoder.encode(identity.deviceId, "UTF-8")
         val encodedSecret = URLEncoder.encode(identity.deviceSecret, "UTF-8")
         val url = "${AiProtocolConstants.BRIDGE_WS_URL}?deviceId=$encodedId&secret=$encodedSecret"
         val request = Request.Builder().url(url).build()
 
-        sessionStateHolder.set(AiSessionState.Connecting)
         onState(AiSessionState.Connecting, null, null, null)
-        activeSocket = wsClient.newWebSocket(request, object : WebSocketListener() {
-            override fun onOpen(webSocket: WebSocket, response: Response) {
-                reconnectAttempt.set(0)
-                sessionStateHolder.set(AiSessionState.ConnectedIdle)
-                onState(AiSessionState.ConnectedIdle, AiBridgeErrorKind.NONE, response.code, null)
-            }
-
-            override fun onMessage(webSocket: WebSocket, text: String) {
-                onToolMessage(text)
-            }
-
-            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
-                webSocket.close(code, reason)
-            }
-
-            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                if (activeSocket === webSocket) activeSocket = null
-                if (!desiredOpen.get()) {
-                    onState(AiSessionState.Disconnected, AiBridgeErrorKind.NONE, code, null)
-                } else {
-                    sessionStateHolder.set(AiSessionState.Disconnected)
-                    onState(AiSessionState.Disconnected, AiBridgeErrorKind.PHONE_OFFLINE, code, reason.take(200))
-                    scheduleReconnect(identity, onState, onToolMessage)
-                }
-            }
-
-            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                if (activeSocket === webSocket) activeSocket = null
-                val code = response?.code
-                val kind = when {
-                    code != null -> mapHttpError(code, response.message)
-                    else -> AiBridgeErrorKind.NETWORK_ERROR
-                }
-                sessionStateHolder.set(AiSessionState.Disconnected)
-                onState(AiSessionState.Disconnected, kind, code, t.javaClass.simpleName)
-                if (desiredOpen.get()) {
-                    scheduleReconnect(identity, onState, onToolMessage)
-                }
-            }
-        })
+        activeSocket = wsClient.newWebSocket(
+            request,
+            createSocketListener(identity, onState, onToolMessage, onReconnectScheduled),
+        )
     }
 
     fun disconnectWebSocket(onDisconnected: (() -> Unit)? = null) {
         desiredOpen.set(false)
         reconnectAttempt.set(0)
+        handshakeComplete.set(false)
+        isCurrentlyStale = false
+        lastSocketStateName = "disconnected"
+        connectedSinceMs = 0L
+        stopWatchers()
         cancelPendingReconnect()
+        AiToolExecutor.cancelAll()
         val socket = activeSocket
         activeSocket = null
+        activeSocketDeviceId = null
+        socketConnectingOrOpen.set(false)
         socket?.close(1000, "user_disconnect")
         onDisconnected?.invoke()
+    }
+
+    private fun createSocketListener(
+        identity: AiDeviceKeyStore.DeviceIdentity,
+        onState: (AiSessionState, AiBridgeErrorKind?, Int?, String?) -> Unit,
+        onToolMessage: (String) -> Unit,
+        onReconnectScheduled: ((Int) -> Unit)?,
+    ): WebSocketListener = object : WebSocketListener() {
+        override fun onOpen(webSocket: WebSocket, response: Response) {
+            if (activeSocket !== webSocket) return
+            reconnectAttempt.set(0)
+            onReconnectScheduled?.invoke(0)
+            lastFrameAtMs = System.currentTimeMillis()
+            lastSocketStateName = "connecting"
+            sendDeviceHello(webSocket, identity)
+            // Stay Connecting until the bridge sends its explicit bridge_connected handshake.
+            onState(AiSessionState.Connecting, AiBridgeErrorKind.NONE, response.code, null)
+            startWatchers(identity, onState, onToolMessage, onReconnectScheduled)
+        }
+
+        override fun onMessage(webSocket: WebSocket, text: String) {
+            if (activeSocket !== webSocket) return
+            val now = System.currentTimeMillis()
+            lastFrameAtMs = now
+            framesReceived.incrementAndGet()
+            val wasStale = isCurrentlyStale
+            isCurrentlyStale = false
+
+            val json = runCatching { JSONObject(text) }.getOrNull()
+            val type = json?.optString("type")?.ifBlank { json.optString("event") }.orEmpty().lowercase()
+            if (json != null && json.has("id") && !json.isNull("id")) {
+                lastFrameId = json.opt("id")?.toString()
+            }
+
+            when {
+                type == "bridge_connected" || text.trim().equals("bridge_connected", ignoreCase = true) -> {
+                    handshakeComplete.set(true)
+                    connectedSinceMs = now
+                    lastSocketStateName = "connected"
+                    reconnectAttempt.set(0)
+                    onReconnectScheduled?.invoke(0)
+                    onState(AiSessionState.ConnectedIdle, AiBridgeErrorKind.NONE, 101, null)
+                }
+                type == "ping" || text.trim().equals("ping", ignoreCase = true) -> {
+                    val pong = JSONObject().put("type", "pong").put("ts", now)
+                    if (json != null && json.has("id") && !json.isNull("id")) pong.put("id", json.opt("id"))
+                    webSocket.send(pong.toString())
+                    recoverIfStale(wasStale, onState)
+                }
+                type == "pong" || type == "heartbeat_ack" || type == "heartbeat" -> {
+                    if (lastHeartbeatSentMs > 0L) lastRoundTripMs = (now - lastHeartbeatSentMs).coerceAtLeast(0L)
+                    recoverIfStale(wasStale, onState)
+                }
+                else -> {
+                    recoverIfStale(wasStale, onState)
+                    onToolMessage(text)
+                }
+            }
+        }
+
+        override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+            webSocket.close(code, reason)
+        }
+
+        override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+            if (activeSocket !== webSocket) return
+            markSocketClosed()
+            if (!desiredOpen.get()) {
+                onState(AiSessionState.Disconnected, AiBridgeErrorKind.NONE, code, null)
+            } else {
+                onState(AiSessionState.Disconnected, AiBridgeErrorKind.PHONE_OFFLINE, code, reason.take(200))
+                scheduleReconnect(identity, onState, onToolMessage, onReconnectScheduled)
+            }
+        }
+
+        override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+            if (activeSocket !== webSocket) return
+            markSocketClosed()
+            val code = response?.code
+            val kind = if (code != null) AiBridgeHttp.mapHttpError(code, response.message) else AiBridgeErrorKind.NETWORK_ERROR
+            onState(AiSessionState.Disconnected, kind, code, t.javaClass.simpleName)
+            if (desiredOpen.get()) scheduleReconnect(identity, onState, onToolMessage, onReconnectScheduled)
+        }
+    }
+
+    private fun recoverIfStale(wasStale: Boolean, onState: (AiSessionState, AiBridgeErrorKind?, Int?, String?) -> Unit) {
+        if (wasStale && handshakeComplete.get()) {
+            lastSocketStateName = "connected"
+            onState(AiSessionState.ConnectedIdle, AiBridgeErrorKind.NONE, null, null)
+        }
+    }
+
+    private fun markSocketClosed() {
+        activeSocket = null
+        socketConnectingOrOpen.set(false)
+        handshakeComplete.set(false)
+        isCurrentlyStale = false
+        lastSocketStateName = "disconnected"
+        connectedSinceMs = 0L
+        stopWatchers()
+        AiToolExecutor.cancelAll()
+    }
+
+    private fun sendDeviceHello(webSocket: WebSocket, identity: AiDeviceKeyStore.DeviceIdentity) {
+        val hello = JSONObject()
+            .put("type", "device_hello")
+            .put("deviceId", identity.deviceId)
+            .put("version", AiProtocolConstants.APP_PROTOCOL_VERSION)
+            .put("tools", JSONArray(AiToolRegistry.allToolNames()))
+            .toString()
+        webSocket.send(hello)
+    }
+
+    private fun startWatchers(
+        identity: AiDeviceKeyStore.DeviceIdentity,
+        onState: (AiSessionState, AiBridgeErrorKind?, Int?, String?) -> Unit,
+        onToolMessage: (String) -> Unit,
+        onReconnectScheduled: ((Int) -> Unit)?,
+    ) {
+        stopWatchers()
+        val hb = object : Runnable {
+            override fun run() {
+                val sock = activeSocket ?: return
+                lastHeartbeatSentMs = System.currentTimeMillis()
+                val frame = JSONObject()
+                    .put("type", "heartbeat")
+                    .put("deviceId", identity.deviceId)
+                    .put("ts", lastHeartbeatSentMs)
+                    .toString()
+                sock.send(frame)
+                mainHandler.postDelayed(this, AiProtocolConstants.HEARTBEAT_INTERVAL_MS)
+            }
+        }
+        val wd = object : Runnable {
+            override fun run() {
+                val sock = activeSocket ?: return
+                val silenceMs = System.currentTimeMillis() - lastFrameAtMs
+                when {
+                    silenceMs >= AiProtocolConstants.DISCONNECT_AFTER_STALE_MS -> {
+                        markSocketClosed()
+                        sock.cancel()
+                        onState(AiSessionState.Disconnected, AiBridgeErrorKind.STALE_CONNECTION, null, "stale_timeout")
+                        if (desiredOpen.get()) scheduleReconnect(identity, onState, onToolMessage, onReconnectScheduled)
+                    }
+                    silenceMs >= AiProtocolConstants.STALE_AFTER_MS && !isCurrentlyStale -> {
+                        isCurrentlyStale = true
+                        lastSocketStateName = "stale"
+                        onState(AiSessionState.Stale, AiBridgeErrorKind.STALE_CONNECTION, null, null)
+                        mainHandler.postDelayed(this, AiProtocolConstants.HEALTH_WATCHDOG_INTERVAL_MS)
+                    }
+                    else -> mainHandler.postDelayed(this, AiProtocolConstants.HEALTH_WATCHDOG_INTERVAL_MS)
+                }
+            }
+        }
+        heartbeatRunnable = hb
+        watchdogRunnable = wd
+        mainHandler.postDelayed(hb, AiProtocolConstants.HEARTBEAT_INTERVAL_MS)
+        mainHandler.postDelayed(wd, AiProtocolConstants.HEALTH_WATCHDOG_INTERVAL_MS)
+    }
+
+    private fun stopWatchers() {
+        heartbeatRunnable?.let { mainHandler.removeCallbacks(it) }
+        watchdogRunnable?.let { mainHandler.removeCallbacks(it) }
+        heartbeatRunnable = null
+        watchdogRunnable = null
     }
 
     private fun scheduleReconnect(
         identity: AiDeviceKeyStore.DeviceIdentity,
         onState: (AiSessionState, AiBridgeErrorKind?, Int?, String?) -> Unit,
         onToolMessage: (String) -> Unit,
+        onReconnectScheduled: ((Int) -> Unit)?,
     ) {
         cancelPendingReconnect()
-        val attempt = reconnectAttempt.getAndIncrement().coerceAtMost(5)
-        val delayMs = (1000L shl attempt).coerceAtMost(30_000L)
+        val attempt = reconnectAttempt.getAndIncrement()
+        val delayMs = (1000L shl attempt.coerceAtMost(5)).coerceAtMost(30_000L)
+        onReconnectScheduled?.invoke(attempt + 1)
         val task = Runnable {
-            if (desiredOpen.get()) {
-                connectWebSocket(identity, onState, onToolMessage)
-            }
+            if (desiredOpen.get()) connectWebSocket(identity, onState, onToolMessage, onReconnectScheduled, force = true)
         }
         pendingReconnect = task
         mainHandler.postDelayed(task, delayMs)
@@ -324,32 +358,4 @@ internal object AiBridgeClient {
         pendingReconnect?.let { mainHandler.removeCallbacks(it) }
         pendingReconnect = null
     }
-
-    private fun mapHttpError(statusCode: Int, body: String): AiBridgeErrorKind {
-        val lower = body.lowercase()
-        return when {
-            statusCode == 401 || statusCode == 403 -> {
-                if (lower.contains("unpaired") || lower.contains("device")) {
-                    AiBridgeErrorKind.DEVICE_NOT_PAIRED
-                } else {
-                    AiBridgeErrorKind.TOKEN_REJECTED
-                }
-            }
-            statusCode == 502 || statusCode == 503 || statusCode == 504 -> AiBridgeErrorKind.PHONE_OFFLINE
-            lower.contains("not connected") || lower.contains("offline") -> AiBridgeErrorKind.PHONE_OFFLINE
-            else -> AiBridgeErrorKind.UNKNOWN
-        }
-    }
-
-    private fun isBridgeConnectedMessage(text: String): Boolean {
-        val json = runCatching { JSONObject(text) }.getOrNull()
-        if (json != null) {
-            val type = json.optString("type").ifBlank { json.optString("event") }
-            if (type.equals("bridge_connected", ignoreCase = true)) return true
-        }
-        return text.trim().equals("bridge_connected", ignoreCase = true)
-    }
-
-    private fun sanitizeBody(body: String, token: String): String =
-        if (token.isNotBlank()) body.replace(token, "[redacted]") else body
 }

@@ -1,105 +1,107 @@
-# NavAI Browser — Independent Verification Report (Hindi, Round 2)
+# VERIFY REPORT HINDI — NavAI Browser (Independent QA v4)
 
-> **जाँचकर्ता नोट:** हर परिणाम वास्तविक कोड, वास्तविक कमांड आउटपुट और वास्तविक फ़ाइल जाँच पर आधारित है। जहाँ JDK/Gradle/`adb`/फ़ोन उपलब्ध नहीं है वहाँ ईमानदारी से **`NOT RUN`** लिखा गया है — कोई झूठा टिक नहीं।
-
----
-
-## 1. BUILD GATE
-- [ ] `assembleDebug` / `assembleRelease` — **NOT RUN** (`which java javac gradle adb` → `NO_ANDROID_TOOLCHAIN`; GitHub Actions `.github/workflows/build.yml` पर चलाना ज़रूरी है)।
-- [ ] APK sizes / Android 8 & current phone install — **NOT RUN** (डिवाइस/एमुलेटर अनुपलब्ध)।
-- [x] `tools/check_invariants.py` व 500-लाइन रैचेट — **PASS** (`All architectural invariants satisfied`, `RATCHET_OK`; सबसे बड़ी बदली हुई फ़ाइल `AiConnectorStore.kt` = **487** लाइन)।
-- [x] कोई नई permission या Firebase/analytics/paid SDK नहीं — **PASS** (`app/build.gradle.kts` जाँच में केवल OkHttp 4.12, WorkManager, AndroidX, Compose, Room, Coil)।
+**तारीख:** 2026-12-19  
+**दायरा:** Android APK केवल (`com.navai.browser`, `namespace = com.jestk.browser`, `versionName = 1.0.0`)  
+**बिल्ड वातावरण स्थिति:** `NO_ANDROID_TOOLCHAIN` (`java`, `javac`, `gradle`, `adb` उपलब्ध नहीं हैं)। इसलिए वास्तविक Gradle APK बिल्ड, APK साइज, Android 8/आधुनिक फ़ोन पर इंस्टॉल और लाइव Cloudflare ब्रिज (`https://navai-browser.av357740.workers.dev`) पर 32 टूल के रनटाइम टेस्ट **`NOT RUN — NO_ANDROID_TOOLCHAIN`** हैं। किसी भी बिना-चलाए टेस्ट को `PASS` मार्क नहीं किया गया है।
 
 ---
 
-## 2. CONNECTION GATE
-- [x] टोकन फ़ॉर्मैट रेजेक्स जाँच — **PASS** (Python से `^navai_(live|cid|code|oat|ort)_[a-z0-9-]+_[a-f0-9]{12,}$` टेस्ट: `prefix=navai_live_ray len=32 match=True`, `prefix=navai_oat_nava len=39 match=True`, `prefix=navai_FAKE1234 len=34 match=False`, `prefix=navai_live_ab_ len=19 match=False`)।
-- [x] `GET /api/device/ping` (`X-Device-Id`, `X-Device-Secret`) व Keystore पहचान — **CODE PASS / LIVE NOT RUN** (`AiDeviceKeyStore.kt` में AES-256-GCM; `AiBridgeClient.createConnector()` पहले `pairDevice()` कॉल करता है)।
-- [x] `POST /api/device/connectors` व कोई स्थानीय नकली टोकन नहीं — **PASS** (grep जाँच में `SecureRandom` केवल `deviceId`/`deviceSecret` के लिए और `UUID` केवल स्थानीय सूची `id` के लिए; टोकन केवल ब्रिज के JSON से)।
-- [x] **दोष मिला व ठीक किया गया (2.4):** पहले `AiBridgeClient.onOpen()` तुरंत `ConnectedIdle` सेट कर रहा था। **सुधार:** अब `onOpen()` में `Connecting` रहता है और `onMessage()` में वास्तविक `bridge_connected` फ़्रेम आने पर ही `ConnectedIdle` होता है; `onClosed`/`onFailure` पर `Disconnected`। *(लाइव WS ड्रॉप टेस्ट: NOT RUN — फ़ोन/ब्रिज चाहिए)*।
-- [ ] `POST /api/v1/browser/list-tabs` लाइव `200` + 3 त्रुटि मोड ट्रिगर — **CODE PASS / LIVE NOT RUN** (`testAuthenticatedConnection()` केवल `POST /api/v1/browser/list-tabs` `{}` से पुष्टि करता है, `GET /` से नहीं; 5 अलग `AiBridgeErrorKind` मैप हैं)।
-- [x] **दोष मिला व ठीक किया गया (2.7):** `lastUsedAtMs` केवल RAM में अपडेट होता था और `testActiveConnector` इसे अपडेट नहीं करता था। **सुधार:** `AiConnectorStore.touchActiveLastUsed()` जोड़ा जो `beginWork()`, `onToolMessage`, और सफल `list-tabs` टेस्ट पर एन्क्रिप्टेड स्टोरेज में सेव करता है। *(लाइव रोटेशन टेस्ट: NOT RUN)*।
+## 1. इस स्वतंत्र QA राउंड में पकड़ी और ठीक की गईं 5 असली कमियाँ
+
+1. **अज्ञात टूल एरर कोड (`AiToolExecutor.kt`, `AiSystemAndPlanTools.kt`):**  
+   पहले अज्ञात टूल पर `"not_supported"` लौट रहा था। Verify Gate 2 के अनुसार इसे **`"unsupported_tool"`** में बदला गया (जबकि `read-pdf-or-canvas` के लिए `"not_supported"` सुरक्षित रखा गया)।
+2. **मिड-टूल Pause होने पर timeout बग (`AiToolExecutor.kt`):**  
+   पहले `spec.handler` सीधे wall-clock `withTimeout(15s–45s)` में चल रहा था; इसलिए किसी चलते टूल (`wait-for-condition`, `execute-step-plan`) के दौरान 60 सेकंड Pause करने पर फ़्रेम fail होकर `timeout_<tool>` भेज देता। अब **`runWithPauseAwareTimeout(toolName, spec.timeoutMs)`** जोड़ा गया — pause रहने के दौरान active timer पूरी तरह फ्रीज़ रहता है (केवल `MAX_PAUSE_HOLD_MS = 600_000ms` सुरक्षा सीमा लागू) और active timeout होने पर सटीक `"timeout_$toolName"` कोड लौटता है। साथ ही अप्रयुक्त `TimeoutCancellationException` import भी हटाया गया।
+3. **Android 8 WebView JS क्रैश (`AiReadAndExtractTools.kt`):**  
+   `extractCards` की JS स्क्रिप्ट में ES2020 optional chaining (`?.`) थी जो Android 8 (`Chrome < 80`) WebView पर `SyntaxError` फेंकती। इसे ES5-safe `var hd=el.querySelector('h1,h2,h3,h4'); ... (hd&&hd.innerText)` से बदला गया।
+4. **डबल `loadUrl` व `openTab` सुरक्षा कमी (`AiNavAndTabTools.kt`):**  
+   - `openUrl` में `BrowserUiEvent.LoadUrl(url)` और `wv.loadUrl(url)` दोनों एक साथ चल रहे थे (दो रेसिंग लोड), और incognito जाँच `activeTab()` से हो रही थी न कि लक्ष्य `tabId` से। अब लक्ष्य टैब की जाँच होती है और लोड केवल एक बार चलता है।  
+   - `openUrl` और `openTab` दोनों में अब केवल `http://`/`https://` URL अनुमति (`javascript:`/`file:` ब्लॉक) और `SensitiveDomainGuard.isSensitive` सुरक्षा जाँच लागू है।
+5. **रॉ लाइन काउंट (`AiConnectorStore.kt`):**  
+   पहले `wc -l` से `AiConnectorStore.kt` `507` लाइनें थीं। छोटे one-line helpers को साफ कर **सभी AI व UI फ़ाइलें कुल लाइनों में भी ≤ 500** (`FILES_OVER_500_TOTAL_LINES: []`) की गईं।
 
 ---
 
-## 3. MULTI-MODEL GATE
-- [x] कोई हार्ड कैप नहीं — **PASS** (grep जाँच में `MAX_CONNECTORS` या `1..10` कोई सीमा नहीं; `take()` केवल HTTP error body ट्रंकेशन व मास्क्ड टोकन डिस्प्ले पर)।
-- [x] वर्चुअलाइज़्ड सूची (`LazyColumn`), एक सक्रिय कनेक्टर, स्वतंत्र डिलीट/रोटेट, Zero-Relay — **CODE PASS / DEVICE NOT RUN** (`12` कनेक्टर + रीस्टार्ट टेस्ट डिवाइस पर चलाना बाकी)।
+## 2. गेट-वार परिणाम (Gate 1–8)
+
+| गेट | जाँच | परिणाम | प्रमाण |
+|---|---|---|---|
+| **1. Build Gate** | `bash ./gradlew assembleDebug assembleRelease` | `NOT RUN` | `NO_ANDROID_TOOLCHAIN` — GitHub Actions CI (`build.yml`) पर चलाना आवश्यक |
+| **1. Build Gate** | `tools/check_invariants.py` व `tools/file_size_ratchet.py` | `PASS` | `exit 0`; सभी 23 architectural invariants पास; `FILES_OVER_500_TOTAL_LINES: []` |
+| **1. Build Gate** | APK साइज व Android 8/फ़ोन इंस्टॉल | `NOT RUN` | `NO_ANDROID_TOOLCHAIN` |
+| **1. Build Gate** | कोई नई permission, analytics, paid SDK या लाइसेंस फ़ाइल नहीं | `PASS` | `NO_ANALYTICS_DEPS`, `FORBIDDEN_PRESENT: []`, `AndroidManifest.xml` में कोई नई permission नहीं |
+| **2. Root-Cause Gate** | `AiConnectorStore.connectWebSocket` में `onToolMessage` अब no-op नहीं है | `PASS` (कोड) | `AiConnectorStore.kt:405` → `touchActiveLastUsed()` + `AiToolRouter.handle(frame)` |
+| **2. Root-Cause Gate** | समान `id` के साथ जवाब व ब्रिज `totalCalls > 0` | `NOT RUN` (लाइव) | कोड में `AiToolExecutor.sendResult`/`sendError` वही `rawId` लौटाता है; लाइव ब्रिज कैप्चर के लिए फ़ोन आवश्यक |
+| **2. Root-Cause Gate** | अज्ञात टूल पर `unsupported_tool` | `PASS` (कोड) / `NOT RUN` (लाइव) | `AiToolExecutor.kt:38` व `AiSystemAndPlanTools.kt:131` दोनों `"unsupported_tool"` लौटाते हैं |
+| **2. Root-Cause Gate** | एक टूल एरर पर अगला टूल न रुके | `PASS` (कोड) / `NOT RUN` (लाइव) | `inFlight: ConcurrentHashMap` में प्रत्येक टूल अलग coroutine में चलता है |
+| **3. All 32 Tools Gate** | सभी 32 टूल रजिस्टर्ड हैं | `PASS` (कोड) | `AiToolRegistry.kt` में `REGISTERED_TOOLS (32)` सत्यापित |
+| **3. All 32 Tools Gate** | वास्तविक फ़ोन पर 32 टूल का रनटाइम परीक्षण | `NOT RUN` | `NO_ANDROID_TOOLCHAIN` — नीचे पूरी 32-टूल तालिका देखें |
+| **4. Connection Gate** | Ping→Pong, 20s heartbeat, 45s `Stale`, 75s backoff reconnect | `PASS` (कोड) / `NOT RUN` (लाइव) | `AiBridgeClient.kt` में लागू; वास्तविक 60s नेटवर्क कट व 5m बैकग्राउंड टेस्ट फ़ोन पर बाकी |
+| **4. Connection Gate** | `get-bridge-health` ईमानदारी | `PASS` (कोड) / `NOT RUN` (लाइव) | 45s चुप्पी पर `isStale = true`, `socketState = "stale"` |
+| **5. Revoke Gate** | `DELETE /api/device/connectors/{id}`, token wipe, Keystore SHA-256 hash, ग्रे पंक्ति, isolation, `token_revoked` | `PASS` (कोड) / `NOT RUN` (लाइव) | `AiConnectorStore.revokeConnector`, `AiConnectorPersistence.kt`, `AiDeviceKeyStore.kt`, `SettingsAiConnectorCard.kt` |
+| **6. ✨ Menu Gate** | Manual JSON UI और 7 पुरानी स्ट्रिंग्स हटाई गईं | `PASS` (कोड) | `AiFormAssistantSheet.kt`, `values/strings.xml`, `values-ru/strings.xml` |
+| **6. ✨ Menu Gate** | केवल connected मॉडल, 3+ पर `Show all (n)`, tap-to-activate, long-press menu, empty state | `PASS` (कोड) / `NOT RUN` (स्क्रीनशॉट) | `AiFormAssistantSheet.kt` में सत्यापित |
+| **7. Pause Gate** | ~44dp draggable non-blocking बटन, `"Paused • mm:ss"` पिल, 3s auto-pause | `PASS` (कोड) / `NOT RUN` (फ़ोन) | `AiPauseOverlay.kt`, `AiRunPauseController.kt`, `MainActivity.kt` |
+| **7. Pause Gate** | मिड-टूल Pause पर 10+ मिनट तक कोई error/timeout न भेजना | `PASS` (कोड) / `NOT RUN` (लाइव) | इस QA राउंड में `runWithPauseAwareTimeout` से ठीक किया गया |
+| **8. Safety & Regression** | कोई auto-submit/OTP/CAPTCHA/file upload/payment नहीं; बैंकिंग/UPI/UIDAI/incognito ब्लॉक; AI default OFF | `PASS` (कोड) | `SensitiveDomainGuard.kt`, `AiNavAndTabTools.kt` (`http/https` + target-tab guard), `KEY_AI_ENABLED` default `false` |
+| **8. Safety & Regression** | ब्रांडिंग व ग्लो अखंड | `PASS` (कोड) | `NavAI`, `"A Next Generation AI Automation Browser"`, `"Developed by Pravej Ahmad"`, `"Feedback, privacy"`, `AiConnectedGlow.kt` (`Working`, `4480ms`, `0.5.dp`) |
+| **8. Safety & Regression** | `values`/`values-ru` key parity व प्रत्येक फ़ोल्डर में एक ही `strings.xml` | `PASS` | `STRINGS_OK: 606 / 606`, `VALUES_STR_FILES: ['strings.xml']`, `VALUES_RU_STR_FILES: ['strings.xml']` |
 
 ---
 
-## 4. SPEED GATE
-- [x] डिफ़ॉल्ट `FAST (0ms, 0ms)`, `NORMAL (450ms, 25ms)`, `SLOW (900ms, 55ms)` — **CODE PASS** (`AiModels.kt`, `DomBridgeController.kt`)। *(5-फ़ील्ड लाइव टाइमिंग माप: NOT RUN — फ़ोन चाहिए)*।
-- [x] **दोष मिला व ठीक किया गया (4.3):** `DomBridgeController.getScreenState()` पेलोड में `automationSpeed` व `speedInstruction` नहीं थे। **सुधार:** अब दोनों फ़ील्ड स्कैन किए गए JSON में जुड़ते हैं ताकि `"slow down"` / `"धीरे करो"` मॉडल पेलोड तक पहुँचे।
-- [x] मिड-रन स्विच — **CODE PASS** (`runStep` हर स्टेप पर लाइव `AiConnectorStore.automationSpeed.value` पढ़ता है)।
+## 3. सभी 32 टूल की तालिका
+
+| # | टूल नाम | लागू? | कैसे जाँचा गया | परिणाम | त्रुटि / नोट |
+|---|---|---|---|---|---|
+| 1 | `open-url` | हाँ | स्थिर कोड + सुरक्षा सुधार | `NOT RUN — NO_ANDROID_TOOLCHAIN` | डबल लोड व योजना/इनकॉग्निटो जाँच ठीक |
+| 2 | `browser-back-forward` | हाँ | स्थिर कोड जाँच | `NOT RUN — NO_ANDROID_TOOLCHAIN` | फ़ोन रनटाइम बाकी |
+| 3 | `reload-page` | हाँ | स्थिर कोड जाँच | `NOT RUN — NO_ANDROID_TOOLCHAIN` | फ़ोन रनटाइम बाकी |
+| 4 | `list-tabs` | हाँ | स्थिर कोड जाँच | `NOT RUN — NO_ANDROID_TOOLCHAIN` | फ़ोन रनटाइम बाकी |
+| 5 | `open-tab` | हाँ | स्थिर कोड + सुरक्षा सुधार | `NOT RUN — NO_ANDROID_TOOLCHAIN` | `http/https` व `SensitiveDomainGuard` जोड़ा |
+| 6 | `switch-tab` | हाँ | स्थिर कोड जाँच | `NOT RUN — NO_ANDROID_TOOLCHAIN` | फ़ोन रनटाइम बाकी |
+| 7 | `close-tab` | हाँ | स्थिर कोड जाँच | `NOT RUN — NO_ANDROID_TOOLCHAIN` | फ़ोन रनटाइम बाकी |
+| 8 | `close-duplicate-tabs` | हाँ | स्थिर कोड जाँच | `NOT RUN — NO_ANDROID_TOOLCHAIN` | फ़ोन रनटाइम बाकी |
+| 9 | `inspect-screen` | हाँ | स्थिर कोड जाँच | `NOT RUN — NO_ANDROID_TOOLCHAIN` | फ़ोन रनटाइम बाकी |
+| 10 | `read-viewport` | हाँ | स्थिर कोड जाँच | `NOT RUN — NO_ANDROID_TOOLCHAIN` | फ़ोन रनटाइम बाकी |
+| 11 | `read-full-page` | हाँ | स्थिर कोड जाँच (30s timeout) | `NOT RUN — NO_ANDROID_TOOLCHAIN` | फ़ोन रनटाइम बाकी |
+| 12 | `extract-table` | हाँ | स्थिर कोड जाँच | `NOT RUN — NO_ANDROID_TOOLCHAIN` | फ़ोन रनटाइम बाकी |
+| 13 | `extract-cards` | हाँ | स्थिर कोड + ES5 सुधार | `NOT RUN — NO_ANDROID_TOOLCHAIN` | Android 8 `?.` क्रैश ठीक |
+| 14 | `extract-links-and-media` | हाँ | स्थिर कोड जाँच | `NOT RUN — NO_ANDROID_TOOLCHAIN` | फ़ोन रनटाइम बाकी |
+| 15 | `read-pdf-or-canvas` | हाँ | स्थिर कोड जाँच | `NOT RUN — NO_ANDROID_TOOLCHAIN` | टेक्स्ट लेयर न होने पर `not_supported` |
+| 16 | `get-page-diff` | हाँ | स्थिर कोड जाँच | `NOT RUN — NO_ANDROID_TOOLCHAIN` | फ़ोन रनटाइम बाकी |
+| 17 | `scroll-page` | हाँ | स्थिर कोड जाँच | `NOT RUN — NO_ANDROID_TOOLCHAIN` | फ़ोन रनटाइम बाकी |
+| 18 | `scroll-to-element` | हाँ | स्थिर कोड जाँच | `NOT RUN — NO_ANDROID_TOOLCHAIN` | फ़ोन रनटाइम बाकी |
+| 19 | `click-target` | हाँ | स्थिर कोड जाँच | `NOT RUN — NO_ANDROID_TOOLCHAIN` | फ़ोन रनटाइम बाकी |
+| 20 | `type-text` | हाँ | स्थिर कोड जाँच | `NOT RUN — NO_ANDROID_TOOLCHAIN` | फ़ोन रनटाइम बाकी |
+| 21 | `fill-form-steps` | हाँ | स्थिर कोड जाँच | `NOT RUN — NO_ANDROID_TOOLCHAIN` | कोई auto-submit नहीं |
+| 22 | `select-option` | हाँ | स्थिर कोड जाँच | `NOT RUN — NO_ANDROID_TOOLCHAIN` | फ़ोन रनटाइम बाकी |
+| 23 | `set-date-or-slider` | हाँ | स्थिर कोड जाँच | `NOT RUN — NO_ANDROID_TOOLCHAIN` | फ़ोन रनटाइम बाकी |
+| 24 | `press-key` | हाँ | स्थिर कोड जाँच | `NOT RUN — NO_ANDROID_TOOLCHAIN` | फ़ोन रनटाइम बाकी |
+| 25 | `wait-for-condition` | हाँ | स्थिर कोड (45s + pause-aware) | `NOT RUN — NO_ANDROID_TOOLCHAIN` | मिड-रन pause अब timeout नहीं करेगा |
+| 26 | `control-media` | हाँ | स्थिर कोड जाँच | `NOT RUN — NO_ANDROID_TOOLCHAIN` | strict action allowlist + finite volume |
+| 27 | `find-in-page` | हाँ | स्थिर कोड जाँच | `NOT RUN — NO_ANDROID_TOOLCHAIN` | फ़ोन रनटाइम बाकी |
+| 28 | `get-clock-and-locale` | हाँ | स्थिर कोड जाँच | `NOT RUN — NO_ANDROID_TOOLCHAIN` | फ़ोन रनटाइम बाकी |
+| 29 | `get-bridge-health` | हाँ | स्थिर कोड जाँच | `NOT RUN — NO_ANDROID_TOOLCHAIN` | फ़ोन रनटाइम बाकी |
+| 30 | `request-human-step` | हाँ | स्थिर कोड जाँच | `NOT RUN — NO_ANDROID_TOOLCHAIN` | फ़ोन रनटाइम बाकी |
+| 31 | `execute-step-plan` | हाँ | स्थिर कोड + `unsupported_tool` | `NOT RUN — NO_ANDROID_TOOLCHAIN` | अज्ञात टूल अब `unsupported_tool` देता है |
+| 32 | `clear-highlights` | हाँ | स्थिर कोड जाँच | `NOT RUN — NO_ANDROID_TOOLCHAIN` | फ़ोन रनटाइम बाकी |
 
 ---
 
-## 5. VISIBILITY GATE
-- [x] कर्सर (`~22dp`, `#00D4FF`, `~250ms` glide), 2dp हाइलाइट रिंग, एक्शन लेबल, `scrollIntoView({behavior:'smooth', block:'center'})`, न दिखने पर pause, टच नॉन-ब्लॉकिंग, `ANIMATOR_DURATION_SCALE == 0` स्टैटिक फ़ॉलबैक — **CODE PASS / DEVICE NOT RUN** (`AiActionOverlay.kt`, `AiConnectedGlow.kt`, `DomBridgeController.kt`)।
+## 4. अभी क्या कमज़ोर है (ईमानदार जोखिम)
+
+- **CI बिल्ड व फ़ोन रनटाइम अभी बाकी:** जब तक GitHub Actions पर APK बिल्ड होकर असली Android फ़ोन और लाइव Cloudflare ब्रिज से नहीं जुड़ता, 32 टूल के वास्तविक वेब-पेज व्यवहार (जैसे `httpbin.org/forms/post`, `example.com`, लाइव 60s नेटवर्क कट, 5m बैकग्राउंड) को प्रमाणित नहीं कहा जा सकता।
+- **`AiToolExecutor` के Unit Tests अभी नहीं हैं:** भविष्य में Robolectric/JVM टेस्ट जोड़कर `AiToolRouter`, `AiToolExecutor` (pause-aware timeout) और `AiConnectorPersistence` (revoked hash block) को CI में ऑटो-टेस्ट करना बेहतर होगा।
 
 ---
 
-## 6. BRANDING GATE
-- [x] लॉन्चर नाम `NavAI` और अंदर `NavAI Browser` — **PASS** (`AndroidManifest.xml` + `strings.xml`)।
-- [x] `Pravej Ahmad` 4 जगहों पर — **PASS** (`NavAiIntroOverlay.kt`, `SettingsAboutSection.kt`, `SettingsCategoryList.kt`, `HomeScreen.kt`)।
-- [ ] **एक ही आइकन हर जगह (कमज़ोरी / आंशिक):** नई आइकन इमेज फाइल अभी नहीं मिली है, इसलिए UI स्लॉट `R.drawable.ic_launcher_foreground` साझा करते हैं और मौजूदा `mipmap-*/ic_launcher*.png` अपरिवर्तित हैं।
-- [x] इंट्रो (`~1.45s`, डीप लिंक पर स्किप) व Exit डायलॉग (इनकॉग्निटो चेतावनी सहित) — **CODE PASS / DEVICE NOT RUN** (`MainActivity.kt`, `NavigationCommandEffect.kt`, `JestkApp.kt`)।
-- [x] `values` ↔ `values-ru` समता — **PASS** (`598 / 598`, `MISSING_R_STRING_GLOBAL: []`)।
+## 5. इस सत्यापन राउंड में बदली गईं फ़ाइलें
 
----
-
-## 7. SAFETY REGRESSION GATE
-- [x] कोई auto-submit/OTP/CAPTCHA/file-upload नहीं (`HumanStepPause` + `installFormSubmitGuard`) — **PASS**।
-- [x] Banking/UPI/UIDAI और incognito ब्लॉक (`SensitiveDomainGuard.kt`) — **PASS**।
-- [x] AI डिफ़ॉल्ट रूप से बंद (`_isAiEnabled = MutableStateFlow(false)`) और कोई AI लॉग नहीं (`NO_AI_LOGS`) — **PASS**।
-
----
-
-## 7A. LICENCE-REMOVAL GATE (private build)
-- [x] `LICENSE`, `NOTICE`, `LICENSES/` हटाए गए; `fdroid/` पहले से नहीं है — **PASS** (`ls` में चारों `No such file or directory`)।
-- [x] `SettingsLicensesRows.kt` डिलीट, `SettingsAboutSection.kt` से रो हटाई, `SettingsContentBlockingPreviewTest.kt` से संबंधित टेस्ट हटाया, `values`/`values-ru` से `about_licenses_*` हटाए — **PASS**।
-- [x] `grep -rn "LICENSE\|LICENSES\|SettingsLicensesRows\|about_license" app/ README.md` — **PASS** (ऐप कोड व `README.md` में **0** हिट; केवल थर्ड-पार्टी फ़िल्टर-लिस्ट कमेंट `app/src/main/assets/filters/...` और AGP `packaging.resources.excludes` `app/build.gradle.kts:76-77` सुरक्षित रखे गए हैं ताकि बिल्ड/फ़िल्टर न टूटे)।
-- [x] `README.md` के बाकी सभी सेक्शन सुरक्षित (केवल GPL बैज, लाइसेंस पंक्ति और `## License` सेक्शन हटाए):
-  `# Prosto`, `## Quick facts`, `## Features`, `### And also`, `## Install`, `### Join the closed test`, `## Privacy`, `## Known limitations`, `## Build from source`, `### Tech stack`, `## Planned`, `## Contributing`।
-- [x] `Settings → About` में एक क्रेडिट लाइन: `"Based on Prosto Browser by Supscott"` (`values` व `values-ru` दोनों में) — **PASS**।
-- [x] अतिरिक्त सुधार: `SettingsAboutSectionTest.kt:47` को पुरानी `prostobrowser.com/privacy` से `PRIVACY_POLICY_URL` पर सिंक किया।
-- [ ] रिमूवल के बाद Gradle बिल्ड — **NOT RUN** (`NO_ANDROID_TOOLCHAIN`)।
-
-> **कानूनी नोट (संक्षेप):** `LICENSE`/`NOTICE`/`LICENSES/` हटाना केवल आपके अनुरोधित प्राइवेट बिल्ड के अनुसार किया गया है; यदि भविष्य में यह ऐप पब्लिक रूप से वितरित करें तो GPL-3.0 / MPL-2.0 शर्तें लागू होंगी।
-
----
-
-## 7B. फ़ीचर-वार "मैंने कैसे जाँचा" नोट (How I Checked It)
-- **Connection:** `AiBridgeClient.kt` हैंडशेक व त्रुटि मैप पढ़ा, regex Python से जाँचा, `bridge_connected` और `touchActiveLastUsed` ठीक किए (लाइव ब्रिज टेस्ट: not run — डिवाइस/नेटवर्क आवश्यक)।
-- **Multi-model list:** `SettingsAiSection.kt` व `AiConnectorStore.kt` में `LazyColumn` व लिमिट grep जाँचा (12 कनेक्टर रीस्टार्ट: not run)।
-- **Speed modes:** `AiModels.kt`, `DomBridgeController.kt`, `AiFormAssistantSheet.kt` पढ़े और `getScreenState` पेलोड में स्पीड फ़ील्ड जोड़े (लाइव टाइमिंग: not run)।
-- **Cursor / Highlight / Auto-scroll:** `AiActionOverlay.kt` व `DomBridgeController.kt` में `scrollIntoView`, `ANIMATOR_DURATION_SCALE`, नॉन-ब्लॉकिंग टच और पॉज़ लॉजिक जाँचा (डिवाइस रेंडर: not run)।
-- **Intro / Exit dialog / Launcher label / Developer credit:** `MainActivity.kt`, `NavigationCommandEffect.kt`, `JestkApp.kt`, `AndroidManifest.xml`, `SettingsAboutSection.kt`, `SettingsCategoryList.kt`, `HomeScreen.kt` व `strings.xml` पढ़े व `598/598` समता सत्यापित की (डिवाइस टैप: not run)।
-- **Licence removal:** फ़ाइलें हटाईं, grep व `README.md` हेडिंग कमांड से सत्यापित किया, `check_invariants.py` पास कराया।
-
----
-
-## 8. जो अभी कमज़ोर / लंबित है
-1. इस कंटेनर में JDK/Gradle/`adb` न होने से वास्तविक APK बिल्ड, यूनिट टेस्ट रन, और डिवाइस/लाइव ब्रिज जाँच अभी GitHub Actions + असली फ़ोन पर बाकी हैं।
-
----
-
-## 9. राउंड 3 अपडेट — असली NavAI आइकन, Quetta-स्टाइल होम हेडिंग और वर्कस्पेस ब्रांडिंग
-- [x] **हर जगह एक ही आइकन (`image_c2d80ca0.png` → सभी डेंसिटी):**
-  - `app/src/main/res/drawable-nodpi/navai_logo.png` (`512×512` सर्कुलर PNG) — सभी इन-ऐप लोगो के लिए (`NavAiIntroOverlay.kt`, `SettingsAboutSection.kt`, `HomeScreen.kt`, `WorkspacesOverviewChrome.kt`)।
-  - `app/src/main/res/drawable-nodpi/ic_launcher_foreground.png` (`432×432`, `288×288` सेफ़ ज़ोन) — Android Adaptive Icon; पुराना `drawable/ic_launcher_foreground.xml` हटाया गया।
-  - `mipmap-mdpi/hdpi/xhdpi/xxhdpi/xxxhdpi` में `ic_launcher.png` व `ic_launcher_round.png` (`48`, `72`, `96`, `144`, `192 px`)।
-  - `app/src/main/res/values/colors.xml` में `ic_launcher_background` = `#0A1C2A` (PNG के किनारों से मेल खाता)।
-  - `app/src/main/res/drawable/ic_launcher_monochrome.xml` को पुराने `'N'` की जगह वास्तविक रिंग + स्टार + नेविगेशन एरो सिल्हूट से बदला।
-  - *(नोट: Android 8+ स्टेटस-बार नियम के अनुसार डाउनलोड/मीडिया नोटिफ़िकेशन के लिए मोनोक्रोम `ic_download_notif.xml` व `ic_media_play` सुरक्षित रखे गए हैं।)*
-- [x] **Quetta-स्टाइल `NavAI` हीरो हेडिंग (हर वर्कस्पेस के होम पेज पर):** `HomeScreen.kt` के शीर्ष पर `navai_logo`, चौड़े अक्षर-अंतराल के साथ बोल्ड **`NavAI`**, और **`NavAI Browser · Developed by Pravej Ahmad`** उपशीर्षक। नीचे **`Powered by Pravej Ahmad`** फुटर में भी `navai_logo`।
-- [x] **वर्कस्पेस ओवरव्यू में `NavAI Browser` + `Pravej Ahmad`:** `WorkspacesOverviewChrome.kt` में `WorkspacesBrandFooter` जोड़कर `WorkspacesOverviewScreen.kt` में `NewWorkspaceButton` के साथ रिस्पॉन्सिव `Row` में रखा।
-- [x] **सत्यापन (`PASS`):**
-  - विज़ुअल जाँच (`view_file`) से `navai_logo.png` और `ic_launcher_foreground.png` में बाहरी रिंग साफ़ और बिना कटे दिखी।
-  - `values` ↔ `values-ru` समता: `600 / 600`, `ONLY_EN: []`, `ONLY_RU: []`।
-  - `FG_FILES`: केवल 1 फ़ाइल (`drawable-nodpi/ic_launcher_foreground.png`), कोई डुप्लीकेट नहीं।
-  - XML पार्स चेक: `colors.xml`, `ic_launcher_monochrome.xml`, `mipmap-anydpi-v26/ic_launcher.xml`, `ic_launcher_round.xml` सभी OK।
-  - `SettingsAboutSection.kt` व `HomeScreen.kt` के 3 अप्रयुक्त इम्पोर्ट हटाकर `tools/check_invariants.py` और `tools/file_size_ratchet.py` पास कराए।
-  - `assembleDebug` / `assembleRelease` व डिवाइस इंस्टॉल: **`NOT RUN`** (`NO_ANDROID_TOOLCHAIN`)।
-
+- `app/src/main/java/com/jestk/browser/ai/AiToolExecutor.kt`
+- `app/src/main/java/com/jestk/browser/ai/tools/AiSystemAndPlanTools.kt`
+- `app/src/main/java/com/jestk/browser/ai/tools/AiReadAndExtractTools.kt`
+- `app/src/main/java/com/jestk/browser/ai/tools/AiNavAndTabTools.kt`
+- `app/src/main/java/com/jestk/browser/ai/AiConnectorStore.kt`
+- `VERIFY_REPORT_HINDI.md`
+- `MISTAKES_LOG.md`
+- `WORKLOG.md`

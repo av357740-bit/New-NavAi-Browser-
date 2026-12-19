@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.jestk.browser.R
@@ -166,15 +167,15 @@ class FeedbackPromptCardTest {
         val laterAction = context.getString(R.string.feedback_card_action_later)
         val dismissDesc = context.getString(R.string.dismiss)
 
-        composeRule.onNodeWithText(title).assertIsDisplayed()
+        composeRule.onNodeWithText(title).performScrollTo().assertIsDisplayed()
 
-        composeRule.onNodeWithText(rateAction).performClick()
+        composeRule.onNodeWithText(rateAction).performScrollTo().performClick()
         assertThat(events.last()).isEqualTo(BrowserUiEvent.OpenFeedbackSheet)
 
-        composeRule.onNodeWithText(laterAction).performClick()
+        composeRule.onNodeWithText(laterAction).performScrollTo().performClick()
         assertThat(events.last()).isEqualTo(BrowserUiEvent.SnoozeFeedbackPrompt())
 
-        composeRule.onNodeWithContentDescription(dismissDesc).performClick()
+        composeRule.onNodeWithContentDescription(dismissDesc).performScrollTo().performClick()
         assertThat(events.last()).isEqualTo(BrowserUiEvent.DismissFeedbackPrompt)
     }
 

@@ -19,6 +19,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -33,34 +34,35 @@ import com.jestk.browser.ai.AiSessionState
 import kotlin.math.PI
 import kotlin.math.sin
 
-private const val CYCLE_DURATION_MS = 2800
+// 60% slower than the 2800 ms reference clip (2800 * 1.6 = 4480 ms).
+private const val CYCLE_DURATION_MS = 4480
 private const val FADE_IN_DURATION_MS = 350
 private const val FADE_OUT_DURATION_MS = 600
-private const val WORKING_TRANSITION_MS = 300
 
 private const val CYAN_RGB = 0x00D4FF
-private const val BORDER_ALPHA_MAX = 0.32f
-private const val IDLE_GLOW_ALPHA = 0.14f
+private const val BORDER_ALPHA_MAX = 0.30f
+private const val STATIC_GLOW_ALPHA = 0.14f
 private const val WORKING_GLOW_ALPHA_MIN = 0.18f
-private const val WORKING_GLOW_ALPHA_MAX = 0.35f
+private const val WORKING_GLOW_ALPHA_MAX = 0.34f
 private const val SECONDARY_BAND_ALPHA_SCALE = 0.45f
 
 private val NORMAL_BLUR_RADIUS = 14.dp
 private val LOW_RAM_BLUR_RADIUS = 8.dp
-private val BORDER_STROKE_WIDTH = 1.dp
+// Half width compared to the 1.dp reference border.
+private val BORDER_STROKE_WIDTH = 0.5.dp
 private val BORDER_CORNER_RADIUS = 24.dp
 private val PRIMARY_BAND_HEIGHT = 28.dp
 private val SECONDARY_BAND_HEIGHT = 56.dp
 private val STATIC_LINE_HEIGHT = 2.dp
 
 /**
- * Non-interactive bottom-edge cyan light indicator shown only while the AI is working.
+ * Non-interactive bottom-edge cyan light indicator shown ONLY while the AI is connected and working.
  *
- * - Draws nothing when [AiSessionState.Disconnected] after a ~600 ms fade-out.
- * - Hugs the bottom edge, in the same band the reference clip uses, under the dock.
- * - Uses a single infinite float cycle (2800 ms) and zero per-frame allocations inside draw.
+ * - Draws nothing when idle or disconnected after a ~600 ms fade-out.
+ * - Anchors along the bottom edge above the navigation-bar inset.
+ * - Uses a single infinite float cycle (4480 ms, 60% slower than reference) and zero draw allocations.
  * - Drops the secondary wash band and lowers blur radius to 8 dp on low-RAM devices.
- * - Falls back to a static faint cyan line when system animator scale is 0.
+ * - Falls back to a static faint cyan bottom line when system animator scale is 0.
  */
 @Composable
 fun AiConnectedGlow(
@@ -93,12 +95,6 @@ fun AiConnectedGlow(
         label = "AiGlowVisibility",
     )
 
-    val workingIntensity by animateFloatAsState(
-        targetValue = if (isWorking) 1f else 0f,
-        animationSpec = tween(durationMillis = WORKING_TRANSITION_MS),
-        label = "AiGlowIntensity",
-    )
-
     if (!isWorking && visibilityAlpha <= 0.001f) {
         return
     }
@@ -122,20 +118,18 @@ fun AiConnectedGlow(
     // Smooth rise-and-fade wave computed outside the draw lambda.
     val wave = ((sin((cycleProgress * 2.0 * PI) - (PI / 2.0)) + 1.0) * 0.5).toFloat()
     val baseGlowAlpha = if (animationsDisabled) {
-        IDLE_GLOW_ALPHA
+        STATIC_GLOW_ALPHA
     } else {
-        val workingAlpha = WORKING_GLOW_ALPHA_MIN + (WORKING_GLOW_ALPHA_MAX - WORKING_GLOW_ALPHA_MIN) * wave
-        val idlePulse = IDLE_GLOW_ALPHA + 0.05f * wave
-        idlePulse + (workingAlpha - idlePulse) * workingIntensity
+        WORKING_GLOW_ALPHA_MIN + (WORKING_GLOW_ALPHA_MAX - WORKING_GLOW_ALPHA_MIN) * wave
     }
     val effectiveGlowAlpha = (baseGlowAlpha * visibilityAlpha).coerceIn(0f, WORKING_GLOW_ALPHA_MAX)
-    val effectiveBorderAlpha = (BORDER_ALPHA_MAX * (0.78f + 0.22f * workingIntensity) * visibilityAlpha)
-        .coerceIn(0f, BORDER_ALPHA_MAX)
+    val effectiveBorderAlpha = (BORDER_ALPHA_MAX * visibilityAlpha).coerceIn(0f, BORDER_ALPHA_MAX)
     val riseFraction = if (animationsDisabled) 0.35f else 0.45f + 0.55f * wave
 
     Spacer(
         modifier = modifier
             .fillMaxSize()
+            .navigationBarsPadding()
             .drawWithCache {
                 val width = size.width
                 val height = size.height
@@ -157,6 +151,7 @@ fun AiConnectedGlow(
                     height - strokePx * 0.5f,
                 )
 
+                // Vertical shaders anchored to the BOTTOM edge and fading upward.
                 val borderShader = LinearGradient(
                     0f,
                     height,
@@ -179,9 +174,9 @@ fun AiConnectedGlow(
 
                 val primaryVerticalFade = LinearGradient(
                     0f,
+                    height,
                     0f,
-                    0f,
-                    primaryBandPx,
+                    height - primaryBandPx,
                     intArrayOf(fullCyan, transparentCyan),
                     floatArrayOf(0f, 1f),
                     Shader.TileMode.CLAMP,
@@ -189,9 +184,9 @@ fun AiConnectedGlow(
 
                 val secondaryShader = LinearGradient(
                     0f,
+                    height,
                     0f,
-                    0f,
-                    secondaryBandPx,
+                    height - secondaryBandPx,
                     intArrayOf(softCyan, transparentCyan),
                     floatArrayOf(0f, 1f),
                     Shader.TileMode.CLAMP,
@@ -238,18 +233,17 @@ fun AiConnectedGlow(
                         return@onDrawBehind
                     }
 
-                    // Secondary soft wash band (skipped on low-RAM devices).
+                    // Secondary soft wash band rising from the bottom edge (skipped on low-RAM devices).
                     if (!isLowRam) {
-                        val wash = secondaryBandPx * riseFraction
                         secondaryPaint.alpha = (primaryAlphaInt * SECONDARY_BAND_ALPHA_SCALE).toInt()
-                        canvas.drawRect(0f, height - wash, width, height, secondaryPaint)
+                        canvas.drawRect(0f, height - secondaryBandPx * riseFraction, width, height, secondaryPaint)
                     }
 
-                    // Primary soft cyan edge bleed rising from the bottom glass edge.
+                    // Primary soft cyan edge bleed rising and fading along the bottom glass edge.
                     primaryPaint.alpha = primaryAlphaInt
                     canvas.drawRect(
                         width * 0.04f,
-                        height - (primaryBandPx * riseFraction),
+                        height - primaryBandPx * riseFraction,
                         width * 0.96f,
                         height + blurPx * 0.5f,
                         primaryPaint,
@@ -265,7 +259,7 @@ fun AiConnectedGlow(
                         coreLinePaint,
                     )
 
-                    // Half-width cyan border fading cleanly toward the corners and the top.
+                    // Half-width cyan border fading cleanly toward the lower corners and upward.
                     borderPaint.alpha = borderAlphaInt
                     canvas.drawRoundRect(borderRect, cornerPx, cornerPx, borderPaint)
                 }

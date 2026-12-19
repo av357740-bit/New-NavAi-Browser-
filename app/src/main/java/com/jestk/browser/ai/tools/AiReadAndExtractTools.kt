@@ -1,0 +1,197 @@
+package com.jestk.browser.ai.tools
+
+import com.jestk.browser.ai.AiBrowserBridge
+import com.jestk.browser.ai.ToolExecutionException
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Tools 9..16: Screen inspection, viewport/full-page reading, extraction, PDF/canvas, and diff. */
+internal object AiReadAndExtractTools {
+
+    private const val FULL_PAGE_MAX_CHARS = 20_000
+
+    suspend fun inspectScreen(@Suppress("UNUSED_PARAMETER") rawId: Any?, args: JSONObject): JSONObject {
+        val tabId = args.optString("tabId").ifBlank { null }
+        val wv = AiToolHelpers.requireWebView(tabId)
+        AiToolHelpers.guardSensitiveAndChallenge(wv, tabId)
+        val script = """
+            (function(){
+              var vw=window.innerWidth||1, vh=window.innerHeight||1;
+              var out=[];
+              var els=document.querySelectorAll('a,button,input,select,textarea,[role=button],[role=link],[onclick]');
+              for(var i=0;i<els.length&&out.length<150;i++){
+                var el=els[i], s=getComputedStyle(el), r=el.getBoundingClientRect();
+                if(s.display==='none'||s.visibility==='hidden'||s.opacity==='0'||r.width===0||r.height===0)continue;
+                if(r.bottom<0||r.top>vh||r.right<0||r.left>vw)continue;
+                var sel=el.id?'#'+CSS.escape(el.id):(el.name?el.tagName.toLowerCase()+'[name="'+el.name+'"]':el.tagName.toLowerCase()+':nth-of-type('+(Array.prototype.indexOf.call(el.parentNode?el.parentNode.children:[el],el)+1)+')');
+                var type=(el.type||'').toLowerCase();
+                var label=(el.innerText||el.value||el.placeholder||el.getAttribute('aria-label')||'').trim().slice(0,80);
+                var manual=(type==='password'||type==='file');
+                out.push({tag:el.tagName.toLowerCase(),type:type,selector:sel,label:label,manualOnly:manual,rect:{x:Math.round(r.left),y:Math.round(r.top),w:Math.round(r.width),h:Math.round(r.height)}});
+              }
+              return JSON.stringify({url:location.href,title:document.title,viewport:{w:vw,h:vh},elements:out});
+            })();
+        """.trimIndent()
+        val raw = AiToolHelpers.evalJs(wv, script)
+        val obj = runCatching { JSONObject(raw) }.getOrElse { JSONObject().put("raw", raw) }
+        val speed = AiToolHelpers.speedTagJson()
+        speed.keys().forEach { k -> obj.put(k, speed.get(k)) }
+        return obj
+    }
+
+    suspend fun readViewport(@Suppress("UNUSED_PARAMETER") rawId: Any?, args: JSONObject): JSONObject {
+        val tabId = args.optString("tabId").ifBlank { null }
+        val wv = AiToolHelpers.requireWebView(tabId)
+        AiToolHelpers.guardSensitiveAndChallenge(wv, tabId)
+        val script = """
+            (function(){
+              var vh=window.innerHeight||1, vw=window.innerWidth||1;
+              var texts=[], links=[];
+              var walker=document.createTreeWalker(document.body||document.documentElement,NodeFilter.SHOW_TEXT,null);
+              var n; while((n=walker.nextNode())&&texts.length<200){
+                var t=(n.nodeValue||'').trim(); if(!t||!n.parentElement)continue;
+                var r=n.parentElement.getBoundingClientRect();
+                if(r.width>0&&r.height>0&&r.bottom>0&&r.top<vh) texts.push(t);
+              }
+              var as=document.querySelectorAll('a[href]');
+              for(var i=0;i<as.length&&links.length<80;i++){
+                var r=as[i].getBoundingClientRect();
+                if(r.width>0&&r.height>0&&r.bottom>0&&r.top<vh&&r.right>0&&r.left<vw){
+                  links.push({text:(as[i].innerText||'').trim().slice(0,80),href:as[i].href});
+                }
+              }
+              return JSON.stringify({url:location.href,title:document.title,text:texts.join(' ').slice(0,8000),links:links});
+            })();
+        """.trimIndent()
+        val raw = AiToolHelpers.evalJs(wv, script)
+        return runCatching { JSONObject(raw) }.getOrElse { JSONObject().put("text", raw) }
+    }
+
+    suspend fun readFullPage(@Suppress("UNUSED_PARAMETER") rawId: Any?, args: JSONObject): JSONObject {
+        val tabId = args.optString("tabId").ifBlank { null }
+        val wv = AiToolHelpers.requireWebView(tabId)
+        AiToolHelpers.guardSensitiveAndChallenge(wv, tabId)
+        val script = """
+            (function(){
+              var full=(document.body&&document.body.innerText)||'';
+              var max=$FULL_PAGE_MAX_CHARS;
+              return JSON.stringify({url:location.href,title:document.title,length:full.length,truncated:full.length>max,text:full.slice(0,max)});
+            })();
+        """.trimIndent()
+        val raw = AiToolHelpers.evalJs(wv, script)
+        val obj = runCatching { JSONObject(raw) }.getOrElse { JSONObject().put("text", raw.take(FULL_PAGE_MAX_CHARS)) }
+        val resolvedTab = tabId ?: AiBrowserBridge.activeTab()?.id
+        if (!resolvedTab.isNullOrBlank()) {
+            AiToolHelpers.saveSnapshot(resolvedTab, obj.optString("text"))
+        }
+        return obj
+    }
+
+    suspend fun extractTable(@Suppress("UNUSED_PARAMETER") rawId: Any?, args: JSONObject): JSONObject {
+        val tabId = args.optString("tabId").ifBlank { null }
+        val selector = AiToolHelpers.escapeJs(args.optString("selector", "table").ifBlank { "table" })
+        val index = args.optInt("index", 0).coerceAtLeast(0)
+        val wv = AiToolHelpers.requireWebView(tabId)
+        AiToolHelpers.guardSensitiveAndChallenge(wv, tabId)
+        val script = """
+            (function(){
+              var tables=document.querySelectorAll('$selector');
+              var t=tables[$index];
+              if(!t) return JSON.stringify({error:'selector_not_found',tablesFound:tables.length});
+              var headers=[]; var ths=t.querySelectorAll('thead th, tr:first-child th');
+              for(var i=0;i<ths.length;i++) headers.push((ths[i].innerText||'').trim());
+              var rows=[]; var trs=t.querySelectorAll('tbody tr, tr');
+              for(var r=0;r<trs.length&&rows.length<200;r++){
+                var tds=trs[r].querySelectorAll('td');
+                if(!tds.length)continue;
+                var row=[]; for(var c=0;c<tds.length;c++) row.push((tds[c].innerText||'').trim());
+                rows.push(row);
+              }
+              return JSON.stringify({headers:headers,rows:rows,rowCount:rows.length});
+            })();
+        """.trimIndent()
+        val obj = runCatching { JSONObject(AiToolHelpers.evalJs(wv, script)) }.getOrElse { JSONObject() }
+        if (obj.optString("error") == "selector_not_found") {
+            throw ToolExecutionException("selector_not_found", "Table not found for selector: $selector")
+        }
+        return obj
+    }
+
+    suspend fun extractCards(@Suppress("UNUSED_PARAMETER") rawId: Any?, args: JSONObject): JSONObject {
+        val tabId = args.optString("tabId").ifBlank { null }
+        val selector = AiToolHelpers.escapeJs(
+            args.optString("selector", "article,[class*='card'],li").ifBlank { "article,[class*='card'],li" },
+        )
+        val wv = AiToolHelpers.requireWebView(tabId)
+        AiToolHelpers.guardSensitiveAndChallenge(wv, tabId)
+        val script = """
+            (function(){
+              var els=document.querySelectorAll('$selector');
+              var cards=[];
+              for(var i=0;i<els.length&&cards.length<60;i++){
+                var el=els[i], txt=(el.innerText||'').trim();
+                if(txt.length<10)continue;
+                var a=el.querySelector('a[href]'), img=el.querySelector('img[src]'), hd=el.querySelector('h1,h2,h3,h4');
+                cards.push({title:((hd&&hd.innerText)||txt.split('\n')[0]||'').trim().slice(0,120),text:txt.slice(0,300),link:a?a.href:null,image:img?img.src:null});
+              }
+              return JSON.stringify({cards:cards,count:cards.length});
+            })();
+        """.trimIndent()
+        return runCatching { JSONObject(AiToolHelpers.evalJs(wv, script)) }
+            .getOrElse { JSONObject().put("cards", JSONArray()) }
+    }
+
+    suspend fun extractLinksAndMedia(@Suppress("UNUSED_PARAMETER") rawId: Any?, args: JSONObject): JSONObject {
+        val tabId = args.optString("tabId").ifBlank { null }
+        val wv = AiToolHelpers.requireWebView(tabId)
+        AiToolHelpers.guardSensitiveAndChallenge(wv, tabId)
+        val script = """
+            (function(){
+              var links=[], images=[], media=[];
+              document.querySelectorAll('a[href]').forEach(function(a){ if(links.length<150) links.push({text:(a.innerText||'').trim().slice(0,80),href:a.href}); });
+              document.querySelectorAll('img[src]').forEach(function(im){ if(images.length<100) images.push({src:im.src,alt:im.alt||'',quality:(im.naturalWidth||0)+'x'+(im.naturalHeight||0)}); });
+              document.querySelectorAll('video,audio').forEach(function(m){ if(media.length<40) media.push({tag:m.tagName.toLowerCase(),src:m.currentSrc||m.src||'',quality:(m.videoWidth?m.videoWidth+'x'+m.videoHeight:'audio'),duration:isFinite(m.duration)?Math.round(m.duration):null}); });
+              return JSON.stringify({links:links,images:images,media:media});
+            })();
+        """.trimIndent()
+        return runCatching { JSONObject(AiToolHelpers.evalJs(wv, script)) }.getOrElse { JSONObject() }
+    }
+
+    suspend fun readPdfOrCanvas(@Suppress("UNUSED_PARAMETER") rawId: Any?, args: JSONObject): JSONObject {
+        val tabId = args.optString("tabId").ifBlank { null }
+        val wv = AiToolHelpers.requireWebView(tabId)
+        AiToolHelpers.guardSensitiveAndChallenge(wv, tabId)
+        val script = """
+            (function(){
+              var isPdf=(document.contentType==='application/pdf')||/\.pdf(\?|$)/i.test(location.href);
+              var canvases=document.querySelectorAll('canvas').length;
+              var textLayer=document.querySelector('.textLayer, .pdfViewer');
+              if(textLayer&&textLayer.innerText){ return JSON.stringify({supported:true,kind:'pdf_text_layer',text:textLayer.innerText.slice(0,15000)}); }
+              if(isPdf||canvases>0){ return JSON.stringify({supported:false,kind:isPdf?'pdf':'canvas',canvases:canvases}); }
+              return JSON.stringify({supported:false,kind:'none',canvases:0});
+            })();
+        """.trimIndent()
+        val obj = runCatching { JSONObject(AiToolHelpers.evalJs(wv, script)) }.getOrElse { JSONObject() }
+        if (!obj.optBoolean("supported", false)) {
+            throw ToolExecutionException("not_supported", "No readable PDF text layer or canvas text available (${obj.optString("kind")})")
+        }
+        return obj
+    }
+
+    suspend fun getPageDiff(@Suppress("UNUSED_PARAMETER") rawId: Any?, args: JSONObject): JSONObject {
+        val tabId = args.optString("tabId").ifBlank { AiBrowserBridge.activeTab()?.id.orEmpty() }
+        if (tabId.isBlank()) throw ToolExecutionException("tab_missing", "No active tab")
+        val wv = AiToolHelpers.requireWebView(tabId)
+        AiToolHelpers.guardSensitiveAndChallenge(wv, tabId)
+        val currentText = AiToolHelpers.evalJs(wv, "(function(){return (document.body&&document.body.innerText||'').slice(0,20000);})();")
+        val prev = AiToolHelpers.saveSnapshot(tabId, currentText)
+        if (prev == null) {
+            return JSONObject().put("hasPrevious", false).put("addedLines", JSONArray()).put("removedLines", JSONArray())
+        }
+        val prevLines = prev.lines().map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        val currLines = currentText.lines().map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        val added = JSONArray().apply { (currLines - prevLines).take(100).forEach(::put) }
+        val removed = JSONArray().apply { (prevLines - currLines).take(100).forEach(::put) }
+        return JSONObject().put("hasPrevious", true).put("addedLines", added).put("removedLines", removed)
+    }
+}

@@ -2,12 +2,13 @@ package com.jestk.browser.ai
 
 /**
  * Real connection and execution state for the optional AI bridge.
- * Driven strictly by the live WebSocket handshake and active tool execution.
+ * Driven strictly by the live WebSocket handshake, heartbeat freshness, and active tool execution.
  */
 sealed interface AiSessionState {
     data object Disconnected : AiSessionState
     data object Connecting : AiSessionState
     data object ConnectedIdle : AiSessionState
+    data object Stale : AiSessionState
     data object Working : AiSessionState
 }
 
@@ -62,9 +63,11 @@ enum class AiBridgeErrorKind {
     NONE,
     NO_TOKEN,
     TOKEN_REJECTED,
+    TOKEN_REVOKED,
     DEVICE_NOT_PAIRED,
     NETWORK_ERROR,
     PHONE_OFFLINE,
+    STALE_CONNECTION,
     UNKNOWN,
 }
 
@@ -74,12 +77,34 @@ data class AiBridgeDiagnostics(
     val lastErrorBody: String? = null,
     val lastTestSuccess: Boolean? = null,
     val lastTestSummary: String? = null,
+    val reconnectAttempt: Int = 0,
     val updatedAtMs: Long? = null,
 )
 
-/**
- * Viewport-relative coordinates for the active element highlighted by the AI overlay.
- */
+/** Honest snapshot returned by `get-bridge-health`. */
+data class AiBridgeHealthSnapshot(
+    val socketState: String,
+    val isStale: Boolean,
+    val lastFrameAtMs: Long?,
+    val lastFrameId: String?,
+    val lastRoundTripMs: Long?,
+    val framesReceived: Long,
+    val framesAnswered: Long,
+    val activeConnectorId: String?,
+    val uptimeMs: Long,
+    val reconnectAttempt: Int,
+)
+
+/** Snapshot for the floating pause/resume button and thin elapsed pill. */
+data class AiPauseSnapshot(
+    val isPaused: Boolean = false,
+    val pausedSinceMs: Long? = null,
+    val elapsedSeconds: Long = 0L,
+    val pendingFrameId: String? = null,
+    val autoResumeOnForeground: Boolean = false,
+)
+
+/** Viewport-relative coordinates for the active element highlighted by the AI overlay. */
 data class AiVisualTarget(
     val centerXFraction: Float,
     val centerYFraction: Float,
@@ -96,9 +121,17 @@ object AiProtocolConstants {
     const val BRIDGE_WS_URL = "wss://navai-browser.av357740.workers.dev/ws/device"
     const val PING_PATH = "/api/device/ping"
     const val CONNECTORS_PATH = "/api/device/connectors"
-    /** The bridge exposes connector creation on its own sub-route. */
     const val CONNECTORS_CREATE_PATH = "/api/device/connectors/create"
+    const val CONNECTORS_LIST_PATH = "/api/device/connectors/list"
     const val LIST_TABS_PATH = "/api/v1/browser/list-tabs"
+    const val APP_PROTOCOL_VERSION = "1.0.0"
+
+    const val HEARTBEAT_INTERVAL_MS = 20_000L
+    const val STALE_AFTER_MS = 45_000L
+    const val DISCONNECT_AFTER_STALE_MS = 75_000L
+    const val HEALTH_WATCHDOG_INTERVAL_MS = 5_000L
+    const val BACKGROUND_AUTO_PAUSE_MS = 3_000L
+    const val MAX_PAUSE_HOLD_MS = 600_000L
 
     /** Bridge accepts only tokens issued in this exact format. */
     val BRIDGE_TOKEN_REGEX = Regex("^navai_(live|cid|code|oat|ort)_[a-z0-9-]+_[a-f0-9]{12,}$")

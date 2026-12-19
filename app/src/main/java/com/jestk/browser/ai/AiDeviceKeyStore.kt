@@ -5,6 +5,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import java.security.KeyStore
+import java.security.MessageDigest
 import java.security.SecureRandom
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -12,7 +13,8 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * Hardware/OS-backed AES-256-GCM storage for the NavAI device identity and connector list.
+ * Hardware/OS-backed AES-256-GCM storage for the NavAI device identity, connector list,
+ * and SHA-256 hashes of revoked tokens (prevents silent resurrection after revoke).
  * Zero extra dependencies; uses Android Keystore directly (minSdk 26+).
  */
 internal object AiDeviceKeyStore {
@@ -23,6 +25,7 @@ internal object AiDeviceKeyStore {
     private const val KEY_DEVICE_ID = "device_id_enc"
     private const val KEY_DEVICE_SECRET = "device_secret_enc"
     private const val KEY_CONNECTORS = "connectors_enc"
+    private const val KEY_REVOKED_HASHES = "revoked_token_hashes_enc"
     private const val GCM_TAG_BITS = 128
     private const val IV_SEPARATOR = ":"
 
@@ -73,6 +76,11 @@ internal object AiDeviceKeyStore {
         }.getOrNull()
     }
 
+    fun hashToken(token: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(token.trim().toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+
     fun getOrCreateIdentity(context: Context): DeviceIdentity {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val existingId = decrypt(prefs.getString(KEY_DEVICE_ID, null))
@@ -101,9 +109,7 @@ internal object AiDeviceKeyStore {
     fun saveConnectorsJson(context: Context, json: String) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         runCatching {
-            prefs.edit()
-                .putString(KEY_CONNECTORS, encrypt(json))
-                .apply()
+            prefs.edit().putString(KEY_CONNECTORS, encrypt(json)).apply()
         }
     }
 
@@ -112,7 +118,22 @@ internal object AiDeviceKeyStore {
         return decrypt(prefs.getString(KEY_CONNECTORS, null))
     }
 
+    fun saveRevokedTokenHashes(context: Context, hashes: Set<String>) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        runCatching {
+            prefs.edit().putString(KEY_REVOKED_HASHES, encrypt(hashes.joinToString(","))).apply()
+        }
+    }
+
+    fun loadRevokedTokenHashes(context: Context): Set<String> {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val raw = decrypt(prefs.getString(KEY_REVOKED_HASHES, null)).orEmpty()
+        if (raw.isBlank()) return emptySet()
+        return raw.split(",").filter { it.isNotBlank() }.toSet()
+    }
+
     fun clearAll(context: Context) {
+        // Intentionally keeps KEY_REVOKED_HASHES so revoked tokens cannot resurrect.
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .remove(KEY_CONNECTORS)

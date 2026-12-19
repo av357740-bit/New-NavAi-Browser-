@@ -92,7 +92,7 @@
     <string name="settings_category_protection">Защита</string>
     <string name="settings_category_protection_summary">Блокировка рекламы, куки, трекеры</string>
     <string name="settings_category_about">О NavAI Browser</string>
-    <string name="settings_category_about_summary">Обратная связь, лицензии</string>
+    <string name="settings_category_about_summary">Обратная связь, конфиденциальность</string>
     <string name="settings_tile_on">Вкл</string>
     <string name="settings_tile_off">Выкл</string>
     <string name="settings_tile_theme">Тема</string>
@@ -585,13 +585,6 @@
     <string name="ai_pause_stop">Остановить</string>
     <string name="ai_sheet_title">NavAI Помощник форм</string>
     <string name="ai_sheet_sensitive_blocked">Автоматизация отключена на банковских сайтах и в приватных вкладках для безопасности.</string>
-    <string name="ai_sheet_copy_state">Скопировать состояние страницы (JSON)</string>
-    <string name="ai_sheet_paste_hint">Вставьте JSON ответ от ИИ сюда…</string>
-    <string name="ai_sheet_run_fill">Заполнить форму</string>
-    <string name="ai_sheet_status_idle">Готов к сканированию формы</string>
-    <string name="ai_sheet_status_scanning">Сканирование страницы…</string>
-    <string name="ai_sheet_status_filling">Заполнение полей…</string>
-    <string name="ai_sheet_status_done">Заполнение завершено!</string>
     <string name="a11y_ai_assistant">ИИ-помощник форм</string>
 
     <string name="launcher_name">NavAI</string>
@@ -649,5 +642,26 @@
     <string name="ai_guide_copy">Копировать пример</string>
 
     <string name="home_hero_wordmark">NavAI</string>
-    <string name="home_hero_subtitle">NavAI Browser · Developed by Pravej Ahmad</string>
+    <string name="home_hero_subtitle">A Next Generation AI Automation Browser</string>
+
+    <string name="ai_ws_status_stale">Нет ответа</string>
+    <string name="ai_error_token_revoked">Этот токен отозван и не может переподключиться. Создайте новый коннектор.</string>
+    <string name="ai_error_stale_connection">Нет ответа от моста (45с+). Переподключение…</string>
+    <string name="ai_reconnect_attempt_format">Попытка переподключения: %1$d</string>
+    <string name="ai_action_reconnect_now">Переподключить сейчас</string>
+    <string name="ai_auto_resume_title">Автовозобновление после фона</string>
+    <string name="ai_auto_resume_desc">Автоматически продолжать паузу ИИ при возвращении в NavAI</string>
+    <string name="ai_connector_revoke">Отозвать</string>
+    <string name="ai_connector_remove_row">Убрать</string>
+    <string name="ai_connector_revoked_note">Отозван — токен стёрт и заблокирован навсегда</string>
+    <string name="ai_connector_reconnect">Переподключить</string>
+    <string name="ai_menu_title">Подключённые ИИ</string>
+    <string name="ai_menu_empty_title">ИИ не подключён</string>
+    <string name="ai_menu_empty_desc">Подключите ИИ-коннектор в настройках для безопасной автоматизации.</string>
+    <string name="ai_menu_open_settings">Открыть настройки ИИ</string>
+    <string name="ai_menu_show_all_format">Показать все (%1$d)</string>
+    <string name="ai_menu_show_less">Свернуть</string>
+    <string name="ai_pause_action">Пауза ИИ</string>
+    <string name="ai_resume_action">Продолжить ИИ</string>
+    <string name="ai_paused_pill_format">Пауза • %1$s</string>
 </resources>

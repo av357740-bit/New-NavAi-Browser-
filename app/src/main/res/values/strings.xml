@@ -90,7 +90,7 @@
     <string name="settings_category_protection">Protection</string>
     <string name="settings_category_protection_summary">Ad blocking, cookies, tracking</string>
     <string name="settings_category_about">About NavAI Browser</string>
-    <string name="settings_category_about_summary">Feedback, licenses</string>
+    <string name="settings_category_about_summary">Feedback, privacy</string>
     <string name="settings_tile_on">On</string>
     <string name="settings_tile_off">Off</string>
     <string name="settings_tile_theme">Theme</string>
@@ -571,13 +571,6 @@
     <string name="ai_pause_stop">STOP Automation</string>
     <string name="ai_sheet_title">NavAI Form Assistant</string>
     <string name="ai_sheet_sensitive_blocked">Automation is disabled on sensitive/banking sites and incognito tabs for your security.</string>
-    <string name="ai_sheet_copy_state">Copy Page State (JSON)</string>
-    <string name="ai_sheet_paste_hint">Paste AI response JSON here…</string>
-    <string name="ai_sheet_run_fill">Run Form Fill</string>
-    <string name="ai_sheet_status_idle">Ready to scan form</string>
-    <string name="ai_sheet_status_scanning">Scanning DOM…</string>
-    <string name="ai_sheet_status_filling">Filling fields…</string>
-    <string name="ai_sheet_status_done">Form filling complete!</string>
     <string name="a11y_ai_assistant">AI Form Assistant</string>
 
     <string name="launcher_name">NavAI</string>
@@ -636,4 +629,25 @@
 
     <string name="home_hero_wordmark">NavAI</string>
     <string name="home_hero_subtitle">A Next Generation AI Automation Browser</string>
+
+    <string name="ai_ws_status_stale">Stale</string>
+    <string name="ai_error_token_revoked">This token was revoked and cannot reconnect. Create a new connector.</string>
+    <string name="ai_error_stale_connection">No recent response from bridge (45s+). Reconnecting…</string>
+    <string name="ai_reconnect_attempt_format">Reconnect attempt: %1$d</string>
+    <string name="ai_action_reconnect_now">Reconnect now</string>
+    <string name="ai_auto_resume_title">Auto-resume after background</string>
+    <string name="ai_auto_resume_desc">Resume paused AI runs automatically when returning to NavAI</string>
+    <string name="ai_connector_revoke">Revoke</string>
+    <string name="ai_connector_remove_row">Remove</string>
+    <string name="ai_connector_revoked_note">Revoked — token wiped and permanently blocked</string>
+    <string name="ai_connector_reconnect">Reconnect</string>
+    <string name="ai_menu_title">Connected AI</string>
+    <string name="ai_menu_empty_title">No AI connected</string>
+    <string name="ai_menu_empty_desc">Pair an AI connector in Settings to automate browsing safely.</string>
+    <string name="ai_menu_open_settings">Open AI settings</string>
+    <string name="ai_menu_show_all_format">Show all (%1$d)</string>
+    <string name="ai_menu_show_less">Show less</string>
+    <string name="ai_pause_action">Pause AI</string>
+    <string name="ai_resume_action">Resume AI</string>
+    <string name="ai_paused_pill_format">Paused • %1$s</string>
 </resources>

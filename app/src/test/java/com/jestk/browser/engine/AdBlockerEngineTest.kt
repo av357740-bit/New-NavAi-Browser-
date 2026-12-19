@@ -70,7 +70,7 @@ class AdBlockerEngineTest {
         assertThat(genericJs.mimeType).isEqualTo("application/javascript")
         assertThat(genericJs.statusCode).isEqualTo(200)
         val genericBody = String(genericJs.data.readBytes())
-        assertThat(genericBody).contains("blocked by Prosto")
+        assertThat(genericBody).contains("blocked by NavAI Browser")
 
         // AdSense
         val adsenseJs = AdBlockerEngine.createSmartBlockedResponse("https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js")

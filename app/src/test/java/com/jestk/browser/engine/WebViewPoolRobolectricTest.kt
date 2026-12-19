@@ -429,6 +429,6 @@ class WebViewPoolRobolectricTest {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val webView = webViewPool.getOrCreateWebView("tab-compat", activity)
         assertThat(webView.settings.mixedContentMode)
-            .isEqualTo(android.webkit.WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE)
+            .isEqualTo(android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW)
     }
 }

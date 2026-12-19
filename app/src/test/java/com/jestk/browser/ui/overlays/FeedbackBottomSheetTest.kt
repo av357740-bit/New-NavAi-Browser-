@@ -148,7 +148,7 @@ class FeedbackBottomSheetTest {
         val startedIntent = shadowOf(composeTestRule.activity).nextStartedActivity
         assertThat(startedIntent).isNotNull()
         assertThat(startedIntent.action).isEqualTo(Intent.ACTION_VIEW)
-        assertThat(startedIntent.data).isEqualTo(Uri.parse("https://prostobrowser.com/feedback"))
+        assertThat(startedIntent.data).isEqualTo(Uri.parse(FEEDBACK_FORM_URL))
     }
 
     @Test
@@ -174,7 +174,7 @@ class FeedbackBottomSheetTest {
         val startedIntent = shadowOf(composeTestRule.activity).nextStartedActivity
         assertThat(startedIntent).isNotNull()
         assertThat(startedIntent.action).isEqualTo(Intent.ACTION_VIEW)
-        assertThat(startedIntent.data).isEqualTo(Uri.parse("https://prostobrowser.com/discord"))
+        assertThat(startedIntent.data).isEqualTo(Uri.parse(DISCORD_COMMUNITY_URL))
     }
 
     @Test

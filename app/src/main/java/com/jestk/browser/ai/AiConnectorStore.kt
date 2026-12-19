@@ -8,19 +8,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import org.json.JSONArray
-import org.json.JSONObject
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Manages encrypted multi-connector configuration, live WebSocket session state,
- * automation speed mode, visual cursor/highlight state, and RAM-only form memory.
- *
- * Privacy Invariants:
- * - AI is strictly OFF by default.
- * - Tokens are only issued by the bridge and stored encrypted via Android Keystore.
- * - Form values stay in RAM only during active execution and are wiped immediately.
+ * strict revoke persistence (SHA-256 hashes in Keystore), automation speed mode,
+ * visual cursor/highlight state, and RAM-only form memory.
  */
 object AiConnectorStore {
 
@@ -71,14 +65,10 @@ object AiConnectorStore {
 
     private val activeWorkCount = AtomicInteger(0)
 
-    @Volatile
-    private var lastWsState: AiSessionState = AiSessionState.Disconnected
-
-    @Volatile
-    private var ephemeralFormData: String? = null
-
-    @Volatile
-    private var appContextRef: Context? = null
+    @Volatile private var lastWsState: AiSessionState = AiSessionState.Disconnected
+    @Volatile private var ephemeralFormData: String? = null
+    @Volatile private var appContextRef: Context? = null
+    @Volatile private var revokedTokenHashes: Set<String> = emptySet()
     private var isInitialized = false
 
     fun init(context: Context) {
@@ -87,25 +77,27 @@ object AiConnectorStore {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val identity = AiDeviceKeyStore.getOrCreateIdentity(context)
         _deviceId.value = identity.deviceId
+        revokedTokenHashes = AiDeviceKeyStore.loadRevokedTokenHashes(context)
+        AiRunPauseController.init(context)
         _isAiEnabled.value = prefs.getBoolean(KEY_AI_ENABLED, false)
         _isConnectorMode.value = prefs.getBoolean(KEY_CONNECTOR_MODE, false)
         val savedSpeed = prefs.getString(KEY_SPEED_MODE, AiAutomationSpeed.FAST.tag)
         _automationSpeed.value = AiAutomationSpeed.entries.firstOrNull { it.tag == savedSpeed } ?: AiAutomationSpeed.FAST
-        _connectors.value = parseConnectors(AiDeviceKeyStore.loadConnectorsJson(context))
+        _connectors.value = AiConnectorPersistence.parse(
+            AiDeviceKeyStore.loadConnectorsJson(context),
+            revokedTokenHashes,
+        )
         syncActiveTokenMirror()
         isInitialized = true
-        if (_isAiEnabled.value && _isConnectorMode.value) {
+        if (_isAiEnabled.value && _isConnectorMode.value && hasActiveUsableConnector()) {
             connectWebSocket(context)
         }
     }
 
-    fun openSheet() {
-        if (_isAiEnabled.value) _isSheetVisible.value = true
-    }
-
-    fun closeSheet() {
-        _isSheetVisible.value = false
-    }
+    fun openSheet() { if (_isAiEnabled.value) _isSheetVisible.value = true }
+    fun closeSheet() { _isSheetVisible.value = false }
+    fun updateVisualTarget(target: AiVisualTarget?) { _visualTarget.value = target }
+    fun clearVisualTarget() { _visualTarget.value = null }
 
     fun beginWork() {
         activeWorkCount.incrementAndGet()
@@ -122,44 +114,34 @@ object AiConnectorStore {
         publishSessionState()
     }
 
-    fun updateVisualTarget(target: AiVisualTarget?) {
-        _visualTarget.value = target
-    }
-
-    fun clearVisualTarget() {
-        _visualTarget.value = null
-    }
+    fun isTokenRevoked(token: String?): Boolean =
+        !token.isNullOrBlank() && revokedTokenHashes.contains(AiDeviceKeyStore.hashToken(token))
 
     fun setAutomationSpeed(context: Context, speed: AiAutomationSpeed) {
         init(context)
         _automationSpeed.value = speed
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putString(KEY_SPEED_MODE, speed.tag)
-            .apply()
+            .edit().putString(KEY_SPEED_MODE, speed.tag).apply()
     }
 
     fun setSpeedInstruction(context: Context, instruction: String) {
         _speedInstruction.value = instruction
-        AiAutomationSpeed.fromInstruction(instruction)?.let { detected ->
-            setAutomationSpeed(context, detected)
-        }
+        AiAutomationSpeed.fromInstruction(instruction)?.let { setAutomationSpeed(context, it) }
     }
 
     fun setAiEnabled(context: Context, enabled: Boolean) {
         init(context)
         _isAiEnabled.value = enabled
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putBoolean(KEY_AI_ENABLED, enabled)
-            .apply()
+            .edit().putBoolean(KEY_AI_ENABLED, enabled).apply()
         if (!enabled) {
             _isSheetVisible.value = false
             activeWorkCount.set(0)
+            AiRunPauseController.resume()
             clearEphemeralData()
             clearVisualTarget()
             disconnectWebSocket()
-        } else if (_isConnectorMode.value) {
+        } else if (_isConnectorMode.value && hasActiveUsableConnector()) {
             connectWebSocket(context)
         }
     }
@@ -168,13 +150,12 @@ object AiConnectorStore {
         init(context)
         _isConnectorMode.value = enabled
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putBoolean(KEY_CONNECTOR_MODE, enabled)
-            .apply()
-        if (enabled && _isAiEnabled.value) {
+            .edit().putBoolean(KEY_CONNECTOR_MODE, enabled).apply()
+        if (enabled && _isAiEnabled.value && hasActiveUsableConnector()) {
             connectWebSocket(context)
         } else {
             activeWorkCount.set(0)
+            AiRunPauseController.resume()
             disconnectWebSocket()
         }
     }
@@ -188,7 +169,14 @@ object AiConnectorStore {
             when (val res = AiBridgeClient.createConnector(identity, name, providerLabel)) {
                 is AiBridgeClient.BridgeResult.Success -> {
                     val created = res.value
-                    val shouldActivate = _connectors.value.none { it.isActive }
+                    if (isTokenRevoked(created.token)) {
+                        recordFailure(AiBridgeErrorKind.TOKEN_REVOKED, res.statusCode, "token_revoked")
+                        _isBusy.value = false
+                        return@launch
+                    }
+                    val shouldActivate = _connectors.value.none {
+                        it.isActive && it.state != AiConnectorLifecycleState.REVOKED
+                    }
                     val profile = AiConnectorProfile(
                         id = UUID.randomUUID().toString(),
                         name = name.trim().ifBlank { "Connector ${_connectors.value.size + 1}" },
@@ -204,55 +192,68 @@ object AiConnectorStore {
                     _diagnostics.value = AiBridgeDiagnostics(
                         errorKind = AiBridgeErrorKind.NONE,
                         lastHttpStatus = res.statusCode,
-                        lastErrorBody = null,
                         updatedAtMs = System.currentTimeMillis(),
                     )
-                    if (_isAiEnabled.value && _isConnectorMode.value) {
-                        connectWebSocket(appContext)
-                    }
+                    if (_isAiEnabled.value && _isConnectorMode.value) connectWebSocket(appContext)
                 }
-                is AiBridgeClient.BridgeResult.Failure -> {
-                    recordFailure(res.kind, res.statusCode, res.rawBody)
-                }
+                is AiBridgeClient.BridgeResult.Failure -> recordFailure(res.kind, res.statusCode, res.rawBody)
             }
             _isBusy.value = false
         }
     }
 
-    fun setActiveConnector(context: Context, connectorId: String) {
+    fun setActiveConnector(context: Context, connectorId: String): Boolean {
         init(context)
+        val target = _connectors.value.find { it.id == connectorId } ?: return false
+        if (target.state == AiConnectorLifecycleState.REVOKED || isTokenRevoked(target.token)) {
+            recordFailure(AiBridgeErrorKind.TOKEN_REVOKED, null, "token_revoked")
+            return false
+        }
         val appContext = context.applicationContext
         val updated = _connectors.value.map {
-            it.copy(isActive = it.id == connectorId, enabled = if (it.id == connectorId) true else it.enabled)
+            if (it.state == AiConnectorLifecycleState.REVOKED) it
+            else it.copy(isActive = it.id == connectorId, enabled = if (it.id == connectorId) true else it.enabled)
         }
         updateConnectors(appContext, updated)
-        if (_isAiEnabled.value && _isConnectorMode.value) {
-            connectWebSocket(appContext)
-        }
+        if (_isAiEnabled.value && _isConnectorMode.value) connectWebSocket(appContext)
+        return true
     }
 
     fun setConnectorEnabled(context: Context, connectorId: String, enabled: Boolean) {
         init(context)
+        val target = _connectors.value.find { it.id == connectorId } ?: return
+        if (target.state == AiConnectorLifecycleState.REVOKED && enabled) {
+            recordFailure(AiBridgeErrorKind.TOKEN_REVOKED, null, "token_revoked")
+            return
+        }
         val appContext = context.applicationContext
         val updated = _connectors.value.map { item ->
-            if (item.id == connectorId) {
-                item.copy(enabled = enabled, isActive = if (!enabled) false else item.isActive)
-            } else {
-                item
-            }
+            if (item.id == connectorId) item.copy(enabled = enabled, isActive = if (!enabled) false else item.isActive)
+            else item
         }
         updateConnectors(appContext, updated)
+        if (!enabled && target.isActive) disconnectWebSocket()
     }
 
     fun rotateConnector(context: Context, connectorId: String) {
         init(context)
         val target = _connectors.value.find { it.id == connectorId } ?: return
+        if (target.state == AiConnectorLifecycleState.REVOKED) {
+            recordFailure(AiBridgeErrorKind.TOKEN_REVOKED, null, "token_revoked")
+            return
+        }
         _isBusy.value = true
         val appContext = context.applicationContext
         scope.launch {
             val identity = AiDeviceKeyStore.getOrCreateIdentity(appContext)
             when (val created = AiBridgeClient.createConnector(identity, target.name, target.providerLabel)) {
                 is AiBridgeClient.BridgeResult.Success -> {
+                    if (isTokenRevoked(created.value.token)) {
+                        recordFailure(AiBridgeErrorKind.TOKEN_REVOKED, created.statusCode, "token_revoked")
+                        _isBusy.value = false
+                        return@launch
+                    }
+                    persistRevokedHash(appContext, target.token)
                     AiBridgeClient.revokeConnector(identity, target.bridgeConnectorId)
                     val updated = _connectors.value.map { item ->
                         if (item.id == connectorId) {
@@ -262,9 +263,7 @@ object AiConnectorStore {
                                 state = created.value.state,
                                 lastUsedAtMs = System.currentTimeMillis(),
                             )
-                        } else {
-                            item
-                        }
+                        } else item
                     }
                     updateConnectors(appContext, updated)
                     _diagnostics.value = AiBridgeDiagnostics(
@@ -273,37 +272,66 @@ object AiConnectorStore {
                         updatedAtMs = System.currentTimeMillis(),
                     )
                     if (target.isActive && _isAiEnabled.value && _isConnectorMode.value) {
-                        connectWebSocket(appContext)
+                        connectWebSocket(appContext, force = true)
                     }
                 }
-                is AiBridgeClient.BridgeResult.Failure -> {
-                    recordFailure(created.kind, created.statusCode, created.rawBody)
-                }
+                is AiBridgeClient.BridgeResult.Failure -> recordFailure(created.kind, created.statusCode, created.rawBody)
             }
             _isBusy.value = false
         }
     }
 
-    fun deleteConnector(context: Context, connectorId: String) {
+    /**
+     * Strict revoke: calls DELETE on bridge, permanently records SHA-256 hash in Keystore,
+     * wipes token, marks row REVOKED (kept grey in UI), and closes socket ONLY if active.
+     */
+    fun revokeConnector(context: Context, connectorId: String) {
         init(context)
         val target = _connectors.value.find { it.id == connectorId } ?: return
+        if (target.state == AiConnectorLifecycleState.REVOKED) return
         val appContext = context.applicationContext
-        val remaining = _connectors.value.filterNot { it.id == connectorId }
-        val promoted = if (target.isActive && remaining.isNotEmpty()) {
-            remaining.mapIndexed { idx, item -> item.copy(isActive = idx == 0 && item.enabled) }
-        } else {
-            remaining
+        persistRevokedHash(appContext, target.token)
+        val updated = _connectors.value.map { item ->
+            if (item.id == connectorId) {
+                item.copy(
+                    token = "",
+                    state = AiConnectorLifecycleState.REVOKED,
+                    enabled = false,
+                    isActive = false,
+                )
+            } else item
         }
-        updateConnectors(appContext, promoted)
+        updateConnectors(appContext, updated)
+        if (target.isActive) {
+            activeWorkCount.set(0)
+            AiRunPauseController.resume()
+            disconnectWebSocket()
+            recordFailure(AiBridgeErrorKind.TOKEN_REVOKED, null, "token_revoked")
+        }
         scope.launch {
             val identity = AiDeviceKeyStore.getOrCreateIdentity(appContext)
             AiBridgeClient.revokeConnector(identity, target.bridgeConnectorId)
         }
     }
 
+    /** Revokes an active row (keeping it grey); deletes an already-revoked grey row while keeping its hash blocked. */
+    fun deleteConnector(context: Context, connectorId: String) {
+        init(context)
+        val target = _connectors.value.find { it.id == connectorId } ?: return
+        if (target.state != AiConnectorLifecycleState.REVOKED) {
+            revokeConnector(context, connectorId)
+            return
+        }
+        updateConnectors(context.applicationContext, _connectors.value.filterNot { it.id == connectorId })
+    }
+
     fun testActiveConnector(context: Context) {
         init(context)
         val activeToken = _connectorToken.value
+        if (isTokenRevoked(activeToken)) {
+            recordFailure(AiBridgeErrorKind.TOKEN_REVOKED, null, "token_revoked")
+            return
+        }
         _isBusy.value = true
         scope.launch {
             when (val res = AiBridgeClient.testAuthenticatedConnection(activeToken)) {
@@ -312,9 +340,9 @@ object AiConnectorStore {
                     _diagnostics.value = AiBridgeDiagnostics(
                         errorKind = AiBridgeErrorKind.NONE,
                         lastHttpStatus = res.statusCode,
-                        lastErrorBody = null,
                         lastTestSuccess = true,
                         lastTestSummary = res.value,
+                        reconnectAttempt = AiBridgeClient.reconnectAttemptCount(),
                         updatedAtMs = System.currentTimeMillis(),
                     )
                 }
@@ -324,7 +352,7 @@ object AiConnectorStore {
                         lastHttpStatus = res.statusCode,
                         lastErrorBody = res.rawBody,
                         lastTestSuccess = false,
-                        lastTestSummary = null,
+                        reconnectAttempt = AiBridgeClient.reconnectAttemptCount(),
                         updatedAtMs = System.currentTimeMillis(),
                     )
                 }
@@ -333,7 +361,17 @@ object AiConnectorStore {
         }
     }
 
-    fun connectWebSocket(context: Context) {
+    fun connectWebSocket(context: Context, force: Boolean = false) {
+        init(context)
+        val active = _connectors.value.firstOrNull { it.isActive && it.enabled }
+        if (active != null && (active.state == AiConnectorLifecycleState.REVOKED || isTokenRevoked(active.token))) {
+            recordFailure(AiBridgeErrorKind.TOKEN_REVOKED, null, "token_revoked")
+            return
+        }
+        if (active == null && _connectors.value.isNotEmpty() && _connectors.value.all { it.state == AiConnectorLifecycleState.REVOKED }) {
+            recordFailure(AiBridgeErrorKind.TOKEN_REVOKED, null, "token_revoked")
+            return
+        }
         val appContext = context.applicationContext
         val identity = AiDeviceKeyStore.getOrCreateIdentity(appContext)
         _deviceId.value = identity.deviceId
@@ -347,15 +385,23 @@ object AiConnectorStore {
                     _diagnostics.value = _diagnostics.value.copy(
                         errorKind = AiBridgeErrorKind.NONE,
                         lastHttpStatus = statusCode,
+                        reconnectAttempt = 0,
                         updatedAtMs = System.currentTimeMillis(),
                     )
                 }
                 publishSessionState()
             },
-            onToolMessage = { _ ->
-                // Active connector processes incoming bridge frames.
+            onToolMessage = { frame ->
                 touchActiveLastUsed()
+                AiToolRouter.handle(frame)
             },
+            onReconnectScheduled = { attempt ->
+                _diagnostics.value = _diagnostics.value.copy(
+                    reconnectAttempt = attempt,
+                    updatedAtMs = System.currentTimeMillis(),
+                )
+            },
+            force = force,
         )
     }
 
@@ -370,6 +416,7 @@ object AiConnectorStore {
         init(context)
         val appContext = context.applicationContext
         val existing = _connectors.value
+        existing.forEach { if (it.token.isNotBlank()) persistRevokedHash(appContext, it.token) }
         scope.launch {
             val identity = AiDeviceKeyStore.getOrCreateIdentity(appContext)
             existing.forEach { AiBridgeClient.revokeConnector(identity, it.bridgeConnectorId) }
@@ -380,24 +427,27 @@ object AiConnectorStore {
         _isConnectorMode.value = false
         _isSheetVisible.value = false
         activeWorkCount.set(0)
+        AiRunPauseController.resume()
         clearVisualTarget()
         clearEphemeralData()
         appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putBoolean(KEY_CONNECTOR_MODE, false)
-            .apply()
+            .edit().putBoolean(KEY_CONNECTOR_MODE, false).apply()
         disconnectWebSocket()
-        _diagnostics.value = AiBridgeDiagnostics(errorKind = AiBridgeErrorKind.NO_TOKEN)
+        _diagnostics.value = AiBridgeDiagnostics(errorKind = AiBridgeErrorKind.TOKEN_REVOKED)
     }
 
-    fun setEphemeralData(data: String) {
-        ephemeralFormData = data
-    }
-
+    fun setEphemeralData(data: String) { ephemeralFormData = data }
     fun getEphemeralData(): String? = ephemeralFormData
+    fun clearEphemeralData() { ephemeralFormData = null }
 
-    fun clearEphemeralData() {
-        ephemeralFormData = null
+    private fun hasActiveUsableConnector(): Boolean =
+        _connectors.value.any { it.enabled && it.state != AiConnectorLifecycleState.REVOKED }
+
+    private fun persistRevokedHash(context: Context, token: String) {
+        if (token.isBlank()) return
+        val updated = revokedTokenHashes + AiDeviceKeyStore.hashToken(token)
+        revokedTokenHashes = updated
+        AiDeviceKeyStore.saveRevokedTokenHashes(context, updated)
     }
 
     private fun publishSessionState() {
@@ -413,75 +463,34 @@ object AiConnectorStore {
             errorKind = kind,
             lastHttpStatus = statusCode,
             lastErrorBody = body,
+            reconnectAttempt = AiBridgeClient.reconnectAttemptCount(),
             updatedAtMs = System.currentTimeMillis(),
         )
     }
 
     private fun touchActiveLastUsed() {
-        val active = _connectors.value.firstOrNull { it.isActive && it.enabled } ?: return
+        val active = _connectors.value.firstOrNull {
+            it.isActive && it.enabled && it.state != AiConnectorLifecycleState.REVOKED
+        } ?: return
         val updated = _connectors.value.map {
             if (it.id == active.id) it.copy(lastUsedAtMs = System.currentTimeMillis()) else it
         }
         _connectors.value = updated
-        appContextRef?.let { AiDeviceKeyStore.saveConnectorsJson(it, serializeConnectors(updated)) }
+        appContextRef?.let { AiDeviceKeyStore.saveConnectorsJson(it, AiConnectorPersistence.serialize(updated)) }
     }
 
     private fun updateConnectors(context: Context, list: List<AiConnectorProfile>) {
         _connectors.value = list
         syncActiveTokenMirror()
-        AiDeviceKeyStore.saveConnectorsJson(context, serializeConnectors(list))
+        AiDeviceKeyStore.saveConnectorsJson(context, AiConnectorPersistence.serialize(list))
     }
 
     private fun syncActiveTokenMirror() {
-        val active = _connectors.value.firstOrNull { it.isActive && it.enabled }
-            ?: _connectors.value.firstOrNull { it.enabled }
-        _connectorToken.value = active?.token.orEmpty()
-    }
-
-    private fun serializeConnectors(list: List<AiConnectorProfile>): String {
-        val arr = JSONArray()
-        list.forEach { item ->
-            arr.put(
-                JSONObject()
-                    .put("id", item.id)
-                    .put("name", item.name)
-                    .put("providerLabel", item.providerLabel)
-                    .put("token", item.token)
-                    .put("bridgeConnectorId", item.bridgeConnectorId ?: "")
-                    .put("state", item.state.tag)
-                    .put("lastUsedAtMs", item.lastUsedAtMs ?: -1L)
-                    .put("enabled", item.enabled)
-                    .put("isActive", item.isActive),
-            )
+        val active = _connectors.value.firstOrNull {
+            it.isActive && it.enabled && it.state != AiConnectorLifecycleState.REVOKED
+        } ?: _connectors.value.firstOrNull {
+            it.enabled && it.state != AiConnectorLifecycleState.REVOKED
         }
-        return arr.toString()
-    }
-
-    private fun parseConnectors(raw: String?): List<AiConnectorProfile> {
-        if (raw.isNullOrBlank()) return emptyList()
-        return runCatching {
-            val arr = JSONArray(raw)
-            buildList {
-                for (i in 0 until arr.length()) {
-                    val obj = arr.optJSONObject(i) ?: continue
-                    val token = obj.optString("token")
-                    if (!AiProtocolConstants.isValidBridgeToken(token)) continue
-                    val used = obj.optLong("lastUsedAtMs", -1L).takeIf { it > 0L }
-                    add(
-                        AiConnectorProfile(
-                            id = obj.optString("id").ifBlank { UUID.randomUUID().toString() },
-                            name = obj.optString("name", "Connector"),
-                            providerLabel = obj.optString("providerLabel", "Custom AI"),
-                            token = token,
-                            bridgeConnectorId = obj.optString("bridgeConnectorId").ifBlank { null },
-                            state = AiConnectorLifecycleState.fromTag(obj.optString("state")),
-                            lastUsedAtMs = used,
-                            enabled = obj.optBoolean("enabled", true),
-                            isActive = obj.optBoolean("isActive", false),
-                        ),
-                    )
-                }
-            }
-        }.getOrDefault(emptyList())
+        _connectorToken.value = active?.token.orEmpty()
     }
 }

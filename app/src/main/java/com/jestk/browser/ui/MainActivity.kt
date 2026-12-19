@@ -22,6 +22,7 @@ import androidx.lifecycle.ViewModelProvider
 import com.jestk.browser.engine.adblock.DebugFilterListIntent
 import androidx.lifecycle.lifecycleScope
 import com.jestk.browser.JestkApplication
+import com.jestk.browser.ai.AiRunPauseController
 import com.jestk.browser.engine.media.BackgroundPlaybackController
 import com.jestk.browser.domain.model.ThemeMode
 import com.jestk.browser.engine.AdBlockerEngine
@@ -242,6 +243,7 @@ class MainActivity : ComponentActivity(), FileChooserHandler, FullscreenViewHost
 
     override fun onPause() {
         super.onPause()
+        AiRunPauseController.onAppBackgrounded()
         val state = viewModel.uiState.value
         backgroundPlayback.onActivityPaused(
             enabled = state.settings.isBackgroundPlaybackEnabled,
@@ -253,6 +255,7 @@ class MainActivity : ComponentActivity(), FileChooserHandler, FullscreenViewHost
 
     override fun onResume() {
         super.onResume()
+        AiRunPauseController.onAppForegrounded()
         backgroundPlayback.onActivityResumed()
         viewModel.updateDefaultBrowserStatus(DefaultBrowserHelper.isDefaultBrowser(this))
     }

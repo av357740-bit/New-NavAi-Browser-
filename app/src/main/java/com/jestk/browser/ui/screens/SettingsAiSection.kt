@@ -1,7 +1,9 @@
 package com.jestk.browser.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -22,6 +25,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.NetworkCheck
+import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.Button
@@ -37,7 +41,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -50,14 +57,18 @@ import com.jestk.browser.ai.AiAutomationSpeed
 import com.jestk.browser.ai.AiBridgeErrorKind
 import com.jestk.browser.ai.AiConnectorStore
 import com.jestk.browser.ai.AiProtocolConstants
+import com.jestk.browser.ai.AiRunPauseController
 import com.jestk.browser.ai.AiSessionState
+
+private val HealthGreen = Color(0xFF22C55E)
+private val HealthAmber = Color(0xFFF59E0B)
+private val HealthGrey = Color(0xFF94A3B8)
 
 /**
  * Settings section for NavAI AI Automation:
- * - Real WebSocket handshake state + distinct error diagnostics & retry.
- * - Unlimited virtualised multi-connector list (active selector, pause, rotate, delete).
- * - Authenticated list-tabs probe & copy-ready client setup snippet.
- * - Automation speed mode selector (Fast / Normal / Slow).
+ * - Honest live socket status (green / amber Stale / grey Disconnected) + reconnect counter & button.
+ * - Auto-resume after background preference.
+ * - Multi-connector list with grey REVOKED history rows & strict SHA-256 revoke isolation.
  */
 @Composable
 internal fun SettingsAiSection() {
@@ -70,6 +81,7 @@ internal fun SettingsAiSection() {
     val sessionState by AiConnectorStore.sessionState.collectAsStateWithLifecycle()
     val diagnostics by AiConnectorStore.diagnostics.collectAsStateWithLifecycle()
     val speedMode by AiConnectorStore.automationSpeed.collectAsStateWithLifecycle()
+    val pauseState by AiRunPauseController.state.collectAsStateWithLifecycle()
     val isBusy by AiConnectorStore.isBusy.collectAsStateWithLifecycle()
 
     var newName by remember { mutableStateOf("") }
@@ -106,6 +118,18 @@ internal fun SettingsAiSection() {
             }
         }
 
+        SettingsGroup {
+            row {
+                SettingToggleRow(
+                    icon = Icons.Default.PlayCircle,
+                    title = stringResource(R.string.ai_auto_resume_title),
+                    summary = stringResource(R.string.ai_auto_resume_desc),
+                    checked = pauseState.autoResumeOnForeground,
+                    onCheckedChange = { AiRunPauseController.setAutoResumeOnForeground(context, it) },
+                )
+            }
+        }
+
         SettingsSectionHeader(title = stringResource(R.string.ai_settings_mode_title))
         SettingsGroup {
             row {
@@ -125,15 +149,23 @@ internal fun SettingsAiSection() {
                 AiSessionState.Disconnected -> R.string.ai_ws_status_disconnected
                 AiSessionState.Connecting -> R.string.ai_ws_status_connecting
                 AiSessionState.ConnectedIdle -> R.string.ai_ws_status_connected
+                AiSessionState.Stale -> R.string.ai_ws_status_stale
                 AiSessionState.Working -> R.string.ai_ws_status_working
+            }
+            val statusDot = when (sessionState) {
+                AiSessionState.ConnectedIdle, AiSessionState.Working -> HealthGreen
+                AiSessionState.Stale, AiSessionState.Connecting -> HealthAmber
+                AiSessionState.Disconnected -> HealthGrey
             }
             val errorRes = when (diagnostics.errorKind) {
                 AiBridgeErrorKind.NONE -> null
                 AiBridgeErrorKind.NO_TOKEN -> R.string.ai_error_no_token
                 AiBridgeErrorKind.TOKEN_REJECTED -> R.string.ai_error_token_rejected
+                AiBridgeErrorKind.TOKEN_REVOKED -> R.string.ai_error_token_revoked
                 AiBridgeErrorKind.DEVICE_NOT_PAIRED -> R.string.ai_error_device_not_paired
                 AiBridgeErrorKind.NETWORK_ERROR -> R.string.ai_error_network
                 AiBridgeErrorKind.PHONE_OFFLINE -> R.string.ai_error_phone_offline
+                AiBridgeErrorKind.STALE_CONNECTION -> R.string.ai_error_stale_connection
                 AiBridgeErrorKind.UNKNOWN -> R.string.ai_error_unknown
             }
 
@@ -143,16 +175,32 @@ internal fun SettingsAiSection() {
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {
-                    Text(
-                        text = stringResource(R.string.ai_ws_status_format, stringResource(statusRes)),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(10.dp)
+                                .clip(CircleShape)
+                                .background(statusDot),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.ai_ws_status_format, stringResource(statusRes)),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
                     if (deviceId.isNotBlank()) {
                         Text(
                             text = stringResource(R.string.ai_device_id_format, deviceId),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (diagnostics.reconnectAttempt > 0) {
+                        Text(
+                            text = stringResource(R.string.ai_reconnect_attempt_format, diagnostics.reconnectAttempt),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = HealthAmber,
                         )
                     }
                     if (errorRes != null) {
@@ -166,9 +214,7 @@ internal fun SettingsAiSection() {
                     diagnostics.lastTestSuccess?.let { passed ->
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = stringResource(
-                                if (passed) R.string.ai_test_passed else R.string.ai_test_failed,
-                            ),
+                            text = stringResource(if (passed) R.string.ai_test_passed else R.string.ai_test_failed),
                             style = MaterialTheme.typography.bodySmall,
                             color = if (passed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
                         )
@@ -176,12 +222,12 @@ internal fun SettingsAiSection() {
                     Spacer(modifier = Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(
-                            onClick = { AiConnectorStore.connectWebSocket(context) },
+                            onClick = { AiConnectorStore.connectWebSocket(context, force = true) },
                             enabled = !isBusy,
                         ) {
                             Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(stringResource(R.string.ai_action_retry))
+                            Text(stringResource(R.string.ai_action_reconnect_now))
                         }
                         OutlinedButton(
                             onClick = { AiConnectorStore.testActiveConnector(context) },
@@ -195,9 +241,7 @@ internal fun SettingsAiSection() {
                     if (diagnostics.lastHttpStatus != null || !diagnostics.lastErrorBody.isNullOrBlank()) {
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = stringResource(
-                                if (showDetails) R.string.ai_details_hide else R.string.ai_details_show,
-                            ),
+                            text = stringResource(if (showDetails) R.string.ai_details_hide else R.string.ai_details_show),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.clickable { showDetails = !showDetails },
@@ -264,11 +308,13 @@ internal fun SettingsAiSection() {
                     items(connectors, key = { it.id }) { profile ->
                         SettingsAiConnectorCard(
                             profile = profile,
+                            sessionState = sessionState,
                             context = context,
                             onActivate = { AiConnectorStore.setActiveConnector(context, profile.id) },
                             onToggleEnabled = { AiConnectorStore.setConnectorEnabled(context, profile.id, it) },
                             onRotate = { AiConnectorStore.rotateConnector(context, profile.id) },
-                            onDelete = { AiConnectorStore.deleteConnector(context, profile.id) },
+                            onRevoke = { AiConnectorStore.revokeConnector(context, profile.id) },
+                            onRemoveRevoked = { AiConnectorStore.deleteConnector(context, profile.id) },
                         )
                     }
                 }

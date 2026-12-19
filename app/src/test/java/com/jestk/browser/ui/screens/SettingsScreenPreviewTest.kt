@@ -49,8 +49,9 @@ class SettingsScreenPreviewTest {
         composeRule.onNodeWithText("Browsing").assertExists()
         composeRule.onNodeWithText("Search").assertExists()
         composeRule.onNodeWithText("Protection").assertExists()
+        composeRule.onNodeWithText("AI Automation").assertExists()
         composeRule.onNodeWithText("Advanced").assertExists()
-        composeRule.onNodeWithText("About Prosto").assertExists()
+        composeRule.onNodeWithText("About NavAI Browser").assertExists()
         composeRule.onNodeWithText("Ad blocking, cookies, tracking").assertExists()
     }
 
