@@ -56,6 +56,6 @@ object SiteDesktopModeSync {
         val clean = domain.trim().lowercase()
         if (clean.isEmpty()) return
         val repo = activeRepository ?: return
-        repo.set(clean, desktopMode)
+        repo.setDesktopMode(clean, desktopMode)
     }
 }
