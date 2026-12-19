@@ -37,7 +37,7 @@ jobs:
         run: python3 tools/check_invariants.py
 
       - name: Assemble Debug & Release APKs
-        run: ./gradlew assembleDebug assembleRelease --no-daemon --stacktrace
+        run: bash ./gradlew assembleDebug assembleRelease --no-daemon --stacktrace
 
       - name: Sign Release APK (or fallback to debug keystore)
         env:

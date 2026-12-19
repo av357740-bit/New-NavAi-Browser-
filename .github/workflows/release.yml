@@ -31,10 +31,10 @@ jobs:
         uses: gradle/actions/wrapper-validation@v6
 
       - name: Run Test Suite
-        run: ./gradlew testDebugUnitTest --no-daemon
+        run: bash ./gradlew testDebugUnitTest --no-daemon
 
       - name: Build Release APK and AAB
-        run: ./gradlew assembleRelease bundleRelease --no-daemon
+        run: bash ./gradlew assembleRelease bundleRelease --no-daemon
 
       - name: Locate Android apksigner
         run: |
