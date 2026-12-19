@@ -27,7 +27,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
-import com.jestk.browser.domain.model.BrowserTab
+import com.jestk.browser.domain.model.Tab
 import com.jestk.browser.engine.NestedWebView
 import com.jestk.browser.engine.WebViewPool
 import com.jestk.browser.engine.profileNameFor
@@ -130,7 +130,7 @@ fun WebViewContainer(
 
 @Composable
 private fun WarmUpWebViewEffect(
-    currentTab: BrowserTab?,
+    currentTab: Tab?,
     currentUiState: State<BrowserUiState>,
     webViewPool: WebViewPool,
 ) {
@@ -209,7 +209,7 @@ private fun rememberWebViewConfigurer(
 @Composable
 private fun rememberSiteBackgroundBrush(
     uiState: BrowserUiState,
-    currentTab: BrowserTab?,
+    currentTab: Tab?,
     isDark: Boolean,
 ): Brush {
     val resolvedTopColor = uiState.activeTopThemeColor ?: currentTab?.topThemeColor
@@ -252,7 +252,7 @@ private fun rememberSiteBackgroundBrush(
 private fun WebViewHostContent(
     tabId: String,
     targetUrl: String,
-    currentTab: BrowserTab?,
+    currentTab: Tab?,
     webViewPool: WebViewPool,
     uiState: BrowserUiState,
     isHome: Boolean,
