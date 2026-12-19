@@ -1,1 +1,102 @@
+name: Build Android APKs
 
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-apks:
+    name: Assemble Debug & Release APKs
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: 'gradle'
+
+      - name: Validate Gradle Wrapper
+        uses: gradle/actions/wrapper-validation@v3
+
+      - name: Run Invariant Checks
+        run: python3 tools/check_invariants.py
+
+      - name: Assemble Debug & Release APKs
+        run: ./gradlew assembleDebug assembleRelease --no-daemon --stacktrace
+
+      - name: Sign Release APK (or fallback to debug keystore)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          RELEASE_RAW=$(find app/build/outputs/apk/release -name '*.apk' | head -1)
+          if [ -z "$RELEASE_RAW" ]; then
+            echo "No release APK produced!"
+            exit 1
+          fi
+
+          APKSIGNER_BIN=$(find "${ANDROID_HOME}/build-tools" -name apksigner | sort -V | tail -n 1)
+
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "Signing release APK with repository secrets..."
+            echo "$KEYSTORE_BASE64" | base64 -d > release.jks
+            "$APKSIGNER_BIN" sign --ks release.jks \
+              --ks-key-alias "$KEY_ALIAS" \
+              --ks-pass "pass:$KEYSTORE_PASSWORD" \
+              --key-pass "pass:$KEY_PASSWORD" \
+              --out "app/build/outputs/apk/release/navai-release.apk" \
+              "$RELEASE_RAW"
+            rm -f release.jks
+          else
+            echo "No KEYSTORE_BASE64 secret found; signing release APK with debug key so it is immediately installable..."
+            DEBUG_KEYSTORE="$HOME/.android/debug.keystore"
+            if [ ! -f "$DEBUG_KEYSTORE" ]; then
+              mkdir -p "$HOME/.android"
+              keytool -genkey -v -keystore "$DEBUG_KEYSTORE" -alias androiddebugkey -storepass android -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+            fi
+            "$APKSIGNER_BIN" sign --ks "$DEBUG_KEYSTORE" \
+              --ks-key-alias androiddebugkey \
+              --ks-pass "pass:android" \
+              --key-pass "pass:android" \
+              --out "app/build/outputs/apk/release/navai-release.apk" \
+              "$RELEASE_RAW"
+          fi
+
+          echo "Verifying signature..."
+          "$APKSIGNER_BIN" verify "app/build/outputs/apk/release/navai-release.apk"
+
+      - name: Copy & Rename Debug APK
+        run: |
+          DEBUG_RAW=$(find app/build/outputs/apk/debug -name '*.apk' | head -1)
+          cp "$DEBUG_RAW" "app/build/outputs/apk/debug/navai-debug.apk"
+
+      - name: Upload Debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: navai-browser-debug-apk
+          path: app/build/outputs/apk/debug/navai-debug.apk
+          retention-days: 7
+
+      - name: Upload Release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: navai-browser-release-apk
+          path: app/build/outputs/apk/release/navai-release.apk
+          retention-days: 7
