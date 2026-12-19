@@ -1,0 +1,191 @@
+package com.jestk.browser.ui.overlays
+
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.google.common.truth.Truth.assertThat
+import com.jestk.browser.domain.model.TabFolder
+import com.jestk.browser.domain.model.ThemeMode
+import com.jestk.browser.testing.renderComposePreview
+import com.jestk.browser.ui.theme.JestkBrowserTheme
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class FolderEditBottomSheetPreviewTest {
+
+    @get:Rule
+    val composeTestRule = createAndroidComposeRule<ComponentActivity>()
+
+    @Test
+    fun testCreateFolder_rendersHeaderAndCreateButton() {
+        composeTestRule.setContent {
+            JestkBrowserTheme(themeMode = ThemeMode.LIGHT) {
+                FolderEditBottomSheetContent(
+                    isEditing = false,
+                    initialTitle = "",
+                    initialColor = TabFolder.PALETTE.first(),
+                    onDismiss = {},
+                    onSave = { _, _ -> },
+                )
+            }
+        }
+
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText("New folder").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Folder name").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Create").assertIsDisplayed()
+    }
+
+    @Test
+    fun testEditFolder_rendersEditHeaderAndSaveButton() {
+        composeTestRule.setContent {
+            JestkBrowserTheme(themeMode = ThemeMode.DARK) {
+                FolderEditBottomSheetContent(
+                    isEditing = true,
+                    initialTitle = "Work",
+                    initialColor = TabFolder.PALETTE[1],
+                    onDismiss = {},
+                    onSave = { _, _ -> },
+                )
+            }
+        }
+
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText("Edit folder").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Save").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Work").assertIsDisplayed()
+    }
+
+    @Test
+    fun testClearButton_clearsInput() {
+        composeTestRule.setContent {
+            JestkBrowserTheme(themeMode = ThemeMode.LIGHT) {
+                FolderEditBottomSheetContent(
+                    isEditing = false,
+                    initialTitle = "Temporary",
+                    initialColor = TabFolder.PALETTE.first(),
+                    onDismiss = {},
+                    onSave = { _, _ -> },
+                )
+            }
+        }
+
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithContentDescription("Clear name").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("Clear name").performClick()
+        composeTestRule.waitForIdle()
+
+        // After clearing, placeholder should be visible
+        composeTestRule.onNodeWithText("Folder name").assertIsDisplayed()
+    }
+
+    @Test
+    fun testSaveButton_invokesCallbackWithUpdatedValues() {
+        var savedTitle: String? = null
+        var savedColor: Int? = null
+
+        composeTestRule.setContent {
+            JestkBrowserTheme(themeMode = ThemeMode.LIGHT) {
+                FolderEditBottomSheetContent(
+                    isEditing = false,
+                    initialTitle = "",
+                    initialColor = TabFolder.PALETTE.first(),
+                    onDismiss = {},
+                    onSave = { title, color ->
+                        savedTitle = title
+                        savedColor = color
+                    },
+                )
+            }
+        }
+
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText("Folder name").performTextInput("Finance")
+        composeTestRule.waitForIdle()
+
+        // Select the third color
+        composeTestRule.onNodeWithTag("folder_color_picker_${TabFolder.PALETTE[2]}").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText("Create").performClick()
+        composeTestRule.waitForIdle()
+
+        assertThat(savedTitle).isEqualTo("Finance")
+        assertThat(savedColor).isEqualTo(TabFolder.PALETTE[2])
+    }
+
+    @Test
+    fun testDismissButton_invokesOnDismiss() {
+        var dismissed = false
+
+        composeTestRule.setContent {
+            JestkBrowserTheme(themeMode = ThemeMode.LIGHT) {
+                FolderEditBottomSheetContent(
+                    isEditing = false,
+                    initialTitle = "",
+                    initialColor = TabFolder.PALETTE.first(),
+                    onDismiss = { dismissed = true },
+                    onSave = { _, _ -> },
+                )
+            }
+        }
+
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithContentDescription("Dismiss").performClick()
+        composeTestRule.waitForIdle()
+
+        assertThat(dismissed).isTrue()
+    }
+
+    @Test
+    fun renderFolderEditBottomSheetPreviews() {
+        val outputFile = renderComposePreview(
+            "folder_edit_bottom_sheet_preview.png",
+            width = 440,
+            height = 1100,
+            content = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color(0xFF9EACB8))
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(20.dp),
+                ) {
+                    Text("Light Theme - Creation", fontSize = 13.sp, color = Color.Black)
+                    FolderEditBottomSheetLightPreview()
+
+                    Text("Dark Theme - Edit", fontSize = 13.sp, color = Color.White)
+                    FolderEditBottomSheetDarkPreview()
+                }
+            },
+        )
+
+        assertThat(outputFile.exists()).isTrue()
+        assertThat(outputFile.length()).isGreaterThan(0L)
+    }
+}
