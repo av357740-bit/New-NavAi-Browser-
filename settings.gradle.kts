@@ -11,9 +11,9 @@ pluginManagement {
         gradlePluginPortal()
     }
 }
-plugins {
-    id("org.gradle.toolchains.foojay-resolver-convention") version "0.9.0"
-}
+// No toolchain auto-provisioning plugin: CI installs JDK 17 and
+// gradle/gradle-daemon-jvm.properties pins toolchainVersion=17, so the build must not
+// depend on resolving an external plugin (it broke one CI run when the portal hiccuped).
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
