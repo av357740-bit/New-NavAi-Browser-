@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Tag of the window's root view: what of ours is drawn over the page (WebViewCapture). -->
+    <item name="page_cover" type="id" />
+    <!-- Tag of a pooled WebView: the workspace values it has (WorkspaceWebPrefs). -->
+    <item name="web_prefs" type="id" />
+    <!-- Tag of a pooled WebView: the user scripts it runs (UserScriptInjector). -->
+    <item name="user_scripts" type="id" />
+</resources>

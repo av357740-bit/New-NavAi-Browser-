@@ -1,0 +1,19 @@
+! Title: Prosto site fixes
+! Description: Site-specific rules that the upstream lists do not cover yet. Edited by hand;
+!   run `python3 tools/update_filterlists.py --offline` after a change to refresh the asset.
+!   Prefer reporting a rule upstream (uBlockOrigin/uAssets) as well, and delete it here once
+!   the upstream list carries it.
+! Expires: never (bundled)
+
+! mangadot.net: a first-party inline script opens gotaku.to in a new tab on the first tap
+! anywhere on the page, once an hour (document click listener -> window.open). A real tap, so
+! the popup gate and redirect protection let it through.
+mangadot.net##+js(nowoif, gotaku)
+
+! readmanhwas.com (PRO-355): the /manga page mounts one ad unit of the Profiton network through
+! /assets/ads.js, which loads https://wt.hattedfunaria.com/tTWBbVBh8a9wA/142552 (a 147 KB obfuscated
+! bundle with font fingerprinting). Its dark "Sign in" / "verify you're human" overlay is drawn by
+! that script, not by the site (unproven until a phone run). No bundled list had the host. Profiton
+! rotates hosts under the wt. subdomain; the rule covers any subdomain of hattedfunaria.com, so a
+! new host there needs no edit. Third-party only: nothing on readmanhwas.com itself is blocked.
+||hattedfunaria.com^$third-party

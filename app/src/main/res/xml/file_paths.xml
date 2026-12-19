@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <external-path name="external_download" path="Download" />
+    <files-path name="files_download" path="Download" />
+    <files-path name="snapshots" path="snapshots" />
+    <files-path name="favicons" path="favicons" />
+    <files-path name="updates" path="updates" />
+</paths>
