@@ -1,0 +1,279 @@
+package com.jestk.browser.ui.viewmodel.events
+
+import android.util.Log
+import com.jestk.browser.domain.model.FeedbackPromptState
+import com.jestk.browser.domain.repository.SettingsRepository
+import com.jestk.browser.ui.viewmodel.BackupEvent
+import com.jestk.browser.ui.viewmodel.BrowserUiEvent
+import com.jestk.browser.ui.viewmodel.HomeUiEvent
+import com.jestk.browser.ui.viewmodel.BrowserUiState
+import com.jestk.browser.ui.viewmodel.ConfirmDownloadPrompt
+import com.jestk.browser.ui.viewmodel.ConfirmDuplicateDownload
+import com.jestk.browser.ui.viewmodel.DismissDownloadPrompt
+import com.jestk.browser.ui.viewmodel.SetAskBeforeDownloadEnabled
+import com.jestk.browser.ui.viewmodel.DismissDownloadFailure
+import com.jestk.browser.ui.viewmodel.DismissDuplicateDownload
+import com.jestk.browser.ui.viewmodel.DismissOpenInAppExclusionPrompt
+import com.jestk.browser.ui.viewmodel.ExcludeOpenInAppSite
+import com.jestk.browser.ui.viewmodel.IncludeOpenInAppSite
+import com.jestk.browser.ui.viewmodel.RecordOpenInAppDismissal
+import com.jestk.browser.ui.viewmodel.DownloadCoordinator
+import com.jestk.browser.ui.viewmodel.SearchCoordinator
+import com.jestk.browser.ui.viewmodel.SetBackgroundPlaybackEnabled
+import com.jestk.browser.ui.viewmodel.SetDockLayout
+import com.jestk.browser.ui.viewmodel.DockSwipeOpened
+import com.jestk.browser.ui.viewmodel.SetDockOptions
+import com.jestk.browser.ui.viewmodel.SetFestiveThemeEnabled
+import com.jestk.browser.ui.viewmodel.SettingsUiEvent
+import com.jestk.browser.ui.viewmodel.UserScriptEvent
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+
+private const val TAG = "BrowserViewModel"
+
+internal class SettingsEventHandler(
+    private val searchCoordinator: SearchCoordinator,
+    private val downloadCoordinator: DownloadCoordinator,
+    private val settingsRepository: SettingsRepository,
+    private val updateUiState: ((BrowserUiState) -> BrowserUiState) -> Unit,
+    private val scope: CoroutineScope,
+    private val ioDispatcher: CoroutineDispatcher,
+    private val currentTimeProvider: () -> Long,
+    private val dismissDownloadSnackbar: () -> Unit,
+    private val updateDefaultBrowserStatus: (Boolean) -> Unit,
+    private val userScripts: UserScriptEventHandler,
+    private val backup: BackupEventHandler,
+) {
+    private val openInAppExclusions =
+        OpenInAppExclusionHandler(settingsRepository, updateUiState, scope, ioDispatcher)
+
+    fun handle(event: SettingsUiEvent) {
+        when (event) {
+            is RecordOpenInAppDismissal, is ExcludeOpenInAppSite, is IncludeOpenInAppSite,
+            is DismissOpenInAppExclusionPrompt -> openInAppExclusions.handle(event)
+
+            is UserScriptEvent -> userScripts.handle(event)
+
+            is BackupEvent -> backup.handle(event)
+
+            is BrowserUiEvent.DismissDownloadSnackbar -> {
+                dismissDownloadSnackbar()
+            }
+
+            is DismissDownloadFailure -> downloadCoordinator.dismissDownloadFailure()
+
+            is ConfirmDuplicateDownload -> downloadCoordinator.confirmDuplicateDownload()
+
+            is DismissDuplicateDownload -> downloadCoordinator.dismissDuplicateDownload()
+
+            is ConfirmDownloadPrompt -> downloadCoordinator.confirmDownloadPrompt()
+
+            is DismissDownloadPrompt -> downloadCoordinator.dismissDownloadPrompt()
+
+            is SetAskBeforeDownloadEnabled -> {
+                updateUiState { it.copy(settings = it.settings.copy(isAskBeforeDownloadEnabled = event.enabled)) }
+                scope.launch(ioDispatcher) {
+                    settingsRepository.setAskBeforeDownloadEnabled(event.enabled)
+                }
+            }
+
+            is SetDockOptions -> {
+                updateUiState { it.copy(settings = it.settings.copy(dockOptions = event.options)) }
+                scope.launch(ioDispatcher) { settingsRepository.setDockOptions(event.options) }
+            }
+
+            DockSwipeOpened -> countDockSwipe()
+
+            is SetFestiveThemeEnabled -> {
+                updateUiState { it.copy(settings = it.settings.copy(festiveThemeChoice = event.enabled)) }
+                scope.launch(ioDispatcher) { settingsRepository.setFestiveThemeEnabled(event.enabled) }
+            }
+
+            is BrowserUiEvent.PauseDownload -> {
+                Log.d(TAG, "Download command: pause ${event.id}")
+                downloadCoordinator.pauseDownload(event.id)
+            }
+
+            is BrowserUiEvent.ResumeDownload -> {
+                Log.d(TAG, "Download command: resume ${event.id}")
+                downloadCoordinator.resumeDownload(event.id)
+            }
+
+            is BrowserUiEvent.CancelDownload -> {
+                Log.d(TAG, "Download command: cancel ${event.id}")
+                downloadCoordinator.cancelDownload(event.id)
+            }
+
+            is BrowserUiEvent.RetryDownload -> {
+                Log.d(TAG, "Download command: retry ${event.id}")
+                downloadCoordinator.retryDownload(event.id)
+            }
+
+            is BrowserUiEvent.DeleteDownload -> {
+                Log.d(TAG, "Download command: delete ${event.id}")
+                downloadCoordinator.deleteDownload(event.id, event.deleteFile)
+            }
+
+            is BrowserUiEvent.SetThemeMode -> {
+                updateUiState { it.copy(settings = it.settings.copy(themeMode = event.mode)) }
+                scope.launch(ioDispatcher) {
+                    settingsRepository.setThemeMode(event.mode)
+                }
+            }
+
+            is BrowserUiEvent.SetSearchEngine -> {
+                Log.d(TAG, "Navigation command: set search engine ${event.engine.id}")
+                searchCoordinator.setSearchEngine(event.engine)
+            }
+
+            is BrowserUiEvent.SetAdBlockerEnabled -> {
+                updateUiState { it.copy(settings = it.settings.copy(isAdBlockerEnabled = event.enabled)) }
+                scope.launch(ioDispatcher) {
+                    settingsRepository.setAdBlockerEnabled(event.enabled)
+                }
+            }
+
+            is BrowserUiEvent.SetAdRedirectProtectionEnabled -> {
+                updateUiState { it.copy(settings = it.settings.copy(isAdRedirectProtectionEnabled = event.enabled)) }
+                scope.launch(ioDispatcher) {
+                    settingsRepository.setAdRedirectProtectionEnabled(event.enabled)
+                }
+            }
+
+            is BrowserUiEvent.SetAutoConsentEnabled -> {
+                updateUiState { it.copy(settings = it.settings.copy(autoConsentEnabled = event.enabled)) }
+                scope.launch(ioDispatcher) {
+                    settingsRepository.setAutoConsentEnabled(event.enabled)
+                }
+            }
+
+            is BrowserUiEvent.SetCleanYouTubePlayerEnabled -> {
+                updateUiState { it.copy(settings = it.settings.copy(isCleanYouTubePlayerEnabled = event.enabled)) }
+                scope.launch(ioDispatcher) {
+                    settingsRepository.setCleanYouTubePlayerEnabled(event.enabled)
+                }
+            }
+
+            is BrowserUiEvent.SetTrackingProtectionEnabled -> {
+                updateUiState { it.copy(settings = it.settings.copy(isTrackingProtectionEnabled = event.enabled)) }
+                scope.launch(ioDispatcher) {
+                    settingsRepository.setTrackingProtectionEnabled(event.enabled)
+                }
+            }
+
+            is BrowserUiEvent.SetOpenInAppsEnabled -> {
+                updateUiState { it.copy(settings = it.settings.copy(isOpenInAppsEnabled = event.enabled)) }
+                scope.launch(ioDispatcher) {
+                    settingsRepository.setOpenInAppsEnabled(event.enabled)
+                }
+            }
+
+            is BrowserUiEvent.SetVibrationEnabled -> {
+                updateUiState { it.copy(settings = it.settings.copy(isVibrationEnabled = event.enabled)) }
+                scope.launch(ioDispatcher) {
+                    settingsRepository.setVibrationEnabled(event.enabled)
+                }
+            }
+
+            is BrowserUiEvent.SetGrayUnloadedTabsEnabled -> {
+                updateUiState { it.copy(settings = it.settings.copy(isGrayUnloadedTabsEnabled = event.enabled)) }
+                scope.launch(ioDispatcher) {
+                    settingsRepository.setGrayUnloadedTabsEnabled(event.enabled)
+                }
+            }
+
+            is SetDockLayout -> {
+                updateUiState { it.copy(settings = it.settings.copy(dockLayout = event.layout)) }
+                scope.launch(ioDispatcher) {
+                    settingsRepository.setDockLayout(event.layout)
+                }
+            }
+
+            is SetBackgroundPlaybackEnabled -> {
+                updateUiState { it.copy(settings = it.settings.copy(isBackgroundPlaybackEnabled = event.enabled)) }
+                scope.launch(ioDispatcher) {
+                    settingsRepository.setBackgroundPlaybackEnabled(event.enabled)
+                }
+            }
+
+            BrowserUiEvent.DismissFeedbackPrompt -> {
+                updateUiState {
+                    it.copy(
+                        isFeedbackCardVisible = false,
+                        settings = it.settings.copy(feedbackPromptState = FeedbackPromptState.DISMISSED),
+                    )
+                }
+                scope.launch(ioDispatcher) {
+                    settingsRepository.setFeedbackPromptState(FeedbackPromptState.DISMISSED)
+                }
+            }
+
+            is BrowserUiEvent.SnoozeFeedbackPrompt -> {
+                val snoozedUntil = currentTimeProvider() + event.durationMs
+                updateUiState {
+                    it.copy(
+                        isFeedbackCardVisible = false,
+                        settings =
+                            it.settings.copy(
+                                feedbackPromptState = FeedbackPromptState.SNOOZED,
+                                feedbackPromptSnoozedUntil = snoozedUntil,
+                            ),
+                    )
+                }
+                scope.launch(ioDispatcher) {
+                    settingsRepository.snoozeFeedbackPrompt(snoozedUntil)
+                }
+            }
+
+            BrowserUiEvent.OpenFeedbackSheet -> {
+                updateUiState { it.copy(isFeedbackSheetVisible = true) }
+            }
+
+            BrowserUiEvent.CloseFeedbackSheet -> {
+                updateUiState { it.copy(isFeedbackSheetVisible = false) }
+            }
+
+            HomeUiEvent.OpenTutorial -> {
+                updateUiState { it.copy(isTutorialVisible = true) }
+            }
+
+            HomeUiEvent.CloseTutorial -> {
+                updateUiState { it.copy(isTutorialVisible = false) }
+            }
+
+            HomeUiEvent.CompleteTutorial -> {
+                updateUiState {
+                    it.copy(isTutorialVisible = false, settings = it.settings.copy(isTutorialCompleted = true))
+                }
+                scope.launch(ioDispatcher) { settingsRepository.setTutorialCompleted(true) }
+            }
+
+            HomeUiEvent.DismissTutorialCard -> {
+                updateUiState { it.copy(settings = it.settings.copy(isTutorialCompleted = true)) }
+                scope.launch(ioDispatcher) { settingsRepository.setTutorialCompleted(true) }
+            }
+
+            is HomeUiEvent.SetHomePrivacyCardEnabled -> {
+                updateUiState { it.copy(settings = it.settings.copy(isHomePrivacyCardEnabled = event.enabled)) }
+                scope.launch(ioDispatcher) { settingsRepository.setHomePrivacyCardEnabled(event.enabled) }
+            }
+
+            is BrowserUiEvent.UpdateDefaultBrowserStatus -> {
+                updateDefaultBrowserStatus(event.isDefault)
+            }
+        }
+    }
+
+    /** Counts until the swipe is learned; the count is then left alone. */
+    private fun countDockSwipe() {
+        var count = 0
+        updateUiState {
+            val settings = it.settings
+            if (!settings.isLoaded || settings.isDockSwipeLearned) return@updateUiState it
+            count = settings.dockSwipeCount + 1
+            it.copy(settings = settings.copy(dockSwipeCount = count))
+        }
+        if (count > 0) scope.launch(ioDispatcher) { settingsRepository.setDockSwipeCount(count) }
+    }
+}
