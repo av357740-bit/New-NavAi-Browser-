@@ -1,0 +1,218 @@
+package com.jestk.browser.ui.views
+
+import android.graphics.Bitmap
+import android.webkit.WebView
+import com.jestk.browser.engine.FaviconManager
+import com.jestk.browser.engine.JestkWebChromeClient
+import com.jestk.browser.engine.JestkWebViewClient
+import com.jestk.browser.engine.NestedWebView
+import com.jestk.browser.engine.WebViewClientHooks
+import com.jestk.browser.engine.WebViewPool
+import com.jestk.browser.engine.userscript.syncUserScripts
+import com.jestk.browser.ui.viewmodel.tabById
+import com.jestk.browser.engine.WindowTransportHandler
+import com.jestk.browser.engine.profileNameFor
+import com.jestk.browser.engine.webPrefsFor
+import com.jestk.browser.engine.adblock.BlockPageAction
+import com.jestk.browser.ui.FileChooserHandler
+import com.jestk.browser.ui.viewmodel.AllowBlockedDocument
+import com.jestk.browser.ui.viewmodel.BrowserUiEvent
+import com.jestk.browser.ui.viewmodel.OnAppLinkCancelled
+import com.jestk.browser.ui.viewmodel.BrowserUiState
+import com.jestk.browser.ui.viewmodel.OnCertificateError
+import com.jestk.browser.ui.viewmodel.OnDocumentStarted
+import com.jestk.browser.ui.viewmodel.OnLoadFailureChanged
+import com.jestk.browser.ui.viewmodel.OnPageCommitted
+import com.jestk.browser.ui.viewmodel.GoBackFromBlockedDocument
+import com.jestk.browser.ui.viewmodel.OnSitePermissionCanceled
+import com.jestk.browser.ui.viewmodel.OnSitePermissionRequest
+import com.jestk.browser.ui.viewmodel.ShowPopupBlocked
+import com.jestk.browser.ui.viewmodel.allowsDocument
+import com.jestk.browser.ui.viewmodel.isSameDomain
+import com.jestk.browser.util.UrlSecurityUtils
+import com.jestk.browser.util.YouTubeUrlHelper
+import com.jestk.browser.util.findActivity
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+
+/**
+ * What the WebView clients need from the UI layer. Every member is read when a callback fires,
+ * so a client installed once keeps seeing the current state, theme and settings.
+ */
+internal class WebViewClientDeps(
+    val webViewPool: WebViewPool,
+    val uiState: () -> BrowserUiState,
+    val onEvent: (BrowserUiEvent) -> Unit,
+    val isDark: () -> Boolean,
+    val shouldInterceptForCleanPlayer: (String) -> Boolean,
+    val scope: CoroutineScope,
+)
+
+/**
+ * Installs the [JestkWebViewClient] and [JestkWebChromeClient] of a tab WebView.
+ * This is the only place that builds them (review finding WV-3).
+ */
+internal fun bindWebViewClients(webView: WebView, tabId: String, deps: WebViewClientDeps) {
+    // A WebView the tab has dropped can still have callbacks and posted work queued.
+    val isDropped = { (webView as? NestedWebView)?.isDropped == true }
+    val onEvent: (BrowserUiEvent) -> Unit = { if (!isDropped()) deps.onEvent(it) }
+    var lastAutoDesktopHost: String? = null
+    webView.tag = tabId
+    // A popup has no tab until it is revealed; it belongs to the workspace in use.
+    (webView as? NestedWebView)?.workspaceIdProvider = {
+        val state = deps.uiState()
+        state.tabById(tabId)?.workspaceId ?: state.activeWorkspaceId
+    }
+    syncUserScripts(webView, deps.uiState().userScriptsFor(tabId))
+    webView.webViewClient = JestkWebViewClient(
+        tabId = tabId,
+        hooks = WebViewClientHooks(
+            isAdBlockerEnabled = { deps.uiState().settings.isAdBlockerEnabled },
+            onPageStarted = { id, url -> onEvent(BrowserUiEvent.OnPageStarted(id, url)) },
+            onPageFinished = { id, url, title -> onEvent(BrowserUiEvent.OnPageFinished(id, url, title)) },
+            onNavigationStateChanged = { id, canBack, canForward ->
+                onEvent(BrowserUiEvent.OnNavigationStateChanged(id, canBack, canForward))
+            },
+            onSnapshotReady = { id, path -> onEvent(BrowserUiEvent.OnSnapshotCaptured(id, path)) },
+            onThemeColorDetected = { id, color -> onEvent(BrowserUiEvent.OnThemeColorReceived(id, color)) },
+            onThemeColorsDetected = { id, topColor, bottomColor, isSampled ->
+                onEvent(BrowserUiEvent.OnThemeColorsReceived(id, topColor, bottomColor, isSampled))
+            },
+            isDarkTheme = deps.isDark,
+            onTitleReceived = { id, title -> onEvent(BrowserUiEvent.OnTitleReceived(id, title)) },
+            isOpenInAppsEnabled = { deps.uiState().settings.isOpenInAppsEnabled },
+            onExternalAppOffered = { id, prompt, userInitiated ->
+                onEvent(BrowserUiEvent.OnExternalAppOffered(id, prompt, userInitiated))
+            },
+            isTrackingProtectionEnabled = { deps.uiState().settings.isTrackingProtectionEnabled },
+            onInsecureHttpWarning = { id, url, tap -> onEvent(BrowserUiEvent.ShowInsecureHttpWarning(url = url, tabId = id, hasGesture = tap)) },
+            isInsecureHostAllowed = { urlOrHost ->
+                UrlSecurityUtils.isInsecureHostAllowed(urlOrHost, deps.uiState().allowedInsecureHosts)
+            },
+            isCleanPlayerEnabled = { deps.uiState().settings.isCleanYouTubePlayerEnabled },
+            onCleanPlayerRequested = { url -> !isDropped() && openCleanPlayerIfIntercepted(url, deps) },
+            onBlockedAdNavigation = { id, url -> onEvent(BrowserUiEvent.ShowBlockedAdNavigation(url = url, tabId = id)) },
+            isAdRedirectProtectionEnabled = { deps.uiState().settings.isAdRedirectProtectionEnabled },
+            onPopunderBlocked = { _, openerUrl, _ -> openerUrl?.let { onEvent(ShowPopupBlocked(it)) } },
+            isDocumentAllowed = { url -> deps.uiState().documentAllowedHostsByTab.allowsDocument(tabId, url) },
+            onBlockPageAction = { id, action, url ->
+                onEvent(
+                    when (action) {
+                        BlockPageAction.PROCEED -> AllowBlockedDocument(tabId = id, url = url)
+                        BlockPageAction.GO_BACK -> GoBackFromBlockedDocument(tabId = id)
+                    },
+                )
+            },
+            isAllowedAdNavigation = { url ->
+                val host = UrlSecurityUtils.extractHost(url)
+                deps.uiState().allowedAdNavigationUrls.any { it == url || (host.isNotEmpty() && UrlSecurityUtils.extractHost(it) == host) }
+            },
+            isAutoConsentEnabled = { deps.uiState().settings.autoConsentEnabled },
+            onRenderProcessGone = { id -> deps.webViewPool.discardCrashedWebView(id) },
+            onFirstVisibleFrame = { id -> if (!isDropped()) deps.webViewPool.markFirstPaint(id) },
+            onAppLinkCancelled = { id, page -> onEvent(OnAppLinkCancelled(id, page)) },
+            onHostResolved = { id, host ->
+                val tab = deps.uiState().tabById(id)
+                if (tab != null && tab.desktopUaOverride == null) {
+                    val hostKey = host.lowercase()
+                    val workspacePrefs = webPrefsFor(tab, deps.uiState().workspaces, tab.workspaceId)
+                    val domainDesktop = com.jestk.browser.engine.SiteDesktopMode.shared.isDesktop(hostKey)
+                    val targetPrefs = workspacePrefs.copy(desktopUa = domainDesktop ?: workspacePrefs.desktopUa)
+                    val changed = deps.webViewPool.applyWebPrefs(webView, targetPrefs)
+                    if (changed && lastAutoDesktopHost != hostKey && webView.url != null) {
+                        lastAutoDesktopHost = hostKey
+                        webView.reload()
+                    } else if (!changed && lastAutoDesktopHost != hostKey) {
+                        lastAutoDesktopHost = hostKey
+                    }
+                }
+            },
+        ),
+    ).apply {
+        onLoadFailureChanged = { url, errorCode -> onEvent(OnLoadFailureChanged(tabId, url, errorCode)) }
+        onPageCommitted = { url -> onEvent(OnPageCommitted(tabId, url)) }
+        onCertificateError = { url, page, backStep -> onEvent(OnCertificateError(tabId, url, page, backStep)) }
+        onDocumentStarted = { onEvent(OnDocumentStarted(tabId)) }
+    }
+    webView.webChromeClient = JestkWebChromeClient(
+        tabId = tabId,
+        webView = webView,
+        onProgressChanged = { id, progress ->
+            onEvent(BrowserUiEvent.OnProgressChanged(id, progress))
+            if (progress >= 100) (webView.webViewClient as? JestkWebViewClient)?.onProgressComplete(webView)
+        },
+        onTitleReceived = { id, title -> onEvent(BrowserUiEvent.OnTitleReceived(id, title)) },
+        onFullscreenCustomViewChanged = { view, isFullscreen, orientation ->
+            // Attach before the state update: waiting for recomposition leaves the page hidden
+            // for a few frames and YouTube reloads the video (see FullscreenViewHost).
+            val host = (webView.context.findActivity() as? FullscreenViewHostOwner)?.fullscreenViewHost
+            if (isFullscreen && view != null) host?.attach(view) else host?.detach()
+            onEvent(BrowserUiEvent.SetFullscreenCustomView(view, isFullscreen, orientation))
+        },
+        onVideoPlayingStateChanged = { isPlaying -> onEvent(BrowserUiEvent.SetVideoPlaying(isPlaying)) },
+        onFaviconReceived = { id, icon, pageUrl -> if (!isDropped()) saveFavicon(webView, id, icon, pageUrl, deps) },
+        onShowFileChooser = { callback, params ->
+            val handler = webView.context.findActivity() as? FileChooserHandler
+            handler?.openFileChooser(callback, params) ?: false
+        },
+        onSitePermissionRequest = { request -> onEvent(OnSitePermissionRequest(tabId, request)) },
+        onSitePermissionCanceled = { request -> onEvent(OnSitePermissionCanceled(request)) },
+        onCreateWindowRequest = { originView, _, isUserGesture, resultMsg ->
+            val state = deps.uiState()
+            val openerTab = state.tabs.find { it.id == tabId }
+            val openerWorkspaceId = openerTab?.workspaceId ?: state.activeWorkspaceId
+            val profileName = profileNameFor(openerTab, state.workspaces, openerWorkspaceId)
+            WindowTransportHandler.handleCreateWindow(
+                resultMsg = resultMsg,
+                context = webView.context,
+                webViewPool = deps.webViewPool,
+                openerUrl = originView?.url ?: webView.url,
+                openerTabId = tabId,
+                profileName = profileName,
+                openerWorkspaceId = openerWorkspaceId,
+                webPrefs = webPrefsFor(tab = null, state.workspaces, openerWorkspaceId), // the popup's tab has no switches of its own
+                isUserGesture = isUserGesture,
+                isAdBlockerEnabled = { deps.uiState().settings.isAdBlockerEnabled },
+                // The popup is a tab of its own: unpublished, its hidden WebView would never be released.
+                onPopupOpened = { deps.onEvent(BrowserUiEvent.OpenPopupTab(it, openerTabId = tabId)) },
+            )
+        },
+        onCloseWindowRequest = { id -> onEvent(BrowserUiEvent.CloseTab(id)) },
+        onFullscreenOrientationChanged = { orientation ->
+            onEvent(BrowserUiEvent.UpdateFullscreenOrientation(orientation))
+        },
+    )
+}
+
+/** Opens the clean player for [url] when the ViewModel intercepts it; returns whether it did. */
+internal fun openCleanPlayerIfIntercepted(url: String, deps: WebViewClientDeps): Boolean {
+    if (!deps.shouldInterceptForCleanPlayer(url)) return false
+    val videoId = YouTubeUrlHelper.extractVideoId(url) ?: return false
+    val startSeconds = YouTubeUrlHelper.extractStartTimeSeconds(url)
+    deps.onEvent(BrowserUiEvent.OpenCleanPlayer(videoId, url, startSeconds))
+    return true
+}
+
+/**
+ * Stores a favicon reported by onReceivedIcon. A favicon whose page is on another domain than
+ * the tab only goes to the domain cache (favicon domain guard, see CLAUDE.md).
+ */
+private fun saveFavicon(webView: WebView, tabId: String, icon: Bitmap, pageUrl: String?, deps: WebViewClientDeps) {
+    if ((webView as? NestedWebView)?.isIncognito == true) return
+    val context = webView.context.applicationContext
+    deps.scope.launch {
+        val tabUrl = deps.uiState().tabs.find { it.id == tabId }?.url?.takeIf { it.isNotBlank() && it != "about:blank" }
+        val webViewUrl = webView.url?.takeIf { it.isNotBlank() && it != "about:blank" }
+        val effectiveUrl = pageUrl?.takeIf { it.isNotBlank() && it != "about:blank" } ?: tabUrl ?: webViewUrl
+
+        if (tabUrl != null && effectiveUrl != null && !isSameDomain(tabUrl, effectiveUrl)) {
+            FaviconManager.cacheFaviconForDomain(effectiveUrl, icon, context)
+            return@launch
+        }
+
+        val path = FaviconManager.saveFavicon(context, tabId, icon, effectiveUrl)
+        if (path != null && (webView as? NestedWebView)?.isDropped != true) {
+            deps.onEvent(BrowserUiEvent.UpdateFaviconUrl(tabId, path, effectiveUrl))
+        }
+    }
+}

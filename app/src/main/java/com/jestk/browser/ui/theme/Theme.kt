@@ -1,0 +1,190 @@
+package com.jestk.browser.ui.theme
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.jestk.browser.domain.model.ThemeMode
+
+val LocalIsDarkTheme = compositionLocalOf { false }
+val LocalWorkspaceColorValue = compositionLocalOf<Int?> { null }
+
+@Composable
+fun isAppDarkTheme(themeMode: ThemeMode = ThemeMode.SYSTEM): Boolean =
+    when (themeMode) {
+        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+        ThemeMode.DARK -> true
+        ThemeMode.LIGHT -> false
+    }
+
+/**
+ * Top-level application theme: Material 3 colours of the workspace colour (or of the wallpaper)
+ * and the Manrope title / Inter body typography.
+ */
+@Composable
+fun JestkBrowserTheme(
+    themeMode: ThemeMode = ThemeMode.SYSTEM,
+    workspaceColor: Int? = null,
+    content: @Composable () -> Unit,
+) {
+    val darkTheme = isAppDarkTheme(themeMode)
+    val colorScheme = rememberWorkspaceColorScheme(workspaceColor, darkTheme)
+
+    CompositionLocalProvider(
+        LocalIsDarkTheme provides darkTheme,
+        LocalProstoTypography provides ProstoTextStyles,
+        LocalWorkspaceColorValue provides workspaceColor,
+    ) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = ProstoTypography,
+            content = content,
+        )
+    }
+}
+
+// ==========================================
+// Prosto Shapes Hierarchy (DESIGN.md)
+// ==========================================
+
+object ProstoShapes {
+    /** 8dp for small chips, badges, and tags */
+    val Sm = RoundedCornerShape(8.dp)
+
+    /** 16dp for medium cards and grouped list containers */
+    val Md = RoundedCornerShape(16.dp)
+
+    /** 24dp for elevated card modules, quick dials, dialogs */
+    val Card = RoundedCornerShape(24.dp)
+
+    /** 28dp for bottom modal sheets */
+    val BottomSheet = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+
+    /** 32dp for dock floating capsule */
+    val Dock = RoundedCornerShape(32.dp)
+
+    /** Continuous 9999px pill shape for omnibox, tab switchers, action buttons */
+    val Pill = CircleShape
+
+    val ButtonPill = CircleShape
+    val Capsule = CircleShape
+}
+
+// ==========================================
+// Prosto Borders & Rim Highlights
+// ==========================================
+
+object ProstoBorders {
+    /**
+     * Level 1 micro-border: 1px solid rgba(226, 232, 240, 0.8) in light mode,
+     * subtle slate border in dark mode.
+     */
+    fun cardBorder(
+        isDark: Boolean = false,
+        width: Dp = 1.dp,
+    ): BorderStroke {
+        val color =
+            if (isDark) {
+                Color(0xFF33413E).copy(alpha = 0.80f)
+            } else {
+                Color(0xFFDCE6E3).copy(alpha = 0.80f)
+            }
+        return BorderStroke(width, color)
+    }
+
+    /**
+     * Level 2 floating rim highlight: 1px solid rgba(255, 255, 255, 0.8) vertical gradient in light mode,
+     * subtle slate rim in dark mode, with adaptive workspace color tint when provided.
+     */
+    fun floatingBorder(
+        isDark: Boolean = false,
+        width: Dp = 1.dp,
+        workspaceColor: Color? = null,
+    ): BorderStroke {
+        val brush =
+            if (isDark) {
+                if (workspaceColor != null) {
+                    Brush.verticalGradient(
+                        colors =
+                            listOf(
+                                workspaceColor.copy(alpha = 0.40f).compositeOver(Color(0xFF3E4D4A).copy(alpha = 0.70f)),
+                                workspaceColor.copy(alpha = 0.15f).compositeOver(Color(0xFF2A3A37).copy(alpha = 0.40f)),
+                            ),
+                    )
+                } else {
+                    Brush.verticalGradient(
+                        colors =
+                            listOf(
+                                Color(0xFF3E4D4A).copy(alpha = 0.70f),
+                                Color(0xFF2A3A37).copy(alpha = 0.40f),
+                            ),
+                    )
+                }
+            } else {
+                if (workspaceColor != null) {
+                    Brush.verticalGradient(
+                        colors =
+                            listOf(
+                                workspaceColor.copy(alpha = 0.35f).compositeOver(Color.White.copy(alpha = 0.85f)),
+                                workspaceColor.copy(alpha = 0.12f).compositeOver(Color.White.copy(alpha = 0.40f)),
+                            ),
+                    )
+                } else {
+                    Brush.verticalGradient(
+                        colors =
+                            listOf(
+                                Color.White.copy(alpha = 0.85f),
+                                Color.White.copy(alpha = 0.40f),
+                            ),
+                    )
+                }
+            }
+        return BorderStroke(width, brush)
+    }
+}
+
+// ==========================================
+// Prosto Surfaces (Crisp Solid Surfaces, No Blur)
+// ==========================================
+
+/**
+ * Floating Controls (Level 2 - Omnibox, Modals, Action Dock): Solid crisp surface
+ * with deep cerulean-tinted atmospheric shadow and rim highlight border. NO BLUR.
+ */
+fun Modifier.prostoFloatingSurface(
+    shape: Shape = ProstoShapes.Dock,
+    isDark: Boolean = false,
+    backgroundColor: Color? = null,
+    border: BorderStroke? = null,
+    borderWidth: Dp = 1.dp,
+    elevation: Dp = 10.dp,
+    clip: Boolean = true,
+): Modifier {
+    val bg = backgroundColor ?: if (isDark) DarkSurface else Color.White
+    val resolvedBorder = border ?: ProstoBorders.floatingBorder(isDark = isDark, width = borderWidth)
+    val base = this
+        .shadow(
+            elevation = elevation,
+            shape = shape,
+            clip = false,
+            ambientColor = if (isDark) Color.Black else Color.Black.copy(alpha = 0.85f),
+            spotColor = Color.Black,
+        ).background(color = bg, shape = shape)
+        .border(border = resolvedBorder, shape = shape)
+    return if (clip) base.clip(shape) else base
+}
