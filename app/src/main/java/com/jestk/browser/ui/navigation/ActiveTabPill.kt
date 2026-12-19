@@ -1,0 +1,434 @@
+package com.jestk.browser.ui.navigation
+
+import androidx.compose.material3.MaterialTheme
+import com.jestk.browser.ui.components.DockPillHeight
+import com.jestk.browser.ui.components.DockTabSize
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.jestk.browser.R
+import com.jestk.browser.domain.model.Tab
+import com.jestk.browser.ui.components.SiteFavicon
+import com.jestk.browser.ui.theme.LocalProstoTypography
+
+/**
+ * Layout metrics and typography tokens for [ActiveTabPill].
+ */
+object ActiveTabPillDefaults {
+    val MinWidth = 80.dp
+    /** The widest the pill gets, as a share of the tab strip. */
+    const val MaxStripShare = 0.45f
+    const val MaxStripShareAddress = 0.55f
+    // Internal fixed overhead: start pad (14dp) + favicon (18dp) + spacing (8dp) + text-to-close spacing (4dp) + close button (22dp) + end pad (8dp) = 74dp
+    val ContentOverhead = 74.dp
+    // Without the close button: start pad (14dp) + favicon (18dp) + spacing (8dp) + end pad (14dp) = 54dp
+    val ContentOverheadNoClose = 54.dp
+    val TitleFontSizeStandard = 12.5.sp
+    val TitleFontSizeWithDomain = 11.5.sp
+    val DomainFontSize = 9.5.sp
+    // Fallback char width heuristics when platform TextMeasurer runs headless/unmeasured
+    val FallbackTitleCharWidthSp = 7.5.sp
+    val FallbackDomainCharWidthSp = 6.5.sp
+}
+
+/**
+ * Active tab capsule composable representing the currently focused tab.
+ * - Flat [DockPillHeight] pill on the lowest surface of the theme, no outline or shadow.
+ * - In-capsule loading fill ([PillLoadingFill]), running back and forth until the network answers.
+ * - Bare favicon without background box; a warning glyph while the certificate error screen is up.
+ * - Bold title and a secondary domain subtitle.
+ * - Tap to edit URL / open search.
+ * - Long press to initiate horizontal drag reordering across tabs when moved > touchSlop (8dp);
+ *   or opens contextual actions menu if released without moving.
+ * - Close tab button, unless [showClose] is off.
+ */
+@Composable
+fun ActiveTabPill(
+    title: String,
+    domain: String,
+    url: String,
+    faviconUrl: String?,
+    isHome: Boolean,
+    isDark: Boolean,
+    onOpenSearch: () -> Unit,
+    onClose: () -> Unit,
+    onShare: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    backgroundColor: Color = MaterialTheme.colorScheme.surfaceContainerLowest,
+    siteActions: TabMenuSiteActions = TabMenuSiteActions.None,
+    isLoading: Boolean = false,
+    loadingProgress: Float = 0f,
+    menuExpanded: Boolean = false,
+    onMenuDismiss: () -> Unit = {},
+    isCompact: Boolean = false,
+    isRemovePending: Boolean = false,
+    removeProgress: Float = 0f,
+    folderId: String? = null,
+    availableFolders: List<com.jestk.browser.domain.model.TabFolder> = emptyList(),
+    onCreateFolder: (() -> Unit)? = null,
+    onAddToFolder: ((String) -> Unit)? = null,
+    onRemoveFromFolder: (() -> Unit)? = null,
+    availableWorkspaces: List<com.jestk.browser.domain.model.Workspace> = emptyList(),
+    onMoveToWorkspace: ((String) -> Unit)? = null,
+    isIncognito: Boolean = false,
+    isIndeterminate: Boolean = false,
+    isCertificateError: Boolean = false,
+    /** Null in the dock, where the strip's own gesture handles the long press. */
+    onLongClick: (() -> Unit)? = null,
+    showClose: Boolean = true,
+    isDesktopMode: Boolean = siteActions.webPrefs.desktopUa,
+    onAiClick: (() -> Unit)? = null,
+) {
+    val context = LocalContext.current
+    val typography = LocalProstoTypography.current
+
+    val titleColor = MaterialTheme.colorScheme.onSurface
+    val domainColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val iconTint = MaterialTheme.colorScheme.primary
+    val closeTint = MaterialTheme.colorScheme.onSurfaceVariant
+    // A black site icon on a dark pill gets a light disc behind it.
+    val iconBackdrop = MaterialTheme.colorScheme.inverseSurface.takeIf { isDark }
+    val pillHeight by animateDpAsState(
+        targetValue = if (isCompact) DockTabSize else DockPillHeight,
+        // Runs on every tab switch (compact while the pill collapses), so no bounce.
+        animationSpec = TabSwitchAnimationSpecs.easeOutSpec(),
+        label = "ActiveTabDragHeight",
+    )
+
+    Surface(
+        shape = CircleShape,
+        color = backgroundColor,
+        modifier =
+            modifier
+                .height(pillHeight)
+                .incognitoPillMarks(isIncognito, DockPillHeight / 2),
+    ) {
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .clip(CircleShape),
+        ) {
+            PillLoadingFill(
+                isLoading = isLoading,
+                loadingProgress = loadingProgress,
+                isIndeterminate = isIndeterminate,
+                modifier = Modifier.matchParentSize(),
+            )
+
+            // Pill Content Row
+            AnimatedVisibility(
+                visible = !isCompact,
+                enter = fadeIn(animationSpec = tween(120)),
+                exit = fadeOut(animationSpec = tween(80)),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                Row(
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .then(
+                                if (onLongClick == null) {
+                                    Modifier.clickable(onClick = onOpenSearch)
+                                } else {
+                                    Modifier.combinedClickable(onClick = onOpenSearch, onLongClick = onLongClick)
+                                },
+                            )
+                            .padding(start = 14.dp, end = if (showClose) 8.dp else 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                // Bare favicon container (no background box)
+                if (isHome) {
+                    Box(
+                        modifier = Modifier.size(18.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = if (isIncognito) Icons.Outlined.VisibilityOff else Icons.Default.Home,
+                            contentDescription = stringResource(if (isIncognito) R.string.tab_incognito_indicator else R.string.tab_home_title),
+                            tint = iconTint,
+                            modifier = Modifier.size(17.dp),
+                        )
+                    }
+                } else if (isCertificateError) {
+                    CertificateWarningIcon(tint = iconTint, size = 17.dp)
+                } else {
+                    SiteFavicon(
+                        faviconUrl = faviconUrl,
+                        imageSize = 18.dp,
+                        darkIconBackdrop = iconBackdrop,
+                        placeholder = {
+                            val initial = title.trim().firstOrNull()?.uppercaseChar()
+                            if (isIncognito) {
+                                Icon(
+                                    imageVector = Icons.Outlined.VisibilityOff,
+                                    contentDescription = stringResource(R.string.tab_incognito_indicator),
+                                    tint = iconTint,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            } else if (initial != null && initial.isLetterOrDigit() && title != stringResource(R.string.app_name)) {
+                                Text(
+                                    text = initial.toString(),
+                                    style =
+                                        typography.labelMd.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 12.sp,
+                                        ),
+                                    color = iconTint,
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.Lock,
+                                    contentDescription = stringResource(R.string.a11y_secure_connection),
+                                    tint = iconTint,
+                                    modifier = Modifier.size(15.dp),
+                                )
+                            }
+                        },
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                // Truncated Title (Bold) & Domain (if not Home)
+                Column(
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .padding(vertical = 2.dp),
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    FadingSingleLineText(
+                        text = title,
+                        style =
+                            typography.labelMd.copy(
+                                fontSize = if (domain.isEmpty()) ActiveTabPillDefaults.TitleFontSizeStandard else ActiveTabPillDefaults.TitleFontSizeWithDomain,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                        color = titleColor,
+                    )
+                    if (domain.isNotEmpty()) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            FadingSingleLineText(
+                                text = domain,
+                                style =
+                                    typography.bodySm.copy(
+                                        fontSize = ActiveTabPillDefaults.DomainFontSize,
+                                        fontWeight = FontWeight.Normal,
+                                    ),
+                                color = domainColor,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            if (isDesktopMode) {
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = stringResource(R.string.desktop_badge),
+                                    style = typography.labelSm.copy(fontSize = 9.sp, fontWeight = FontWeight.SemiBold),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier =
+                                        Modifier
+                                            .clip(RoundedCornerShape(3.dp))
+                                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+                                            .padding(horizontal = 4.dp, vertical = 0.5.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (onAiClick != null && !isHome) {
+                    Spacer(modifier = Modifier.width(3.dp))
+                    Box(
+                        modifier =
+                            Modifier
+                                .size(22.dp)
+                                .clip(CircleShape)
+                                .clickable(
+                                    onClick = onAiClick,
+                                    role = Role.Button,
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = ripple(bounded = true, radius = 11.dp),
+                                ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AutoAwesome,
+                            contentDescription = stringResource(R.string.a11y_ai_assistant),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(15.dp),
+                        )
+                    }
+                }
+
+                if (showClose) {
+                    Spacer(modifier = Modifier.width(4.dp))
+
+                    // Close Tab Action Glyph (exact 22.dp with 4.dp text margin and 8.dp end pad)
+                    Box(
+                        modifier =
+                            Modifier
+                                .size(22.dp)
+                                .clip(CircleShape)
+                                .clickable(
+                                    onClick = onClose,
+                                    role = Role.Button,
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = ripple(bounded = true, radius = 11.dp),
+                                ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = stringResource(R.string.a11y_close_tab),
+                            tint = closeTint,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
+                }
+            }
+
+            val crossAlpha = if (isRemovePending) 1f else ((removeProgress - 0.15f) / 0.70f).coerceIn(0f, 1f)
+
+            AnimatedVisibility(
+                visible = isCompact,
+                enter = fadeIn(animationSpec = tween(100)),
+                exit = fadeOut(animationSpec = tween(80)),
+                modifier = Modifier.align(Alignment.Center),
+            ) {
+                Box(
+                    modifier = Modifier.size(24.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (crossAlpha > 0f) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = stringResource(R.string.a11y_remove_tab),
+                            tint = closeTint,
+                            modifier = Modifier
+                                .size(16.dp)
+                                .graphicsLayer { alpha = crossAlpha },
+                        )
+                    }
+                    if (crossAlpha < 1f) {
+                        Box(
+                            modifier = Modifier.graphicsLayer { alpha = 1f - crossAlpha },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (isHome) {
+                                Icon(
+                                    imageVector = if (isIncognito) Icons.Outlined.VisibilityOff else Icons.Default.Home,
+                                    contentDescription = stringResource(if (isIncognito) R.string.tab_incognito_indicator else R.string.tab_home_title),
+                                    tint = iconTint,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            } else if (isCertificateError) {
+                                CertificateWarningIcon(tint = iconTint, size = 18.dp)
+                            } else {
+                                SiteFavicon(
+                                    faviconUrl = faviconUrl,
+                                    imageSize = 18.dp,
+                                    darkIconBackdrop = iconBackdrop,
+                                    placeholder = {
+                                        Icon(
+                                            imageVector = if (isIncognito) Icons.Outlined.VisibilityOff else Icons.Default.Language,
+                                            contentDescription = title,
+                                            tint = iconTint,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            TabContextMenu(
+                expanded = menuExpanded,
+                onDismissRequest = onMenuDismiss,
+                onCloseTab = onClose,
+                onCopyUrl = {
+                    copyUrlToClipboard(context, url)
+                },
+                isFavorite = siteActions.isFavorite,
+                onToggleFavorite = siteActions.onToggleFavorite,
+                isSiteAllowlisted = siteActions.isSiteAllowlisted,
+                onToggleBlocking = siteActions.onToggleBlocking,
+                onShareLink = { onShare(url) },
+                onReload = siteActions.onReload,
+                isLoading = siteActions.isLoading,
+                webPrefs = siteActions.webPrefs,
+                onWebPrefsChange = siteActions.onWebPrefsChange,
+                onFreeze = siteActions.onFreeze,
+                onFindInPage = siteActions.onFindInPage,
+                onAddToHomeScreen = siteActions.onAddToHomeScreen,
+                folderId = folderId,
+                availableFolders = availableFolders,
+                onCreateFolder = onCreateFolder,
+                onAddToFolder = onAddToFolder,
+                onRemoveFromFolder = onRemoveFromFolder,
+                availableWorkspaces = availableWorkspaces,
+                onMoveToWorkspace = onMoveToWorkspace,
+            )
+        }
+    }
+}
+
+/** Takes the favicon's slot; the title next to it already says what is wrong. */
+@Composable
+private fun CertificateWarningIcon(tint: Color, size: Dp) {
+    Box(modifier = Modifier.size(18.dp), contentAlignment = Alignment.Center) {
+        Icon(
+            imageVector = Icons.Rounded.WarningAmber,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(size),
+        )
+    }
+}
