@@ -1,0 +1,44 @@
+package com.jestk.browser.domain.model
+
+data class BrowserSettings(
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val searchEngine: SearchEngine = SearchEngine.DUCKDUCKGO,
+    val isAdBlockerEnabled: Boolean = true,
+    val isAdRedirectProtectionEnabled: Boolean = true,
+    val autoConsentEnabled: Boolean = true,
+    val isCleanYouTubePlayerEnabled: Boolean = false,
+    val isTrackingProtectionEnabled: Boolean = true,
+    val hiddenSearchPageEngineIds: Set<String> = emptySet(),
+    val isOpenInAppsEnabled: Boolean = true,
+    /** Sites the user chose never to be offered in an app (passive pill only). */
+    val openInAppExcludedSites: Set<String> = emptySet(),
+    /** Explicit (swipe) dismissals of the open-in-app pill per site, toward the "don't offer" question. */
+    val openInAppDismissCounts: Map<String, Int> = emptyMap(),
+    val isVibrationEnabled: Boolean = true,
+    val isGrayUnloadedTabsEnabled: Boolean = true,
+    val feedbackPromptState: FeedbackPromptState = FeedbackPromptState.VISIBLE,
+    val feedbackPromptSnoozedUntil: Long = 0L,
+    val isHomePrivacyCardEnabled: Boolean = true,
+    val isTutorialCompleted: Boolean = false,
+    val isBackgroundPlaybackEnabled: Boolean = false,
+    val isAskBeforeDownloadEnabled: Boolean = true,
+    /** The user's winter theme switch (PRO-181); null = never chosen, so the season decides (PRO-308). */
+    val festiveThemeChoice: Boolean? = null,
+    val dockLayout: DockLayout = DockLayout.TAB_PILL,
+    val dockOptions: DockOptions = DockOptions(),
+    /** Times the menu or the workspaces were opened by swiping the dock, up to [SWIPES_TO_LEARN] (PRO-492). */
+    val dockSwipeCount: Int = 0,
+    /** False for the in-memory default; true once the stored settings were read from the database. */
+    val isLoaded: Boolean = false,
+) {
+    val isAutoConsentEnabled: Boolean
+        get() = autoConsentEnabled
+
+    /** The dock swipe has been learned, so its hint is gone for good. */
+    val isDockSwipeLearned: Boolean
+        get() = dockSwipeCount >= SWIPES_TO_LEARN
+
+    companion object {
+        const val SWIPES_TO_LEARN = 2
+    }
+}
