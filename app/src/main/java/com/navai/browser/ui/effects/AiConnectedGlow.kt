@@ -19,7 +19,6 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -55,10 +54,10 @@ private val SECONDARY_BAND_HEIGHT = 56.dp
 private val STATIC_LINE_HEIGHT = 2.dp
 
 /**
- * Non-interactive top-edge cyan light indicator shown while the AI connector is connected.
+ * Non-interactive bottom-edge cyan light indicator shown only while the AI is working.
  *
  * - Draws nothing when [AiSessionState.Disconnected] after a ~600 ms fade-out.
- * - Hugs the top edge below the status-bar inset without covering the address bar or dock.
+ * - Hugs the bottom edge, in the same band the reference clip uses, under the dock.
  * - Uses a single infinite float cycle (2800 ms) and zero per-frame allocations inside draw.
  * - Drops the secondary wash band and lowers blur radius to 8 dp on low-RAM devices.
  * - Falls back to a static faint cyan line when system animator scale is 0.
@@ -84,13 +83,12 @@ fun AiConnectedGlow(
         }.getOrDefault(false)
     }
 
-    val isConnected = sessionState is AiSessionState.ConnectedIdle || sessionState is AiSessionState.Working
     val isWorking = sessionState is AiSessionState.Working
 
     val visibilityAlpha by animateFloatAsState(
-        targetValue = if (isConnected) 1f else 0f,
+        targetValue = if (isWorking) 1f else 0f,
         animationSpec = tween(
-            durationMillis = if (isConnected) FADE_IN_DURATION_MS else FADE_OUT_DURATION_MS,
+            durationMillis = if (isWorking) FADE_IN_DURATION_MS else FADE_OUT_DURATION_MS,
         ),
         label = "AiGlowVisibility",
     )
@@ -101,7 +99,7 @@ fun AiConnectedGlow(
         label = "AiGlowIntensity",
     )
 
-    if (!isConnected && visibilityAlpha <= 0.001f) {
+    if (!isWorking && visibilityAlpha <= 0.001f) {
         return
     }
 
@@ -138,7 +136,6 @@ fun AiConnectedGlow(
     Spacer(
         modifier = modifier
             .fillMaxSize()
-            .statusBarsPadding()
             .drawWithCache {
                 val width = size.width
                 val height = size.height
@@ -162,9 +159,9 @@ fun AiConnectedGlow(
 
                 val borderShader = LinearGradient(
                     0f,
+                    height,
                     0f,
-                    0f,
-                    height * 0.45f,
+                    height * 0.55f,
                     intArrayOf(fullCyan, softCyan, transparentCyan),
                     floatArrayOf(0f, 0.38f, 1f),
                     Shader.TileMode.CLAMP,
@@ -235,7 +232,7 @@ fun AiConnectedGlow(
 
                     if (animationsDisabled) {
                         coreLinePaint.alpha = primaryAlphaInt
-                        canvas.drawRect(0f, 0f, width, staticLinePx, coreLinePaint)
+                        canvas.drawRect(0f, height - staticLinePx, width, height, coreLinePaint)
                         borderPaint.alpha = borderAlphaInt
                         canvas.drawRoundRect(borderRect, cornerPx, cornerPx, borderPaint)
                         return@onDrawBehind
@@ -243,25 +240,32 @@ fun AiConnectedGlow(
 
                     // Secondary soft wash band (skipped on low-RAM devices).
                     if (!isLowRam) {
+                        val wash = secondaryBandPx * riseFraction
                         secondaryPaint.alpha = (primaryAlphaInt * SECONDARY_BAND_ALPHA_SCALE).toInt()
-                        canvas.drawRect(0f, 0f, width, secondaryBandPx * riseFraction, secondaryPaint)
+                        canvas.drawRect(0f, height - wash, width, height, secondaryPaint)
                     }
 
-                    // Primary soft cyan edge bleed rising and fading along the top glass edge.
+                    // Primary soft cyan edge bleed rising from the bottom glass edge.
                     primaryPaint.alpha = primaryAlphaInt
                     canvas.drawRect(
                         width * 0.04f,
-                        -blurPx * 0.5f,
+                        height - (primaryBandPx * riseFraction),
                         width * 0.96f,
-                        primaryBandPx * riseFraction,
+                        height + blurPx * 0.5f,
                         primaryPaint,
                     )
 
-                    // Thin glowing core ridge anchored to the top edge.
+                    // Thin glowing core ridge anchored to the bottom edge.
                     coreLinePaint.alpha = primaryAlphaInt
-                    canvas.drawRect(0f, 0f, width, staticLinePx + (primaryBandPx * 0.35f * riseFraction), coreLinePaint)
+                    canvas.drawRect(
+                        0f,
+                        height - (staticLinePx + primaryBandPx * 0.35f * riseFraction),
+                        width,
+                        height,
+                        coreLinePaint,
+                    )
 
-                    // Half-width cyan border fading cleanly toward the corners and bottom.
+                    // Half-width cyan border fading cleanly toward the corners and the top.
                     borderPaint.alpha = borderAlphaInt
                     canvas.drawRoundRect(borderRect, cornerPx, cornerPx, borderPaint)
                 }
