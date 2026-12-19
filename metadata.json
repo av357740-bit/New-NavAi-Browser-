@@ -1,0 +1,6 @@
+{
+  "name": "NavAI Browser",
+  "description": "Fast, private Android web browser with ad-blocking, tab dock, per-tab zoom, per-domain desktop site, and AI form automation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
