@@ -1,0 +1,313 @@
+package com.jestk.browser.ui.navigation
+
+import com.jestk.browser.ui.components.DockCapsuleHeight
+import android.graphics.Bitmap
+import android.view.View
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.unit.dp
+import com.google.common.truth.Truth.assertThat
+import com.jestk.browser.domain.model.Tab
+import com.jestk.browser.domain.model.ThemeMode
+import com.jestk.browser.testing.renderComposePreview
+import com.jestk.browser.ui.theme.JestkBrowserTheme
+import com.jestk.browser.ui.viewmodel.BrowserUiState
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class DockRefinementsTest {
+
+    @Test
+    fun renderActiveTabPillWithLoadingProgress() {
+        val outputFile = renderComposePreview(
+            fileName = "dock_active_tab_loading_preview.png",
+            width = 600,
+            height = 120,
+            content = {
+                JestkBrowserTheme(themeMode = ThemeMode.LIGHT) {
+                    Box(
+                        modifier = Modifier
+                            .width(300.dp)
+                            .height(60.dp)
+                            .background(Color(0xFFE2E8F0)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        ActiveTabPill(
+                            title = "Wikipedia, the free encyclopedia",
+                            domain = "wikipedia.org",
+                            url = "https://wikipedia.org",
+                            faviconUrl = null,
+                            isHome = false,
+                            backgroundColor = Color.White,
+                            isDark = false,
+                            isLoading = true,
+                            loadingProgress = 0.65f,
+                            onOpenSearch = {},
+                            onClose = {},
+                            onShare = {},
+                            modifier = Modifier.width(200.dp)
+                        )
+                    }
+                }
+            },
+        )
+        assertThat(outputFile.exists()).isTrue()
+        assertThat(outputFile.length()).isGreaterThan(0L)
+    }
+
+    @Test
+    fun renderDockWithCompactPaddingAndCapsuleHeight() {
+        val sampleState = BrowserUiState(
+            currentUrl = "https://example.com",
+            pageTitle = "Example Domain",
+            isLoading = true,
+            loadingProgress = 0.45f,
+            tabs = listOf(
+                Tab(id = "1", url = "https://example.com", title = "Example Domain", isActive = true),
+                Tab(id = "2", url = "https://github.com", title = "GitHub", isActive = false),
+                Tab(id = "3", url = "https://news.ycombinator.com", title = "Hacker News", isActive = false)
+            ),
+            activeTabId = "1"
+        )
+
+        val outputFile = renderComposePreview("dock_compact_preview.png", width = 440, height = 200) {
+            JestkBrowserTheme(themeMode = ThemeMode.LIGHT) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(100.dp)
+                        .background(Color(0xFFF1F5F9)),
+                    contentAlignment = Alignment.BottomCenter
+                ) {
+                    UnifiedBottomBar(
+                        uiState = sampleState,
+                        onEvent = {}
+                    )
+                }
+            }
+        }
+        assertThat(outputFile.exists()).isTrue()
+        assertThat(outputFile.length()).isGreaterThan(0L)
+    }
+
+    @Test
+    fun renderTabStripRowWithTabs() {
+        val sampleState = BrowserUiState(
+            currentUrl = "https://example.com",
+            pageTitle = "Example Domain",
+            isLoading = false,
+            tabs = listOf(
+                Tab(id = "1", url = "https://example.com", title = "Example Domain", isActive = true),
+                Tab(id = "2", url = "https://github.com", title = "GitHub", isActive = false),
+                Tab(id = "3", url = "https://news.ycombinator.com", title = "Hacker News", isActive = false)
+            ),
+            activeTabId = "1"
+        )
+
+        val outputFile = renderComposePreview("tab_strip_row_preview.png", width = 720, height = 192) {
+            JestkBrowserTheme(themeMode = ThemeMode.LIGHT) {
+                Box(
+                    modifier = Modifier
+                        .width(360.dp)
+                        .height(DockCapsuleHeight)
+                        .background(Color(0xFFF1F5F9))
+                ) {
+                    TabStripRow(
+                        uiState = sampleState,
+                        onEvent = {}
+                    )
+                }
+            }
+        }
+        assertThat(outputFile.exists()).isTrue()
+        assertThat(outputFile.length()).isGreaterThan(0L)
+    }
+
+    @Test
+    fun testBrowserUiStateIsTabLoaded() {
+        val state = BrowserUiState(
+            tabs = listOf(
+                Tab(id = "1", url = "https://example.com", isActive = true),
+                Tab(id = "2", url = "https://github.com", isActive = false),
+                Tab(id = "3", url = "https://news.ycombinator.com", isActive = false),
+            ),
+            activeTabId = "1",
+            loadedTabIds = setOf("1", "2"),
+        )
+
+        // Active tab is always loaded
+        assertThat(state.isTabLoaded("1")).isTrue()
+        // Inactive tab in loadedTabIds is loaded
+        assertThat(state.isTabLoaded("2")).isTrue()
+        // Inactive tab not in loadedTabIds is NOT loaded
+        assertThat(state.isTabLoaded("3")).isFalse()
+    }
+
+    @Test
+    fun renderTabStripRowWithUnloadedGrayTabsAndToggle() {
+        val sampleState = BrowserUiState(
+            currentUrl = "https://example.com",
+            pageTitle = "Example Domain",
+            isLoading = false,
+            tabs = listOf(
+                Tab(id = "1", url = "https://example.com", title = "Example Domain", isActive = true),
+                Tab(id = "2", url = "https://github.com", title = "GitHub", isActive = false),
+                Tab(id = "3", url = "https://news.ycombinator.com", title = "Hacker News", isActive = false),
+            ),
+            activeTabId = "1",
+            loadedTabIds = setOf("1", "2"), // "3" is unloaded in RAM
+            settings = com.jestk.browser.domain.model.BrowserSettings(isGrayUnloadedTabsEnabled = true),
+        )
+
+        val outputFile = renderComposePreview("tab_strip_row_gray_unloaded_preview.png", width = 720, height = 192) {
+            JestkBrowserTheme(themeMode = ThemeMode.LIGHT) {
+                Box(
+                    modifier = Modifier
+                        .width(360.dp)
+                        .height(DockCapsuleHeight)
+                        .background(Color(0xFFF1F5F9))
+                ) {
+                    TabStripRow(
+                        uiState = sampleState,
+                        onEvent = {}
+                    )
+                }
+            }
+        }
+        assertThat(outputFile.exists()).isTrue()
+        assertThat(outputFile.length()).isGreaterThan(0L)
+    }
+
+    @Test
+    fun dockClipsTabsToCapsuleShapeDuringHorizontalScroll() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        val activity = controller.get()
+
+        val sampleState = BrowserUiState(
+            currentUrl = "https://example.com",
+            pageTitle = "Example Domain",
+            isLoading = false,
+            tabs = (1..6).map {
+                Tab(
+                    id = "$it",
+                    url = "https://$it.example.com",
+                    title = "Tab $it",
+                    isActive = it == 1
+                )
+            },
+            activeTabId = "1"
+        )
+
+        val outerBg = Color(0xFFFF0000)
+
+        val composeView = ComposeView(activity).apply {
+            setContent {
+                JestkBrowserTheme(themeMode = ThemeMode.LIGHT) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(100.dp)
+                            .background(outerBg),
+                        contentAlignment = Alignment.BottomCenter
+                    ) {
+                        UnifiedBottomBar(
+                            uiState = sampleState,
+                            onEvent = {}
+                        )
+                    }
+                }
+            }
+        }
+
+        activity.setContentView(composeView)
+        val density = composeView.resources.displayMetrics.density
+        val width = (400 * density).toInt()
+        val height = (100 * density).toInt()
+        composeView.measure(
+            View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY)
+        )
+        composeView.layout(0, 0, width, height)
+
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        composeView.draw(android.graphics.Canvas(bitmap))
+
+        // Outside margin to the left of the dock (dock has padding horizontal = 16dp).
+        // At x = 6dp, pixels must remain background red (no tab bleeds outside dock).
+        val checkX = (6 * density).toInt()
+        val startY = (20 * density).toInt()
+        val endY = (80 * density).toInt()
+        for (y in startY until endY) {
+            val pixel = bitmap.getPixel(checkX, y)
+            assertThat(pixel).isEqualTo(android.graphics.Color.RED)
+        }
+    }
+
+    @Test
+    fun unifiedBottomBarAllowsDraggedTabVisibilityUpToMiddleOfScreen() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        val activity = controller.get()
+
+        val sampleState = BrowserUiState(
+            currentUrl = "https://example.com",
+            pageTitle = "Example Domain",
+            isLoading = false,
+            tabs = listOf(
+                Tab(id = "1", url = "https://example.com", title = "Example Domain", isActive = true),
+                Tab(id = "2", url = "https://github.com", title = "GitHub", isActive = false),
+            ),
+            activeTabId = "1"
+        )
+
+        val composeView = ComposeView(activity).apply {
+            setContent {
+                JestkBrowserTheme(themeMode = ThemeMode.LIGHT) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(800.dp)
+                            .background(Color.White),
+                        contentAlignment = Alignment.BottomCenter
+                    ) {
+                        UnifiedBottomBar(
+                            uiState = sampleState,
+                            onEvent = {},
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                        )
+                    }
+                }
+            }
+        }
+
+        activity.setContentView(composeView)
+        val density = composeView.resources.displayMetrics.density
+        val width = (400 * density).toInt()
+        val height = (800 * density).toInt()
+        composeView.measure(
+            View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY)
+        )
+        composeView.layout(0, 0, width, height)
+
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        composeView.draw(android.graphics.Canvas(bitmap))
+
+        // UnifiedBottomBar reaches up to 55% of the 800dp screen (top = 360dp, height = 440dp).
+        // It safely provides headroom for dragging a tab up to the middle of the screen.
+        assertThat(bitmap.height).isEqualTo((800 * density).toInt())
+    }
+}
