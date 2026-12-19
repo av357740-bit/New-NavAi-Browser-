@@ -56,6 +56,10 @@ internal object AiBridgeClient {
     @Volatile
     private var activeSocket: WebSocket? = null
 
+    /** Last state pushed to the UI, used to avoid reopening a healthy socket. */
+    private val sessionStateHolder =
+        java.util.concurrent.atomic.AtomicReference<AiSessionState>(AiSessionState.Disconnected)
+
     @Volatile
     private var desiredOpen = AtomicBoolean(false)
 
@@ -125,7 +129,11 @@ internal object AiBridgeClient {
 
         return try {
             httpClient.newCall(request).execute().use { response ->
-                val body = response.body?.string().orEmpty().take(600)
+                // Parse the FULL body: the bridge returns a long JSON document (token, oauth
+                // fields, mcp urls) and truncating it before parsing made every 201 look like
+                // a failure. Only the copy kept for display is shortened.
+                val fullBody = response.body?.string().orEmpty()
+                val body = fullBody.take(4000)
                 if (!response.isSuccessful) {
                     return BridgeResult.Failure(
                         kind = mapHttpError(response.code, body),
@@ -133,7 +141,7 @@ internal object AiBridgeClient {
                         rawBody = body,
                     )
                 }
-                val json = runCatching { JSONObject(body) }.getOrNull()
+                val json = runCatching { JSONObject(fullBody) }.getOrNull()
                     ?: return BridgeResult.Failure(AiBridgeErrorKind.UNKNOWN, response.code, body)
                 val nested = json.optJSONObject("connector") ?: json
                 val token = nested.optString("token")
@@ -227,7 +235,13 @@ internal object AiBridgeClient {
     ) {
         desiredOpen.set(true)
         cancelPendingReconnect()
-        activeSocket?.close(1000, "reconnect")
+        // A socket that is already open must not be replaced: closing and reopening on every
+        // recomposition made the bridge drop the phone (101 followed by SocketException).
+        val existing = activeSocket
+        if (existing != null && sessionStateHolder.get() != AiSessionState.Disconnected) {
+            return
+        }
+        existing?.close(1000, "reconnect")
         activeSocket = null
 
         val encodedId = URLEncoder.encode(identity.deviceId, "UTF-8")
@@ -235,10 +249,12 @@ internal object AiBridgeClient {
         val url = "${AiProtocolConstants.BRIDGE_WS_URL}?deviceId=$encodedId&secret=$encodedSecret"
         val request = Request.Builder().url(url).build()
 
+        sessionStateHolder.set(AiSessionState.Connecting)
         onState(AiSessionState.Connecting, null, null, null)
         activeSocket = wsClient.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 reconnectAttempt.set(0)
+                sessionStateHolder.set(AiSessionState.ConnectedIdle)
                 onState(AiSessionState.ConnectedIdle, AiBridgeErrorKind.NONE, response.code, null)
             }
 
@@ -255,6 +271,7 @@ internal object AiBridgeClient {
                 if (!desiredOpen.get()) {
                     onState(AiSessionState.Disconnected, AiBridgeErrorKind.NONE, code, null)
                 } else {
+                    sessionStateHolder.set(AiSessionState.Disconnected)
                     onState(AiSessionState.Disconnected, AiBridgeErrorKind.PHONE_OFFLINE, code, reason.take(200))
                     scheduleReconnect(identity, onState, onToolMessage)
                 }
@@ -267,6 +284,7 @@ internal object AiBridgeClient {
                     code != null -> mapHttpError(code, response.message)
                     else -> AiBridgeErrorKind.NETWORK_ERROR
                 }
+                sessionStateHolder.set(AiSessionState.Disconnected)
                 onState(AiSessionState.Disconnected, kind, code, t.javaClass.simpleName)
                 if (desiredOpen.get()) {
                     scheduleReconnect(identity, onState, onToolMessage)
