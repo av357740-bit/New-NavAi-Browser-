@@ -12,6 +12,7 @@ import com.jestk.browser.engine.userscript.syncUserScripts
 import com.jestk.browser.ui.viewmodel.tabById
 import com.jestk.browser.engine.WindowTransportHandler
 import com.jestk.browser.engine.profileNameFor
+import com.jestk.browser.engine.applyWebPrefs
 import com.jestk.browser.engine.webPrefsFor
 import com.jestk.browser.engine.adblock.BlockPageAction
 import com.jestk.browser.ui.FileChooserHandler
