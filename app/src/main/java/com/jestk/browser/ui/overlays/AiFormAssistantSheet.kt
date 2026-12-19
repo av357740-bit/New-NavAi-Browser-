@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.webkit.WebView
 import android.widget.Toast
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,6 +24,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -30,7 +32,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,14 +43,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jestk.browser.R
+import com.jestk.browser.ai.AiAutomationSpeed
 import com.jestk.browser.ai.AiConnectorStore
 import com.jestk.browser.ai.DomBridgeController
 import com.jestk.browser.ai.SensitiveDomainGuard
 
 /**
  * Bottom sheet interface for NavAI AI Form Automation.
- * Supports Zero-Relay (copy snapshot, paste response) and Connector modes.
+ * Supports Zero-Relay (copy snapshot, paste response), Connector mode, and mid-run speed control.
  * Strictly blocks execution on sensitive sites and incognito tabs.
  */
 @Composable
@@ -61,7 +64,9 @@ fun AiFormAssistantSheet(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val isConnectorMode by AiConnectorStore.isConnectorMode.collectAsState()
+    val isConnectorMode by AiConnectorStore.isConnectorMode.collectAsStateWithLifecycle()
+    val speedMode by AiConnectorStore.automationSpeed.collectAsStateWithLifecycle()
+    val speedInstruction by AiConnectorStore.speedInstruction.collectAsStateWithLifecycle()
     val isSensitive = remember(url, isIncognito) {
         SensitiveDomainGuard.isSensitive(url, isIncognito)
     }
@@ -90,12 +95,9 @@ fun AiFormAssistantSheet(
             Spacer(modifier = Modifier.height(12.dp))
 
             if (isSensitive) {
-                // Sensitive / Banking domain guard warning
                 Row(
                     verticalAlignment = Alignment.Top,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 12.dp),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Default.Shield,
@@ -111,7 +113,6 @@ fun AiFormAssistantSheet(
                     )
                 }
             } else {
-                // Automation controls
                 Text(
                     text = stringResource(
                         if (isConnectorMode) R.string.ai_settings_mode_connector else R.string.ai_settings_mode_zero_relay,
@@ -120,9 +121,7 @@ fun AiFormAssistantSheet(
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.SemiBold,
                 )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
+                Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = stringResource(
                         if (isConnectorMode) R.string.ai_settings_mode_connector_desc else R.string.ai_settings_mode_zero_relay_desc,
@@ -131,9 +130,44 @@ fun AiFormAssistantSheet(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
-                // Step 1: Copy page DOM state
+                Text(
+                    text = stringResource(R.string.ai_speed_section_title),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                ) {
+                    FilterChip(
+                        selected = speedMode == AiAutomationSpeed.FAST,
+                        onClick = { AiConnectorStore.setAutomationSpeed(context, AiAutomationSpeed.FAST) },
+                        label = { Text(stringResource(R.string.ai_speed_fast)) },
+                    )
+                    FilterChip(
+                        selected = speedMode == AiAutomationSpeed.NORMAL,
+                        onClick = { AiConnectorStore.setAutomationSpeed(context, AiAutomationSpeed.NORMAL) },
+                        label = { Text(stringResource(R.string.ai_speed_normal)) },
+                    )
+                    FilterChip(
+                        selected = speedMode == AiAutomationSpeed.SLOW,
+                        onClick = { AiConnectorStore.setAutomationSpeed(context, AiAutomationSpeed.SLOW) },
+                        label = { Text(stringResource(R.string.ai_speed_slow)) },
+                    )
+                }
+                OutlinedTextField(
+                    value = speedInstruction,
+                    onValueChange = { AiConnectorStore.setSpeedInstruction(context, it) },
+                    placeholder = { Text(stringResource(R.string.ai_speed_instruction_hint), fontSize = 12.sp) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
+
                 OutlinedButton(
                     onClick = {
                         if (webView == null) return@OutlinedButton
@@ -156,21 +190,19 @@ fun AiFormAssistantSheet(
                     Text(text = stringResource(R.string.ai_sheet_copy_state))
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
-                // Step 2: Paste response JSON
                 OutlinedTextField(
                     value = pastedJson,
                     onValueChange = { pastedJson = it },
                     placeholder = { Text(stringResource(R.string.ai_sheet_paste_hint), fontSize = 13.sp) },
-                    maxLines = 6,
+                    maxLines = 5,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth(),
                 )
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
-                // Step 3: Run Automation
                 Button(
                     onClick = {
                         if (webView == null || pastedJson.isBlank()) return@Button

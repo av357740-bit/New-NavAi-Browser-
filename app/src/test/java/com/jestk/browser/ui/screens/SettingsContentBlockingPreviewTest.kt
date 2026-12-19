@@ -116,21 +116,6 @@ class SettingsContentBlockingPreviewTest {
     }
 
     @Test
-    fun licencesRowExpandsToTheAttributions() {
-        composeRule.setContent {
-            JestkBrowserTheme(themeMode = ThemeMode.LIGHT) {
-                Column { LicensesRows(context = androidx.compose.ui.platform.LocalContext.current) }
-            }
-        }
-
-        composeRule.onNodeWithText("MPL-2.0").assertDoesNotExist()
-        composeRule.onNodeWithText("Open-source licences").performClick()
-        composeRule.onNodeWithText("adblock-rust 0.13.5").assertExists()
-        composeRule.onNodeWithText("MPL-2.0").assertExists()
-        composeRule.onNodeWithText("uBlock Origin resources").assertExists()
-    }
-
-    @Test
     fun renderContentBlockingSectionLightPreview() = render(ThemeMode.LIGHT, "settings_content_blocking_light_preview.png")
 
     @Test

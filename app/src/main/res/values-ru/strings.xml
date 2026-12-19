@@ -131,7 +131,7 @@
     <string name="about_app_github_title">Исходный код на GitHub</string>
     <string name="about_app_github_summary">github.com/av357740-bit/navai-browser</string>
     <string name="about_based_on_title">Основано на Prosto Browser</string>
-    <string name="about_based_on_summary">Based on Prosto Browser (GPL-3.0) by Supscott</string>
+    <string name="about_based_on_summary">Based on Prosto Browser by Supscott</string>
     <string name="background_playback_title">Фоновое воспроизведение</string>
     <string name="background_playback_summary">Продолжать воспроизведение видео и аудио при выключенном экране или в фоне</string>
     <string name="background_playback_channel_name">Фоновое воспроизведение</string>
@@ -473,8 +473,6 @@
     <string name="cb_allowlist_empty">Блокировка включена везде. Отключить её для одного сайта можно в меню браузера.</string>
     <string name="cb_scope_all_workspaces">Все рабочие пространства</string>
     <string name="cb_allowlist_remove">Снова включить блокировку для %1$s</string>
-    <string name="about_licenses_title">Лицензии открытого ПО</string>
-    <string name="about_licenses_summary">Движок блокировки и списки фильтров</string>
     <string name="site_permission_title_camera">%1$s запрашивает доступ к камере</string>
     <string name="site_permission_title_microphone">%1$s запрашивает доступ к микрофону</string>
     <string name="site_permission_title_camera_microphone">%1$s запрашивает доступ к камере и микрофону</string>
@@ -595,4 +593,61 @@
     <string name="ai_sheet_status_filling">Заполнение полей…</string>
     <string name="ai_sheet_status_done">Заполнение завершено!</string>
     <string name="a11y_ai_assistant">ИИ-помощник форм</string>
+
+    <string name="launcher_name">NavAI</string>
+    <string name="credit_developed_by">Developed by Pravej Ahmad</string>
+    <string name="credit_powered_by">Powered by Pravej Ahmad</string>
+    <string name="exit_confirm_title">Вы действительно хотите выйти?</string>
+    <string name="exit_confirm_message">Закрыть NavAI Browser и вернуться на главный экран?</string>
+    <string name="exit_confirm_incognito_warning">Открыты только вкладки инкогнито. При выходе их данные сеанса могут быть очищены.</string>
+    <string name="exit_confirm_exit">Выйти</string>
+    <string name="exit_confirm_stay">Остаться</string>
+
+    <string name="ai_speed_section_title">Скорость автоматизации</string>
+    <string name="ai_speed_fast">Быстро</string>
+    <string name="ai_speed_normal">Обычно</string>
+    <string name="ai_speed_slow">Медленно</string>
+    <string name="ai_speed_instruction_hint">Указание скорости (например, slow down)</string>
+
+    <string name="ai_ws_status_format">Мост: %1$s</string>
+    <string name="ai_ws_status_disconnected">Отключено</string>
+    <string name="ai_ws_status_connecting">Подключение…</string>
+    <string name="ai_ws_status_connected">Подключено</string>
+    <string name="ai_ws_status_working">Работает</string>
+    <string name="ai_device_id_format">ID устройства: %1$s</string>
+    <string name="ai_error_no_token">Активный токен коннектора ещё не настроен.</string>
+    <string name="ai_error_token_rejected">Мост отклонил токен (401/403). Обновите или перепривяжите его.</string>
+    <string name="ai_error_device_not_paired">Устройство не привязано к мосту (404). Сначала добавьте коннектор.</string>
+    <string name="ai_error_network">Не удаётся связаться с мостом. Проверьте интернет-соединение.</string>
+    <string name="ai_error_phone_offline">Мост сообщает, что телефон не в сети (502/503/504). Оставьте приложение открытым и повторите.</string>
+    <string name="ai_error_unknown">Запрос к мосту не удался. Раскройте подробности для кода HTTP.</string>
+    <string name="ai_test_passed">Проверка подключения пройдена (list-tabs ответил).</string>
+    <string name="ai_test_failed">Проверка подключения не удалась.</string>
+    <string name="ai_action_retry">Повторить</string>
+    <string name="ai_action_test_connection">Проверить связь</string>
+    <string name="ai_details_show">Показать детали</string>
+    <string name="ai_details_hide">Скрыть детали</string>
+    <string name="ai_details_body">HTTP: %1$s\n%2$s</string>
+
+    <string name="ai_connectors_list_title">ИИ-коннекторы</string>
+    <string name="ai_connector_name_hint">Имя коннектора (напр., Рабочий ИИ)</string>
+    <string name="ai_connector_provider_hint">Провайдер (необяз., напр., OpenAI)</string>
+    <string name="ai_connector_add_and_pair">Добавить и связать</string>
+    <string name="ai_connectors_empty">Коннекторы ещё не добавлены. Создайте первый выше для привязки к мосту.</string>
+    <string name="ai_connector_state_active">Активен</string>
+    <string name="ai_connector_state_pending">Ожидание</string>
+    <string name="ai_connector_state_revoked">Отозван</string>
+    <string name="ai_connector_never_used">Никогда</string>
+    <string name="ai_connector_set_active">Выбрать</string>
+    <string name="ai_connector_meta_format">%1$s · %2$s</string>
+    <string name="ai_connector_last_used_format">Использован: %1$s</string>
+    <string name="ai_connector_copy_token">Копировать токен</string>
+    <string name="ai_connector_delete">Удалить</string>
+
+    <string name="ai_guide_title">Инструкция подключения клиента</string>
+    <string name="ai_guide_phone_note">Держите NavAI открытым на телефоне, пока внешний ИИ-клиент отправляет действия браузеру.</string>
+    <string name="ai_guide_copy">Копировать пример</string>
+
+    <string name="home_hero_wordmark">NavAI</string>
+    <string name="home_hero_subtitle">NavAI Browser · Developed by Pravej Ahmad</string>
 </resources>

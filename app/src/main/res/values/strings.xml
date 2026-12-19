@@ -129,7 +129,7 @@
     <string name="about_app_github_title">Source Code on GitHub</string>
     <string name="about_app_github_summary">github.com/av357740-bit/navai-browser</string>
     <string name="about_based_on_title">Based on Prosto Browser</string>
-    <string name="about_based_on_summary">Based on Prosto Browser (GPL-3.0) by Supscott</string>
+    <string name="about_based_on_summary">Based on Prosto Browser by Supscott</string>
     <string name="background_playback_title">Background playback</string>
     <string name="background_playback_summary">Keep playing video and audio when the screen is off or the app is in the background</string>
     <string name="background_playback_channel_name">Background playback</string>
@@ -461,8 +461,6 @@
     <string name="cb_allowlist_empty">Blocking is on everywhere. Turn it off for one site from the browser menu.</string>
     <string name="cb_scope_all_workspaces">All workspaces</string>
     <string name="cb_allowlist_remove">Turn blocking back on for %1$s</string>
-    <string name="about_licenses_title">Open-source licences</string>
-    <string name="about_licenses_summary">Blocking engine and filter lists</string>
     <string name="cb_scope_workspace_number">Workspace %1$d</string>
     <string name="site_permission_title_camera">%1$s wants to use your camera</string>
     <string name="site_permission_title_microphone">%1$s wants to use your microphone</string>
@@ -581,4 +579,61 @@
     <string name="ai_sheet_status_filling">Filling fields…</string>
     <string name="ai_sheet_status_done">Form filling complete!</string>
     <string name="a11y_ai_assistant">AI Form Assistant</string>
+
+    <string name="launcher_name">NavAI</string>
+    <string name="credit_developed_by">Developed by Pravej Ahmad</string>
+    <string name="credit_powered_by">Powered by Pravej Ahmad</string>
+    <string name="exit_confirm_title">Do you really want to exit?</string>
+    <string name="exit_confirm_message">Close NavAI Browser and return to the home screen?</string>
+    <string name="exit_confirm_incognito_warning">Only incognito tabs are open. Exiting may clear their active session data.</string>
+    <string name="exit_confirm_exit">Exit</string>
+    <string name="exit_confirm_stay">Stay</string>
+
+    <string name="ai_speed_section_title">Automation Speed</string>
+    <string name="ai_speed_fast">Fast</string>
+    <string name="ai_speed_normal">Normal</string>
+    <string name="ai_speed_slow">Slow</string>
+    <string name="ai_speed_instruction_hint">Optional speed instruction (e.g. slow down)</string>
+
+    <string name="ai_ws_status_format">Bridge: %1$s</string>
+    <string name="ai_ws_status_disconnected">Disconnected</string>
+    <string name="ai_ws_status_connecting">Connecting…</string>
+    <string name="ai_ws_status_connected">Connected</string>
+    <string name="ai_ws_status_working">Working</string>
+    <string name="ai_device_id_format">Device ID: %1$s</string>
+    <string name="ai_error_no_token">No active connector token is configured yet.</string>
+    <string name="ai_error_token_rejected">Bridge rejected this token (401/403). Rotate or re-pair it.</string>
+    <string name="ai_error_device_not_paired">This device is not paired with the bridge (404). Pair a connector first.</string>
+    <string name="ai_error_network">Cannot reach the bridge. Check your internet connection or bridge status.</string>
+    <string name="ai_error_phone_offline">Bridge reports this phone is offline (502/503/504). Keep the app open and retry.</string>
+    <string name="ai_error_unknown">Bridge request failed. Expand details for HTTP status.</string>
+    <string name="ai_test_passed">Connection test passed (list-tabs responded).</string>
+    <string name="ai_test_failed">Connection test failed.</string>
+    <string name="ai_action_retry">Retry</string>
+    <string name="ai_action_test_connection">Test connection</string>
+    <string name="ai_details_show">Show details</string>
+    <string name="ai_details_hide">Hide details</string>
+    <string name="ai_details_body">HTTP: %1$s\n%2$s</string>
+
+    <string name="ai_connectors_list_title">AI Connectors</string>
+    <string name="ai_connector_name_hint">Connector name (e.g. Work AI)</string>
+    <string name="ai_connector_provider_hint">Provider (optional, e.g. OpenAI)</string>
+    <string name="ai_connector_add_and_pair">Add &amp; Pair</string>
+    <string name="ai_connectors_empty">No connectors paired yet. Add one above to pair with your bridge.</string>
+    <string name="ai_connector_state_active">Active</string>
+    <string name="ai_connector_state_pending">Pending</string>
+    <string name="ai_connector_state_revoked">Revoked</string>
+    <string name="ai_connector_never_used">Never</string>
+    <string name="ai_connector_set_active">Use</string>
+    <string name="ai_connector_meta_format">%1$s · %2$s</string>
+    <string name="ai_connector_last_used_format">Last used: %1$s</string>
+    <string name="ai_connector_copy_token">Copy Token</string>
+    <string name="ai_connector_delete">Delete</string>
+
+    <string name="ai_guide_title">Client Setup Guide</string>
+    <string name="ai_guide_phone_note">Keep NavAI open on your phone while an external AI client sends browser actions.</string>
+    <string name="ai_guide_copy">Copy Setup Snippet</string>
+
+    <string name="home_hero_wordmark">NavAI</string>
+    <string name="home_hero_subtitle">NavAI Browser · Developed by Pravej Ahmad</string>
 </resources>

@@ -44,6 +44,6 @@ class SettingsAboutSectionTest {
 
         val started = shadowOf(ApplicationProvider.getApplicationContext<Application>()).nextStartedActivity
         assertThat(started.action).isEqualTo(Intent.ACTION_VIEW)
-        assertThat(started.dataString).isEqualTo("https://prostobrowser.com/privacy")
+        assertThat(started.dataString).isEqualTo(PRIVACY_POLICY_URL)
     }
 }

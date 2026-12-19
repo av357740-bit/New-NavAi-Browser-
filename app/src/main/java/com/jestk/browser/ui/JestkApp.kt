@@ -1,8 +1,11 @@
 package com.jestk.browser.ui
 
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -17,6 +20,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -27,11 +31,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.jestk.browser.R
 import com.jestk.browser.ai.AiConnectorStore
 import com.jestk.browser.engine.WebViewPool
+import com.jestk.browser.util.findActivity
 import com.jestk.browser.ui.app.AppDialogs
 import com.jestk.browser.ui.app.AppNotificationPills
 import com.jestk.browser.ui.app.AppOverlays
@@ -53,7 +61,9 @@ import com.jestk.browser.ui.festive.rememberFestiveClock
 import com.jestk.browser.ui.festive.rememberFestiveFade
 import com.jestk.browser.ui.festive.rememberFestiveState
 import com.jestk.browser.ui.overlays.AiFormAssistantSheet
+import com.navai.browser.ui.effects.AiActionOverlay
 import com.navai.browser.ui.effects.AiConnectedGlow
+import com.navai.browser.ui.effects.NavAiIntroOverlay
 import com.jestk.browser.ui.overlays.FullscreenVideoLayer
 import com.jestk.browser.ui.overlays.WORKSPACE_CARD_CORNER_RADIUS_DP
 import com.jestk.browser.ui.overlays.rememberWorkspaceSwitcherState
@@ -78,7 +88,11 @@ fun JestkApp(
     viewModel: BrowserViewModel,
     webViewPool: WebViewPool,
     modifier: Modifier = Modifier,
+    skipIntro: Boolean = false,
 ) {
+    val context = LocalContext.current
+    var showIntro by remember { mutableStateOf(!skipIntro) }
+    var showExitDialog by remember { mutableStateOf(false) }
     val coroutineScope = androidx.compose.runtime.rememberCoroutineScope()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val isDark = com.jestk.browser.ui.theme.isAppDarkTheme(uiState.settings.themeMode)
@@ -101,7 +115,11 @@ fun JestkApp(
 
     WebViewPoolBindingEffects(uiState, webViewPool, viewModel, clientDeps)
 
-    NavigationCommandEffect(viewModel, webViewPool)
+    NavigationCommandEffect(
+        viewModel = viewModel,
+        webViewPool = webViewPool,
+        onExitRequested = { showExitDialog = true },
+    )
 
     JestkBrowserTheme(
         themeMode = uiState.settings.themeMode,
@@ -260,6 +278,7 @@ fun JestkApp(
 
                 // Mounted once over the page viewport and below the dock so it survives tab switches.
                 AiConnectedGlow()
+                AiActionOverlay()
 
                 val isDockShown = uiState.isDockShown()
                 CompositionLocalProvider(LocalFestiveState provides festiveState, LocalFestiveClock provides festiveClock, LocalFestiveFade provides festiveFade) {
@@ -331,6 +350,41 @@ fun JestkApp(
                         )
                     }
                 }
+                if (showExitDialog) {
+                    val onlyIncognitoTabs = uiState.allTabs.isNotEmpty() && uiState.allTabs.all { it.isIncognito }
+                    val exitMessage =
+                        if (onlyIncognitoTabs) {
+                            stringResource(R.string.exit_confirm_message) + "\n\n" +
+                                stringResource(R.string.exit_confirm_incognito_warning)
+                        } else {
+                            stringResource(R.string.exit_confirm_message)
+                        }
+                    AlertDialog(
+                        onDismissRequest = { showExitDialog = false },
+                        title = { Text(text = stringResource(R.string.exit_confirm_title)) },
+                        text = { Text(text = exitMessage) },
+                        confirmButton = {
+                            TextButton(
+                                onClick = {
+                                    showExitDialog = false
+                                    context.findActivity()?.finish()
+                                },
+                            ) {
+                                Text(text = stringResource(R.string.exit_confirm_exit))
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { showExitDialog = false }) {
+                                Text(text = stringResource(R.string.exit_confirm_stay))
+                            }
+                        },
+                    )
+                }
+
+                NavAiIntroOverlay(
+                    visible = showIntro,
+                    onFinished = { showIntro = false },
+                )
             }
         }
     }

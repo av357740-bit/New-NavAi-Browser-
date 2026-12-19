@@ -5,18 +5,16 @@ import android.os.Looper
 import android.webkit.WebView
 import com.jestk.browser.engine.JestkWebViewClient
 import org.json.JSONArray
+import org.json.JSONObject
 
 /**
- * Coordinates DOM scanning, safe prototype-level field filling, dropdown selection,
- * and multi-layered safety gates for NavAI AI Form Automation.
+ * Coordinates DOM scanning, scroll-into-view checks, visible AI cursor/highlight updates,
+ * speed-aware field filling, cascading dropdown polling, and human-step safety gates.
  */
 object DomBridgeController {
 
-    /**
-     * Extracts visible interactive elements on the page without reading sensitive values.
-     * Elements requiring human intervention (passwords, OTP, CAPTCHA, file inputs)
-     * are flagged as `manualOnly`.
-     */
+    private val mainHandler = Handler(Looper.getMainLooper())
+
     fun getScreenState(
         webView: WebView,
         onResult: (String) -> Unit,
@@ -36,71 +34,40 @@ object DomBridgeController {
                         var style = window.getComputedStyle(el);
                         return style.display !== 'none' && style.visibility !== 'hidden' && style.opacity !== '0' && el.offsetWidth > 0 && el.offsetHeight > 0;
                     };
-
                     var isCaptchaOrOtp = function(str) {
                         if (!str) return false;
                         var s = str.toLowerCase();
                         return s.indexOf('otp') !== -1 || s.indexOf('captcha') !== -1 || s.indexOf('turnstile') !== -1 || s.indexOf('token') !== -1 || s.indexOf('passcode') !== -1;
                     };
-
                     var items = [];
                     var nodes = document.querySelectorAll('input, select, textarea, button, [role=button]');
                     for (var i = 0; i < nodes.length; i++) {
                         var node = nodes[i];
                         if (!isVisible(node)) continue;
-
                         var tag = node.tagName.toLowerCase();
                         var type = (node.type || '').toLowerCase();
                         var id = node.id || '';
                         var name = node.name || '';
                         var placeholder = node.placeholder || '';
                         var text = (node.innerText || node.textContent || '').trim().slice(0, 50);
-
                         var manualOnly = false;
                         var reason = '';
-
-                        if (type === 'password') {
-                            manualOnly = true;
-                            reason = 'password';
-                        } else if (type === 'file') {
-                            manualOnly = true;
-                            reason = 'file_upload';
-                        } else if (isCaptchaOrOtp(id) || isCaptchaOrOtp(name) || isCaptchaOrOtp(placeholder) || isCaptchaOrOtp(node.getAttribute('aria-label') || '')) {
-                            manualOnly = true;
-                            reason = 'otp';
+                        if (type === 'password') { manualOnly = true; reason = 'password'; }
+                        else if (type === 'file') { manualOnly = true; reason = 'file_upload'; }
+                        else if (isCaptchaOrOtp(id) || isCaptchaOrOtp(name) || isCaptchaOrOtp(placeholder) || isCaptchaOrOtp(node.getAttribute('aria-label') || '')) {
+                            manualOnly = true; reason = 'otp';
                         } else if (node.closest('.g-recaptcha, .h-captcha, .cf-turnstile, [class*="captcha" i]')) {
-                            manualOnly = true;
-                            reason = 'captcha';
+                            manualOnly = true; reason = 'captcha';
                         }
-
-                        var item = {
-                            index: i,
-                            tag: tag,
-                            type: type,
-                            id: id,
-                            name: name,
-                            placeholder: placeholder,
-                            text: text,
-                            manualOnly: manualOnly,
-                            reason: reason
-                        };
-
+                        var item = { index: i, tag: tag, type: type, id: id, name: name, placeholder: placeholder, text: text, manualOnly: manualOnly, reason: reason };
                         if (tag === 'select') {
                             var opts = [];
-                            for (var j = 0; j < node.options.length; j++) {
-                                opts.push({ value: node.options[j].value, text: node.options[j].text });
-                            }
+                            for (var j = 0; j < node.options.length; j++) opts.push({ value: node.options[j].value, text: node.options[j].text });
                             item.options = opts;
                         }
-
                         items.push(item);
                     }
-
-                    return JSON.stringify({
-                        title: document.title || '',
-                        url: location.href || '',
-                        elements: items
-                    });
+                    return JSON.stringify({ title: document.title || '', url: location.href || '', elements: items });
                 } catch(e) {
                     return JSON.stringify({ error: e.message || 'scan_error' });
                 }
@@ -109,8 +76,15 @@ object DomBridgeController {
 
         webView.evaluateJavascript(script) { result ->
             try {
-                val unquoted = cleanJsResult(result)
-                onResult(unquoted)
+                val raw = cleanJsResult(result)
+                val enriched = runCatching {
+                    val obj = JSONObject(raw)
+                    obj.put("automationSpeed", AiConnectorStore.automationSpeed.value.tag)
+                    val instruction = AiConnectorStore.speedInstruction.value.trim()
+                    if (instruction.isNotEmpty()) obj.put("speedInstruction", instruction)
+                    obj.toString()
+                }.getOrDefault(raw)
+                onResult(enriched)
             } finally {
                 AiConnectorStore.endWork()
             }
@@ -118,8 +92,8 @@ object DomBridgeController {
     }
 
     /**
-     * Fills form fields using native prototype setters and synthetic input/change events.
-     * Verifies filling through state signals, never by persisting values.
+     * Fills form fields sequentially with speed control (Fast/Normal/Slow), auto-scroll into view,
+     * visible cursor/ring overlay, and pause-on-invisible safety guard.
      */
     fun fillFields(
         webView: WebView,
@@ -131,103 +105,200 @@ object DomBridgeController {
             onComplete(false, "Security challenge active")
             return
         }
-        AiConnectorStore.beginWork()
-
-        try {
-            val jsonArray = JSONArray(fieldsJson)
-            for (i in 0 until jsonArray.length()) {
-                val item = jsonArray.getJSONObject(i)
-                val isManual = item.optBoolean("manualOnly", false)
-                val reasonTag = item.optString("reason", "")
-                val selector = item.optString("selector", "")
-                val label = item.optString("label", selector)
-
-                if (isManual) {
-                    val reason = HumanStepPause.PauseReason.fromTag(reasonTag)
-                    HumanStepPause.triggerPause(
-                        reason = reason,
-                        selector = selector,
-                        label = label,
-                        onAllow = {
-                            webView.evaluateJavascript(HumanStepPause.buildRemoveHighlightScript(), null)
-                            AiConnectorStore.endWork()
-                            onComplete(true, "User authorized manual step")
-                        },
-                        onStop = {
-                            webView.evaluateJavascript(HumanStepPause.buildRemoveHighlightScript(), null)
-                            AiConnectorStore.endWork()
-                            onComplete(false, "Operation halted by user")
-                        },
-                    )
-                    webView.evaluateJavascript(HumanStepPause.buildHighlightScript(selector), null)
-                    return
-                }
-            }
-        } catch (_: Exception) {
-            // Non-JSON or standard map
+        val items = runCatching { JSONArray(fieldsJson) }.getOrNull()
+        if (items == null || items.length() == 0) {
+            onComplete(false, "Invalid or empty actions JSON")
+            return
         }
 
-        val escapedJson = fieldsJson.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "")
-        val script = """
-            (function() {
-                try {
-                    var actions = JSON.parse("$escapedJson");
-                    var setNativeValue = function(element, value) {
-                        var prototype = Object.getPrototypeOf(element);
-                        var descriptor = Object.getOwnPropertyDescriptor(prototype, 'value');
-                        if (!descriptor && element.tagName === 'INPUT') {
-                            descriptor = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value');
-                        } else if (!descriptor && element.tagName === 'TEXTAREA') {
-                            descriptor = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value');
-                        }
-                        if (descriptor && descriptor.set) {
-                            descriptor.set.call(element, value);
-                        } else {
-                            element.value = value;
-                        }
-                        var tracker = element._valueTracker;
-                        if (tracker) tracker.setValue(value);
-                        element.dispatchEvent(new Event('input', { bubbles: true }));
-                        element.dispatchEvent(new Event('change', { bubbles: true }));
-                        element.dispatchEvent(new Event('blur', { bubbles: true }));
-                    };
+        AiConnectorStore.beginWork()
+        runStep(webView, items, index = 0, filledCount = 0, onComplete = onComplete)
+    }
 
-                    var successCount = 0;
-                    for (var i = 0; i < actions.length; i++) {
-                        var act = actions[i];
-                        var el = null;
-                        if (act.selector) el = document.querySelector(act.selector);
-                        if (!el && act.id) el = document.getElementById(act.id);
-                        if (!el && act.name) el = document.querySelector('[name="' + CSS.escape(act.name) + '"]');
+    private fun runStep(
+        webView: WebView,
+        items: JSONArray,
+        index: Int,
+        filledCount: Int,
+        onComplete: (Boolean, String) -> Unit,
+    ) {
+        if (index >= items.length()) {
+            finishRun(webView, true, "{\"success\":true,\"count\":$filledCount}", onComplete)
+            return
+        }
 
-                        if (el && act.value !== undefined) {
-                            setNativeValue(el, act.value);
-                            successCount++;
-                        }
-                    }
-                    return JSON.stringify({ success: true, count: successCount });
-                } catch(e) {
-                    return JSON.stringify({ success: false, error: e.message });
+        val item = items.optJSONObject(index) ?: run {
+            runStep(webView, items, index + 1, filledCount, onComplete)
+            return
+        }
+
+        val selector = resolveSelector(item)
+        val label = item.optString("label").ifBlank {
+            val name = item.optString("name").ifBlank { item.optString("id", selector) }
+            "Filling $name"
+        }
+
+        if (item.optBoolean("manualOnly", false)) {
+            val reason = HumanStepPause.PauseReason.fromTag(item.optString("reason", ""))
+            scrollAndMeasure(webView, selector, label) { target ->
+                if (target != null) AiConnectorStore.updateVisualTarget(target)
+                HumanStepPause.triggerPause(
+                    reason = reason,
+                    selector = selector,
+                    label = label,
+                    onAllow = {
+                        webView.evaluateJavascript(HumanStepPause.buildRemoveHighlightScript(), null)
+                        runStep(webView, items, index + 1, filledCount, onComplete)
+                    },
+                    onStop = {
+                        finishRun(webView, false, "Operation halted by user", onComplete)
+                    },
+                )
+                webView.evaluateJavascript(HumanStepPause.buildHighlightScript(selector), null)
+            }
+            return
+        }
+
+        scrollAndMeasure(webView, selector, label) { target ->
+            if (target == null || !target.isVisible) {
+                AiConnectorStore.updateVisualTarget(target)
+                HumanStepPause.triggerPause(
+                    reason = HumanStepPause.PauseReason.FINAL_SUBMIT,
+                    selector = selector,
+                    label = "$label (not visible in viewport)",
+                    onAllow = { runStep(webView, items, index + 1, filledCount, onComplete) },
+                    onStop = { finishRun(webView, false, "Target element not visible", onComplete) },
+                )
+                return@scrollAndMeasure
+            }
+
+            AiConnectorStore.updateVisualTarget(target)
+            val value = item.optString("value", "")
+            val speed = AiConnectorStore.automationSpeed.value
+            applyFieldValue(webView, selector, value, speed.typingDelayMs) { ok ->
+                val nextCount = if (ok) filledCount + 1 else filledCount
+                val delayMs = AiConnectorStore.automationSpeed.value.delayMs
+                if (delayMs > 0L && index + 1 < items.length()) {
+                    mainHandler.postDelayed({ runStep(webView, items, index + 1, nextCount, onComplete) }, delayMs)
+                } else {
+                    runStep(webView, items, index + 1, nextCount, onComplete)
                 }
-            })();
-        """.trimIndent()
-
-        webView.evaluateJavascript(script) { result ->
-            try {
-                val unquoted = cleanJsResult(result)
-                val isSuccess = unquoted.contains("\"success\":true")
-                onComplete(isSuccess, unquoted)
-            } finally {
-                AiConnectorStore.endWork()
             }
         }
     }
 
-    /**
-     * Selects an exact option in a dropdown (e.g. State -> District cascading selects).
-     * Polls for up to 3 seconds so asynchronously populated options can appear, and refuses
-     * to pick an incorrect fallback if the requested option never appears.
-     */
+    private fun finishRun(
+        webView: WebView,
+        success: Boolean,
+        message: String,
+        onComplete: (Boolean, String) -> Unit,
+    ) {
+        webView.evaluateJavascript(HumanStepPause.buildRemoveHighlightScript(), null)
+        AiConnectorStore.clearVisualTarget()
+        AiConnectorStore.endWork()
+        onComplete(success, message)
+    }
+
+    private fun applyFieldValue(
+        webView: WebView,
+        selector: String,
+        value: String,
+        typingDelayMs: Long,
+        onDone: (Boolean) -> Unit,
+    ) {
+        val escSel = escapeJs(selector)
+        val escVal = escapeJs(value)
+        val script = """
+            (function() {
+                try {
+                    var el = document.querySelector('$escSel');
+                    if (!el) return false;
+                    var proto = Object.getPrototypeOf(el);
+                    var desc = Object.getOwnPropertyDescriptor(proto, 'value')
+                        || (el.tagName === 'INPUT' ? Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value') : null)
+                        || (el.tagName === 'TEXTAREA' ? Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value') : null);
+                    if (desc && desc.set) desc.set.call(el, '$escVal'); else el.value = '$escVal';
+                    if (el._valueTracker) el._valueTracker.setValue('$escVal');
+                    el.dispatchEvent(new Event('input', { bubbles: true }));
+                    el.dispatchEvent(new Event('change', { bubbles: true }));
+                    el.dispatchEvent(new Event('blur', { bubbles: true }));
+                    return true;
+                } catch(e) { return false; }
+            })();
+        """.trimIndent()
+        val fire = { webView.evaluateJavascript(script) { res -> onDone(res?.trim() == "true") } }
+        if (typingDelayMs > 0L) {
+            mainHandler.postDelayed({ fire() }, (typingDelayMs * value.length.coerceAtMost(12)).coerceAtMost(600L))
+        } else {
+            fire()
+        }
+    }
+
+    /** Smoothly scrolls target into the center of the viewport and returns normalized coordinates. */
+    private fun scrollAndMeasure(
+        webView: WebView,
+        selector: String,
+        label: String,
+        onMeasured: (AiVisualTarget?) -> Unit,
+    ) {
+        val escSel = escapeJs(selector)
+        val scrollScript = """
+            (function() {
+                var el = document.querySelector('$escSel');
+                if (!el) return false;
+                el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+                return true;
+            })();
+        """.trimIndent()
+        webView.evaluateJavascript(scrollScript) { exists ->
+            if (exists?.trim() != "true") {
+                onMeasured(null)
+                return@evaluateJavascript
+            }
+            mainHandler.postDelayed({
+                val measureScript = """
+                    (function() {
+                        var el = document.querySelector('$escSel');
+                        if (!el) return '';
+                        var r = el.getBoundingClientRect();
+                        var vw = Math.max(window.innerWidth || 1, 1);
+                        var vh = Math.max(window.innerHeight || 1, 1);
+                        var vis = r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < vh && r.right > 0 && r.left < vw;
+                        return JSON.stringify({
+                            cx: (r.left + r.width / 2) / vw,
+                            cy: (r.top + r.height / 2) / vh,
+                            l: r.left / vw,
+                            t: r.top / vh,
+                            w: r.width / vw,
+                            h: r.height / vh,
+                            vis: vis
+                        });
+                    })();
+                """.trimIndent()
+                webView.evaluateJavascript(measureScript) { raw ->
+                    val obj = runCatching { JSONObject(cleanJsResult(raw)) }.getOrNull()
+                    if (obj == null) {
+                        onMeasured(null)
+                    } else {
+                        onMeasured(
+                            AiVisualTarget(
+                                centerXFraction = obj.optDouble("cx", 0.5).toFloat().coerceIn(0f, 1f),
+                                centerYFraction = obj.optDouble("cy", 0.5).toFloat().coerceIn(0f, 1f),
+                                leftFraction = obj.optDouble("l", 0.0).toFloat().coerceIn(0f, 1f),
+                                topFraction = obj.optDouble("t", 0.0).toFloat().coerceIn(0f, 1f),
+                                widthFraction = obj.optDouble("w", 0.0).toFloat().coerceIn(0f, 1f),
+                                heightFraction = obj.optDouble("h", 0.0).toFloat().coerceIn(0f, 1f),
+                                label = label,
+                                isVisible = obj.optBoolean("vis", false),
+                            ),
+                        )
+                    }
+                }
+            }, 220L)
+        }
+    }
+
+    /** Polls cascading dropdown options up to 3s; refuses to guess if the exact option is absent. */
     fun selectDropdown(
         webView: WebView,
         selector: String,
@@ -236,167 +307,141 @@ object DomBridgeController {
         pollIntervalMs: Long = 250L,
         onComplete: (Boolean) -> Unit,
     ) {
-        val cleanSelector = selector.replace("'", "\\'")
-        val cleanTarget = targetValueOrText.replace("'", "\\'")
-
+        val escSel = escapeJs(selector)
+        val escTarget = escapeJs(targetValueOrText)
         val script = """
             (function() {
                 try {
-                    var select = document.querySelector('$cleanSelector');
+                    var select = document.querySelector('$escSel');
                     if (!select || select.tagName.toLowerCase() !== 'select') return false;
-
-                    var target = '$cleanTarget'.toLowerCase().trim();
-                    var foundIndex = -1;
-
+                    var target = '$escTarget'.toLowerCase().trim();
                     for (var i = 0; i < select.options.length; i++) {
                         var opt = select.options[i];
                         if (opt.value.toLowerCase().trim() === target || opt.text.toLowerCase().trim() === target) {
-                            foundIndex = i;
-                            break;
+                            select.selectedIndex = i;
+                            select.dispatchEvent(new Event('change', { bubbles: true }));
+                            return true;
                         }
                     }
-
-                    if (foundIndex === -1) return false;
-
-                    select.selectedIndex = foundIndex;
-                    select.dispatchEvent(new Event('change', { bubbles: true }));
-                    return true;
-                } catch(e) {
                     return false;
-                }
+                } catch(e) { return false; }
             })();
         """.trimIndent()
 
         AiConnectorStore.beginWork()
-        val handler = Handler(Looper.getMainLooper())
-        var attempts = 0
-        fun attemptSelect() {
-            attempts++
-            webView.evaluateJavascript(script) { res ->
-                if (res?.trim() == "true") {
-                    AiConnectorStore.endWork()
-                    onComplete(true)
-                } else if (attempts < maxAttempts) {
-                    handler.postDelayed({ attemptSelect() }, pollIntervalMs)
-                } else {
-                    AiConnectorStore.endWork()
-                    onComplete(false)
+        scrollAndMeasure(webView, selector, "Choosing $targetValueOrText") { target ->
+            AiConnectorStore.updateVisualTarget(target)
+            var attempts = 0
+            fun attemptSelect() {
+                attempts++
+                webView.evaluateJavascript(script) { res ->
+                    if (res?.trim() == "true") {
+                        AiConnectorStore.clearVisualTarget()
+                        AiConnectorStore.endWork()
+                        onComplete(true)
+                    } else if (attempts < maxAttempts) {
+                        mainHandler.postDelayed({ attemptSelect() }, pollIntervalMs)
+                    } else {
+                        AiConnectorStore.clearVisualTarget()
+                        AiConnectorStore.endWork()
+                        onComplete(false)
+                    }
                 }
             }
+            attemptSelect()
         }
-        attemptSelect()
     }
 
-    /**
-     * Executes safe click actions. Intercepts submit and payment buttons to mandate human approval.
-     */
     fun clickElement(
         webView: WebView,
         selector: String,
         onComplete: (Boolean) -> Unit,
     ) {
         AiConnectorStore.beginWork()
-        val cleanSelector = selector.replace("'", "\\'")
-        val script = """
-            (function() {
-                try {
-                    var el = document.querySelector('$cleanSelector');
-                    if (!el) return 'not_found';
+        val escSel = escapeJs(selector)
+        scrollAndMeasure(webView, selector, "Clicking element") { target ->
+            AiConnectorStore.updateVisualTarget(target)
+            val script = """
+                (function() {
+                    try {
+                        var el = document.querySelector('$escSel');
+                        if (!el) return 'not_found';
+                        var isSubmit = el.type === 'submit' || (el.tagName.toLowerCase() === 'button' && (!el.type || el.type === 'submit'));
+                        var isPayment = (el.innerText || '').toLowerCase().indexOf('pay') !== -1;
+                        if (isSubmit || isPayment) return isPayment ? 'needs_pause_payment' : 'needs_pause_submit';
+                        el.click();
+                        return 'clicked';
+                    } catch(e) { return 'error'; }
+                })();
+            """.trimIndent()
 
-                    var isSubmit = el.type === 'submit' || (el.tagName.toLowerCase() === 'button' && (!el.type || el.type === 'submit'));
-                    var isPayment = (el.innerText || '').toLowerCase().indexOf('pay') !== -1;
-
-                    if (isSubmit || isPayment) {
-                        return isPayment ? 'needs_pause_payment' : 'needs_pause_submit';
+            webView.evaluateJavascript(script) { result ->
+                when (cleanJsResult(result)) {
+                    "needs_pause_submit", "needs_pause_payment" -> {
+                        val isPay = cleanJsResult(result) == "needs_pause_payment"
+                        HumanStepPause.triggerPause(
+                            reason = if (isPay) HumanStepPause.PauseReason.PAYMENT else HumanStepPause.PauseReason.FINAL_SUBMIT,
+                            selector = selector,
+                            label = if (isPay) "Make Payment" else "Submit Form",
+                            onAllow = {
+                                webView.evaluateJavascript(HumanStepPause.buildRemoveHighlightScript(), null)
+                                webView.evaluateJavascript("document.querySelector('$escSel')?.click();", null)
+                                AiConnectorStore.clearVisualTarget()
+                                AiConnectorStore.endWork()
+                                onComplete(true)
+                            },
+                            onStop = {
+                                webView.evaluateJavascript(HumanStepPause.buildRemoveHighlightScript(), null)
+                                AiConnectorStore.clearVisualTarget()
+                                AiConnectorStore.endWork()
+                                onComplete(false)
+                            },
+                        )
+                        webView.evaluateJavascript(HumanStepPause.buildHighlightScript(selector), null)
                     }
-
-                    el.click();
-                    return 'clicked';
-                } catch(e) {
-                    return 'error';
-                }
-            })();
-        """.trimIndent()
-
-        webView.evaluateJavascript(script) { result ->
-            val res = cleanJsResult(result)
-            when (res) {
-                "needs_pause_submit" -> {
-                    HumanStepPause.triggerPause(
-                        reason = HumanStepPause.PauseReason.FINAL_SUBMIT,
-                        selector = selector,
-                        label = "Submit Form",
-                        onAllow = {
-                            webView.evaluateJavascript(HumanStepPause.buildRemoveHighlightScript(), null)
-                            webView.evaluateJavascript("document.querySelector('$cleanSelector')?.click();", null)
-                            AiConnectorStore.endWork()
-                            onComplete(true)
-                        },
-                        onStop = {
-                            webView.evaluateJavascript(HumanStepPause.buildRemoveHighlightScript(), null)
-                            AiConnectorStore.endWork()
-                            onComplete(false)
-                        },
-                    )
-                    webView.evaluateJavascript(HumanStepPause.buildHighlightScript(selector), null)
-                }
-                "needs_pause_payment" -> {
-                    HumanStepPause.triggerPause(
-                        reason = HumanStepPause.PauseReason.PAYMENT,
-                        selector = selector,
-                        label = "Make Payment",
-                        onAllow = {
-                            webView.evaluateJavascript(HumanStepPause.buildRemoveHighlightScript(), null)
-                            webView.evaluateJavascript("document.querySelector('$cleanSelector')?.click();", null)
-                            AiConnectorStore.endWork()
-                            onComplete(true)
-                        },
-                        onStop = {
-                            webView.evaluateJavascript(HumanStepPause.buildRemoveHighlightScript(), null)
-                            AiConnectorStore.endWork()
-                            onComplete(false)
-                        },
-                    )
-                    webView.evaluateJavascript(HumanStepPause.buildHighlightScript(selector), null)
-                }
-                "clicked" -> {
-                    AiConnectorStore.endWork()
-                    onComplete(true)
-                }
-                else -> {
-                    AiConnectorStore.endWork()
-                    onComplete(false)
+                    "clicked" -> {
+                        AiConnectorStore.clearVisualTarget()
+                        AiConnectorStore.endWork()
+                        onComplete(true)
+                    }
+                    else -> {
+                        AiConnectorStore.clearVisualTarget()
+                        AiConnectorStore.endWork()
+                        onComplete(false)
+                    }
                 }
             }
         }
     }
 
-    /**
-     * Layered Safety Gate 1: In-page guard preventing unprompted script form submissions.
-     */
     fun installFormSubmitGuard(webView: WebView) {
         val script = """
             (function() {
                 try {
                     if (window.navaiFormGuardInstalled) return;
                     window.navaiFormGuardInstalled = true;
-
                     document.addEventListener('submit', function(e) {
-                        if (!e.isTrusted) {
-                            e.preventDefault();
-                            e.stopImmediatePropagation();
-                        }
+                        if (!e.isTrusted) { e.preventDefault(); e.stopImmediatePropagation(); }
                     }, true);
-
-                    var originalSubmit = HTMLFormElement.prototype.submit;
-                    HTMLFormElement.prototype.submit = function() {
-                        // Suppressed automated programmatic submit
-                    };
+                    HTMLFormElement.prototype.submit = function() {};
                 } catch(e) {}
             })();
         """.trimIndent()
         webView.evaluateJavascript(script, null)
     }
+
+    private fun resolveSelector(item: JSONObject): String {
+        val sel = item.optString("selector")
+        if (sel.isNotBlank()) return sel
+        val id = item.optString("id")
+        if (id.isNotBlank()) return "#$id"
+        val name = item.optString("name")
+        if (name.isNotBlank()) return "[name=\"$name\"]"
+        return ""
+    }
+
+    private fun escapeJs(raw: String): String =
+        raw.replace("\\", "\\\\").replace("'", "\\'").replace("\n", "")
 
     private fun cleanJsResult(raw: String?): String {
         if (raw == null || raw == "null") return ""

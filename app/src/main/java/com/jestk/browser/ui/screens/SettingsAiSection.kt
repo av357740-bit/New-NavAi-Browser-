@@ -1,35 +1,80 @@
 package com.jestk.browser.ui.screens
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import android.widget.Toast
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CloudQueue
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteForever
-import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.NetworkCheck
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jestk.browser.R
+import com.jestk.browser.ai.AiAutomationSpeed
+import com.jestk.browser.ai.AiBridgeErrorKind
 import com.jestk.browser.ai.AiConnectorStore
+import com.jestk.browser.ai.AiProtocolConstants
+import com.jestk.browser.ai.AiSessionState
 
 /**
- * Settings section for NavAI AI Form Automation.
- * Discloses the optional connector endpoint, zero-telemetry policy, and sensitive domain guards.
+ * Settings section for NavAI AI Automation:
+ * - Real WebSocket handshake state + distinct error diagnostics & retry.
+ * - Unlimited virtualised multi-connector list (active selector, pause, rotate, delete).
+ * - Authenticated list-tabs probe & copy-ready client setup snippet.
+ * - Automation speed mode selector (Fast / Normal / Slow).
  */
 @Composable
 internal fun SettingsAiSection() {
     val context = LocalContext.current
-    val isEnabled by AiConnectorStore.isAiEnabled.collectAsState()
-    val isConnectorMode by AiConnectorStore.isConnectorMode.collectAsState()
-    val token by AiConnectorStore.connectorToken.collectAsState()
+    val isEnabled by AiConnectorStore.isAiEnabled.collectAsStateWithLifecycle()
+    val isConnectorMode by AiConnectorStore.isConnectorMode.collectAsStateWithLifecycle()
+    val connectors by AiConnectorStore.connectors.collectAsStateWithLifecycle()
+    val activeToken by AiConnectorStore.connectorToken.collectAsStateWithLifecycle()
+    val deviceId by AiConnectorStore.deviceId.collectAsStateWithLifecycle()
+    val sessionState by AiConnectorStore.sessionState.collectAsStateWithLifecycle()
+    val diagnostics by AiConnectorStore.diagnostics.collectAsStateWithLifecycle()
+    val speedMode by AiConnectorStore.automationSpeed.collectAsStateWithLifecycle()
+    val isBusy by AiConnectorStore.isBusy.collectAsStateWithLifecycle()
+
+    var newName by remember { mutableStateOf("") }
+    var newProvider by remember { mutableStateOf("") }
+    var showDetails by remember { mutableStateOf(false) }
 
     SettingsSectionHeader(title = stringResource(R.string.settings_category_ai))
     SettingsGroup {
@@ -45,6 +90,22 @@ internal fun SettingsAiSection() {
     }
 
     if (isEnabled) {
+        SettingsSectionHeader(title = stringResource(R.string.ai_speed_section_title))
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        ) {
+            SpeedChip(R.string.ai_speed_fast, speedMode == AiAutomationSpeed.FAST) {
+                AiConnectorStore.setAutomationSpeed(context, AiAutomationSpeed.FAST)
+            }
+            SpeedChip(R.string.ai_speed_normal, speedMode == AiAutomationSpeed.NORMAL) {
+                AiConnectorStore.setAutomationSpeed(context, AiAutomationSpeed.NORMAL)
+            }
+            SpeedChip(R.string.ai_speed_slow, speedMode == AiAutomationSpeed.SLOW) {
+                AiConnectorStore.setAutomationSpeed(context, AiAutomationSpeed.SLOW)
+            }
+        }
+
         SettingsSectionHeader(title = stringResource(R.string.ai_settings_mode_title))
         SettingsGroup {
             row {
@@ -56,39 +117,202 @@ internal fun SettingsAiSection() {
                     onCheckedChange = { AiConnectorStore.setConnectorMode(context, it) },
                 )
             }
-            if (isConnectorMode) {
-                row {
-                    SettingClickableRow(
-                        icon = Icons.Default.Key,
-                        title = stringResource(R.string.ai_settings_token_title),
-                        summary = token.ifEmpty { stringResource(R.string.ai_settings_rotate_token) },
-                        onClick = {
-                            if (token.isNotEmpty()) {
-                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                clipboard.setPrimaryClip(ClipData.newPlainText("NavAI Token", token))
-                                Toast.makeText(context, R.string.url_copied, Toast.LENGTH_SHORT).show()
-                            }
-                        },
+        }
+
+        if (isConnectorMode) {
+            Spacer(modifier = Modifier.height(10.dp))
+            val statusRes = when (sessionState) {
+                AiSessionState.Disconnected -> R.string.ai_ws_status_disconnected
+                AiSessionState.Connecting -> R.string.ai_ws_status_connecting
+                AiSessionState.ConnectedIdle -> R.string.ai_ws_status_connected
+                AiSessionState.Working -> R.string.ai_ws_status_working
+            }
+            val errorRes = when (diagnostics.errorKind) {
+                AiBridgeErrorKind.NONE -> null
+                AiBridgeErrorKind.NO_TOKEN -> R.string.ai_error_no_token
+                AiBridgeErrorKind.TOKEN_REJECTED -> R.string.ai_error_token_rejected
+                AiBridgeErrorKind.DEVICE_NOT_PAIRED -> R.string.ai_error_device_not_paired
+                AiBridgeErrorKind.NETWORK_ERROR -> R.string.ai_error_network
+                AiBridgeErrorKind.PHONE_OFFLINE -> R.string.ai_error_phone_offline
+                AiBridgeErrorKind.UNKNOWN -> R.string.ai_error_unknown
+            }
+
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Text(
+                        text = stringResource(R.string.ai_ws_status_format, stringResource(statusRes)),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
                     )
+                    if (deviceId.isNotBlank()) {
+                        Text(
+                            text = stringResource(R.string.ai_device_id_format, deviceId),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (errorRes != null) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = stringResource(errorRes),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                    diagnostics.lastTestSuccess?.let { passed ->
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = stringResource(
+                                if (passed) R.string.ai_test_passed else R.string.ai_test_failed,
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (passed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = { AiConnectorStore.connectWebSocket(context) },
+                            enabled = !isBusy,
+                        ) {
+                            Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(stringResource(R.string.ai_action_retry))
+                        }
+                        OutlinedButton(
+                            onClick = { AiConnectorStore.testActiveConnector(context) },
+                            enabled = !isBusy,
+                        ) {
+                            Icon(Icons.Default.NetworkCheck, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(stringResource(R.string.ai_action_test_connection))
+                        }
+                    }
+                    if (diagnostics.lastHttpStatus != null || !diagnostics.lastErrorBody.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = stringResource(
+                                if (showDetails) R.string.ai_details_hide else R.string.ai_details_show,
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.clickable { showDetails = !showDetails },
+                        )
+                        if (showDetails) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = stringResource(
+                                    R.string.ai_details_body,
+                                    diagnostics.lastHttpStatus?.toString() ?: "—",
+                                    diagnostics.lastErrorBody.orEmpty(),
+                                ),
+                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, fontSize = 11.sp),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                 }
-                row {
-                    SettingClickableRow(
-                        icon = Icons.Default.Refresh,
-                        title = stringResource(R.string.ai_settings_rotate_token),
-                        summary = stringResource(R.string.ai_settings_endpoint_desc, AiConnectorStore.CONNECTOR_ENDPOINT),
-                        onClick = {
-                            AiConnectorStore.rotateToken(context)
-                        },
+            }
+
+            SettingsSectionHeader(title = stringResource(R.string.ai_connectors_list_title))
+            OutlinedTextField(
+                value = newName,
+                onValueChange = { newName = it },
+                placeholder = { Text(stringResource(R.string.ai_connector_name_hint)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            OutlinedTextField(
+                value = newProvider,
+                onValueChange = { newProvider = it },
+                placeholder = { Text(stringResource(R.string.ai_connector_provider_hint)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Button(
+                onClick = {
+                    AiConnectorStore.addAndPairConnector(context, newName, newProvider)
+                    newName = ""
+                    newProvider = ""
+                },
+                enabled = !isBusy,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(stringResource(R.string.ai_connector_add_and_pair))
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+            if (connectors.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.ai_connectors_empty),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
+                ) {
+                    items(connectors, key = { it.id }) { profile ->
+                        SettingsAiConnectorCard(
+                            profile = profile,
+                            context = context,
+                            onActivate = { AiConnectorStore.setActiveConnector(context, profile.id) },
+                            onToggleEnabled = { AiConnectorStore.setConnectorEnabled(context, profile.id, it) },
+                            onRotate = { AiConnectorStore.rotateConnector(context, profile.id) },
+                            onDelete = { AiConnectorStore.deleteConnector(context, profile.id) },
+                        )
+                    }
+                }
+            }
+
+            SettingsSectionHeader(title = stringResource(R.string.ai_guide_title))
+            val guideSnippet = buildString {
+                appendLine("Base URL: ${AiProtocolConstants.CONNECTOR_ENDPOINT}")
+                appendLine("Header: Authorization: Bearer ${activeToken.ifBlank { "<token>" }}")
+                append("Example: POST ${AiProtocolConstants.CONNECTOR_ENDPOINT}${AiProtocolConstants.LIST_TABS_PATH} body {}")
+            }
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Text(
+                        text = guideSnippet,
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, fontSize = 11.sp),
                     )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = stringResource(R.string.ai_guide_phone_note),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    OutlinedButton(onClick = { copyText(context, "NavAI Setup", guideSnippet) }) {
+                        Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(stringResource(R.string.ai_guide_copy))
+                    }
                 }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+            SettingsGroup {
                 row {
                     SettingClickableRow(
                         icon = Icons.Default.DeleteForever,
                         title = stringResource(R.string.ai_settings_terminate_connector),
                         summary = AiConnectorStore.CONNECTOR_ENDPOINT,
-                        onClick = {
-                            AiConnectorStore.terminateConnector(context)
-                        },
+                        onClick = { AiConnectorStore.terminateAll(context) },
                     )
                 }
             }
@@ -114,4 +338,13 @@ internal fun SettingsAiSection() {
             )
         }
     }
+}
+
+@Composable
+private fun SpeedChip(labelRes: Int, selected: Boolean, onClick: () -> Unit) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(stringResource(labelRes)) },
+    )
 }

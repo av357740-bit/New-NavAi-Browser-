@@ -21,13 +21,14 @@ import kotlinx.coroutines.flow.collectLatest
 internal fun NavigationCommandEffect(
     viewModel: BrowserViewModel,
     webViewPool: WebViewPool,
+    onExitRequested: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     // Handle navigation commands targeting WebView & Application
     LaunchedEffect(viewModel) {
         viewModel.navigationCommands.collectLatest { command ->
             if (command is NavigationCommand.ExitApp) {
-                context.findActivity()?.finish()
+                if (onExitRequested != null) onExitRequested() else context.findActivity()?.finish()
                 return@collectLatest
             }
             if (command is NavigationCommand.ReturnToCallerApp) {

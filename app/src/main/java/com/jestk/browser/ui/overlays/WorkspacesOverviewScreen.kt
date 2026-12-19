@@ -8,10 +8,12 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -420,13 +422,19 @@ fun WorkspacesOverviewScreen(
                 }
             }
 
-            NewWorkspaceButton(
-                onClick = { if (isSettled && !selectionActive && !isClosing) isNewWorkspaceSheetVisible = true },
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier
-                    .align(Alignment.End)
-                    .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp)
+                    .fillMaxWidth()
+                    .padding(start = 20.dp, end = 16.dp, top = 4.dp, bottom = 16.dp)
                     .graphicsLayer { alpha = chromeAlphaFor(switcher.progress.value) * selectionChromeFade },
-            )
+            ) {
+                WorkspacesBrandFooter(modifier = Modifier.weight(1f))
+                NewWorkspaceButton(
+                    onClick = { if (isSettled && !selectionActive && !isClosing) isNewWorkspaceSheetVisible = true },
+                )
+            }
         }
 
         val currentEditing = editingWorkspace

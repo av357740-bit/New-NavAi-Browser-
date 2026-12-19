@@ -175,6 +175,7 @@ class MainActivity : ComponentActivity(), FileChooserHandler, FullscreenViewHost
         // the original intent again; its tab is already open.
         val isRedelivered = savedInstanceState != null ||
             intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        val hasIncomingLink = !isRedelivered && !intent?.dataString.isNullOrEmpty()
         if (!isRedelivered) handleIntent(intent)
 
         keepWindowSecureDuringIncognito(viewModel.uiState)
@@ -204,6 +205,7 @@ class MainActivity : ComponentActivity(), FileChooserHandler, FullscreenViewHost
                 JestkApp(
                     viewModel = viewModel,
                     webViewPool = container.webViewPool,
+                    skipIntro = hasIncomingLink,
                 )
             }
         }

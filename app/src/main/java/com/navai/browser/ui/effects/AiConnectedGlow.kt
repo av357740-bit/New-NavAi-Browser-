@@ -84,7 +84,7 @@ fun AiConnectedGlow(
         }.getOrDefault(false)
     }
 
-    val isConnected = sessionState !is AiSessionState.Disconnected
+    val isConnected = sessionState is AiSessionState.ConnectedIdle || sessionState is AiSessionState.Working
     val isWorking = sessionState is AiSessionState.Working
 
     val visibilityAlpha by animateFloatAsState(
