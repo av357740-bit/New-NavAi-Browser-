@@ -36,6 +36,19 @@ internal object AiBridgeClient {
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)
             .writeTimeout(15, TimeUnit.SECONDS)
+            .build()
+    }
+
+    /**
+     * WebSockets must never hit a read timeout: the bridge can stay quiet for minutes
+     * between tool calls. OkHttp's read timeout also covers WebSocket frames, so the
+     * socket needs its own client with an infinite read timeout plus keep-alive pings.
+     */
+    private val wsClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(0, TimeUnit.MILLISECONDS)
+            .writeTimeout(15, TimeUnit.SECONDS)
             .pingInterval(25, TimeUnit.SECONDS)
             .build()
     }
@@ -104,7 +117,7 @@ internal object AiBridgeClient {
             .toString()
 
         val request = Request.Builder()
-            .url(AiProtocolConstants.CONNECTOR_ENDPOINT + AiProtocolConstants.CONNECTORS_PATH)
+            .url(AiProtocolConstants.CONNECTOR_ENDPOINT + AiProtocolConstants.CONNECTORS_CREATE_PATH)
             .header("X-Device-Id", identity.deviceId)
             .header("X-Device-Secret", identity.deviceSecret)
             .post(payload.toRequestBody(jsonMediaType))
@@ -223,7 +236,7 @@ internal object AiBridgeClient {
         val request = Request.Builder().url(url).build()
 
         onState(AiSessionState.Connecting, null, null, null)
-        activeSocket = httpClient.newWebSocket(request, object : WebSocketListener() {
+        activeSocket = wsClient.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 reconnectAttempt.set(0)
                 onState(AiSessionState.ConnectedIdle, AiBridgeErrorKind.NONE, response.code, null)

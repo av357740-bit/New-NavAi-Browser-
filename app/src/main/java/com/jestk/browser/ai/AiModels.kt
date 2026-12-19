@@ -96,6 +96,8 @@ object AiProtocolConstants {
     const val BRIDGE_WS_URL = "wss://navai-browser.av357740.workers.dev/ws/device"
     const val PING_PATH = "/api/device/ping"
     const val CONNECTORS_PATH = "/api/device/connectors"
+    /** The bridge exposes connector creation on its own sub-route. */
+    const val CONNECTORS_CREATE_PATH = "/api/device/connectors/create"
     const val LIST_TABS_PATH = "/api/v1/browser/list-tabs"
 
     /** Bridge accepts only tokens issued in this exact format. */
