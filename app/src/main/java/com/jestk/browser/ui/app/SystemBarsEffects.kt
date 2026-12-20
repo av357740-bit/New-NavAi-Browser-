@@ -13,7 +13,6 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
@@ -67,16 +66,15 @@ internal fun rememberSystemBarsEffects(
             val window = activity?.window
             if (window != null) {
                 val insetsController = WindowCompat.getInsetsController(window, window.decorView)
-                insetsController.isAppearanceLightStatusBars = isLightStatus
-                insetsController.isAppearanceLightNavigationBars = isLightNav
-
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                if (insetsController.isAppearanceLightStatusBars != isLightStatus) {
+                    insetsController.isAppearanceLightStatusBars = isLightStatus
+                }
+                if (insetsController.isAppearanceLightNavigationBars != isLightNav) {
+                    insetsController.isAppearanceLightNavigationBars = isLightNav
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && window.isNavigationBarContrastEnforced) {
                     window.isNavigationBarContrastEnforced = false
                 }
-                @Suppress("DEPRECATION")
-                window.statusBarColor = animatedStatusBarBg.toArgb()
-                @Suppress("DEPRECATION")
-                window.navigationBarColor = animatedBottomBarBg.toArgb()
             }
         }
 

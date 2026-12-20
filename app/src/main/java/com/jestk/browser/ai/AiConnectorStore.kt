@@ -102,7 +102,8 @@ object AiConnectorStore {
     fun clearVisualTarget() { _visualTarget.value = null }
 
     fun beginWork() {
-        activeWorkCount.incrementAndGet()
+        val count = activeWorkCount.incrementAndGet()
+        if (count == 1) appContextRef?.let { AiAutomationService.start(it) }
         touchActiveLastUsed()
         publishSessionState()
     }
@@ -111,7 +112,10 @@ object AiConnectorStore {
         while (true) {
             val current = activeWorkCount.get()
             if (current <= 0) break
-            if (activeWorkCount.compareAndSet(current, current - 1)) break
+            if (activeWorkCount.compareAndSet(current, current - 1)) {
+                if (current == 1) appContextRef?.let { AiAutomationService.stop(it) }
+                break
+            }
         }
         publishSessionState()
     }

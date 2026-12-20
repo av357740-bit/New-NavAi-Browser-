@@ -2,34 +2,44 @@ package com.navai.browser.ui.effects
 
 import android.content.Context
 import android.provider.Settings
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -39,18 +49,18 @@ import com.jestk.browser.ai.AiConnectorStore
 import kotlin.math.roundToInt
 
 private val AiCyan = Color(0xFF00D4FF)
-private const val GLIDE_DURATION_MS = 250
 private const val PULSE_DURATION_MS = 1400
 private val HIGHLIGHT_STROKE_DP = 2.dp
 private val HIGHLIGHT_CORNER_DP = 8.dp
 private val CURSOR_SIZE_DP = 22.dp
 
 /**
- * Non-interactive overlay showing where the AI is acting on screen:
- * - Soft glowing cyan pointer arrow (~22 dp) that glides in ~250 ms.
- * - Rounded 2 dp cyan highlight ring (~30% alpha) around the target element.
- * - Compact label describing the active step.
- * - Respects system ANIMATOR_DURATION_SCALE == 0 (static cursor, no glide).
+ * Non-interactive overlay showing where the AI is acting on screen (V6 §2.2, F1):
+ * - Uses Animatable + spring(dampingRatio = 1f, stiffness = StiffnessMediumLow) (~200 ms, no overshoot).
+ * - Reads pointer position inside graphicsLayer {} so only a transform is re-issued.
+ * - Soft radial glow built in drawWithCache (never BlurMaskFilter or screen-sized RenderEffect).
+ * - Zero pointer modifiers so touches pass through when unlocked; hidden from accessibility tree.
+ * - Respects system ANIMATOR_DURATION_SCALE == 0 (snaps instead of springing, static glow).
  */
 @Composable
 fun AiActionOverlay(
@@ -62,20 +72,32 @@ fun AiActionOverlay(
     val context = LocalContext.current
     val animationsDisabled = remember(context) { isAnimatorScaleZero(context) }
 
-    val glideMs = if (animationsDisabled) 0 else GLIDE_DURATION_MS
-    val cursorX by animateFloatAsState(current.centerXFraction, tween(glideMs), label = "AiCursorX")
-    val cursorY by animateFloatAsState(current.centerYFraction, tween(glideMs), label = "AiCursorY")
-    val ringLeft by animateFloatAsState(current.leftFraction, tween(glideMs), label = "AiRingLeft")
-    val ringTop by animateFloatAsState(current.topFraction, tween(glideMs), label = "AiRingTop")
-    val ringW by animateFloatAsState(current.widthFraction, tween(glideMs), label = "AiRingW")
-    val ringH by animateFloatAsState(current.heightFraction, tween(glideMs), label = "AiRingH")
+    val cursorX = remember { Animatable(current.centerXFraction) }
+    val cursorY = remember { Animatable(current.centerYFraction) }
+    val springSpec = remember {
+        spring<Float>(dampingRatio = 1f, stiffness = Spring.StiffnessMediumLow)
+    }
+
+    LaunchedEffect(current.centerXFraction, current.centerYFraction, animationsDisabled) {
+        if (animationsDisabled) {
+            cursorX.snapTo(current.centerXFraction)
+            cursorY.snapTo(current.centerYFraction)
+        } else {
+            cursorX.animateTo(current.centerXFraction, springSpec)
+        }
+    }
+    LaunchedEffect(current.centerYFraction, animationsDisabled) {
+        if (!animationsDisabled) {
+            cursorY.animateTo(current.centerYFraction, springSpec)
+        }
+    }
 
     val pulseAlpha = if (animationsDisabled) {
-        0.9f
+        0.92f
     } else {
         val transition = rememberInfiniteTransition(label = "AiCursorPulse")
         val value by transition.animateFloat(
-            initialValue = 0.7f,
+            initialValue = 0.72f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
                 animation = tween(PULSE_DURATION_MS, easing = LinearEasing),
@@ -92,7 +114,8 @@ fun AiActionOverlay(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .statusBarsPadding(),
+            .statusBarsPadding()
+            .semantics { hideFromAccessibility() },
     ) {
         val maxWPx = with(density) { maxWidth.toPx() }
         val maxHPx = with(density) { maxHeight.toPx() }
@@ -101,40 +124,57 @@ fun AiActionOverlay(
         val cursorPx = with(density) { CURSOR_SIZE_DP.toPx() }
 
         Canvas(modifier = Modifier.fillMaxSize()) {
-            if (current.isVisible && ringW > 0f && ringH > 0f) {
+            if (current.isVisible && current.widthFraction > 0f && current.heightFraction > 0f) {
                 drawRoundRect(
                     color = AiCyan.copy(alpha = 0.30f * pulseAlpha),
-                    topLeft = Offset(ringLeft * maxWPx, ringTop * maxHPx),
-                    size = Size(ringW * maxWPx, ringH * maxHPx),
+                    topLeft = Offset(current.leftFraction * maxWPx, current.topFraction * maxHPx),
+                    size = Size(current.widthFraction * maxWPx, current.heightFraction * maxHPx),
                     cornerRadius = CornerRadius(cornerPx, cornerPx),
                     style = Stroke(width = strokePx),
                 )
             }
-
-            val cx = cursorX * maxWPx
-            val cy = cursorY * maxHPx
-            // Soft outer halo behind the arrow pointer.
-            drawCircle(
-                color = AiCyan.copy(alpha = 0.22f * pulseAlpha),
-                radius = cursorPx * 0.65f,
-                center = Offset(cx + cursorPx * 0.18f, cy + cursorPx * 0.28f),
-            )
-
-            pointerPath.reset()
-            pointerPath.moveTo(cx, cy)
-            pointerPath.lineTo(cx, cy + cursorPx)
-            pointerPath.lineTo(cx + cursorPx * 0.30f, cy + cursorPx * 0.72f)
-            pointerPath.lineTo(cx + cursorPx * 0.72f, cy + cursorPx * 0.72f)
-            pointerPath.close()
-            drawPath(pointerPath, color = AiCyan.copy(alpha = pulseAlpha))
-            drawPath(pointerPath, color = Color.White.copy(alpha = 0.85f), style = Stroke(width = strokePx * 0.55f))
         }
 
+        // Cached radial glow + arrow pointer moved strictly via graphicsLayer translation.
+        Box(
+            modifier = Modifier
+                .size(CURSOR_SIZE_DP * 2f)
+                .graphicsLayer {
+                    translationX = (cursorX.value * maxWPx) - (cursorPx * 0.5f)
+                    translationY = (cursorY.value * maxHPx) - (cursorPx * 0.5f)
+                    alpha = pulseAlpha
+                }
+                .drawWithCache {
+                    val glowBrush = Brush.radialGradient(
+                        colors = listOf(AiCyan.copy(alpha = 0.42f), Color.Transparent),
+                        center = Offset(size.width * 0.35f, size.height * 0.38f),
+                        radius = size.minDimension * 0.5f,
+                    )
+                    onDrawBehind {
+                        drawRect(brush = glowBrush)
+                        val ox = cursorPx * 0.5f
+                        val oy = cursorPx * 0.5f
+                        pointerPath.reset()
+                        pointerPath.moveTo(ox, oy)
+                        pointerPath.lineTo(ox, oy + cursorPx)
+                        pointerPath.lineTo(ox + cursorPx * 0.30f, oy + cursorPx * 0.72f)
+                        pointerPath.lineTo(ox + cursorPx * 0.72f, oy + cursorPx * 0.72f)
+                        pointerPath.close()
+                        drawPath(pointerPath, color = AiCyan)
+                        drawPath(
+                            pointerPath,
+                            color = Color.White.copy(alpha = 0.88f),
+                            style = Stroke(width = strokePx * 0.55f),
+                        )
+                    }
+                },
+        )
+
         if (current.label.isNotBlank()) {
-            val labelX = (ringLeft * maxWPx).roundToInt().coerceIn(12, (maxWPx - 220f).toInt().coerceAtLeast(12))
-            val labelY = ((ringTop * maxHPx) - with(density) { 26.dp.toPx() }).roundToInt().coerceAtLeast(8)
+            val labelX = (current.leftFraction * maxWPx).roundToInt().coerceIn(12, (maxWPx - 220f).toInt().coerceAtLeast(12))
+            val labelY = ((current.topFraction * maxHPx) - with(density) { 26.dp.toPx() }).roundToInt().coerceAtLeast(8)
             Text(
-                text = current.label,
+                text = current.label.take(39),
                 color = Color(0xFF061522),
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,

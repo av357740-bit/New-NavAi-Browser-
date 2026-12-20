@@ -6,6 +6,8 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Message
 import android.view.View
+import android.webkit.JsPromptResult
+import android.webkit.JsResult
 import android.webkit.PermissionRequest
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -67,7 +69,32 @@ class JestkWebChromeClient(
 
     override fun onCloseWindow(window: WebView?) {
         super.onCloseWindow(window)
+        JsDialogController.cancelForTab(tabId)
         onCloseWindowRequest?.invoke(tabId)
+    }
+
+    override fun onJsAlert(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean {
+        result ?: return false
+        val origin = runCatching { Uri.parse(url.orEmpty()).host.orEmpty() }.getOrDefault(url.orEmpty())
+        return JsDialogController.showAlert(tabId, origin, message.orEmpty(), result)
+    }
+
+    override fun onJsConfirm(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean {
+        result ?: return false
+        val origin = runCatching { Uri.parse(url.orEmpty()).host.orEmpty() }.getOrDefault(url.orEmpty())
+        return JsDialogController.showConfirm(tabId, origin, message.orEmpty(), result)
+    }
+
+    override fun onJsPrompt(
+        view: WebView?,
+        url: String?,
+        message: String?,
+        defaultValue: String?,
+        result: JsPromptResult?,
+    ): Boolean {
+        result ?: return false
+        val origin = runCatching { Uri.parse(url.orEmpty()).host.orEmpty() }.getOrDefault(url.orEmpty())
+        return JsDialogController.showPrompt(tabId, origin, message.orEmpty(), defaultValue.orEmpty(), result)
     }
 
     override fun onProgressChanged(view: WebView?, newProgress: Int) {

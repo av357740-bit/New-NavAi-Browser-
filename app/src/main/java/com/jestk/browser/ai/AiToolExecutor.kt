@@ -10,6 +10,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
 
@@ -42,6 +43,8 @@ internal object AiToolExecutor {
         }
 
         val job = scope.launch {
+            val appContext = AiBrowserBridge.appContext()
+            AiAutomationService.acquireExecutionWakeLock(appContext, spec.timeoutMs + 5_000L)
             AiConnectorStore.beginWork()
             try {
                 // Honor hold-not-fail Pause BEFORE running the tool.
@@ -59,8 +62,17 @@ internal object AiToolExecutor {
                     }
                 }
 
+                val label = AiStepLabelTable.labelFor(spec.name, args.optString("label").ifBlank { args.optString("selector") })
+                AiStepStatusController.updateStep(spec.name, label)
+
                 val result = runWithPauseAwareTimeout(toolName, spec.timeoutMs) {
-                    spec.handler(rawId, args)
+                    if (spec.requiresMainThread) {
+                        withContext(Dispatchers.Main.immediate) {
+                            spec.handler(rawId, args)
+                        }
+                    } else {
+                        spec.handler(rawId, args)
+                    }
                 }
                 sendResult(rawId, result, isBridgeCallId)
             } catch (e: ToolExecutionException) {
@@ -72,6 +84,8 @@ internal object AiToolExecutor {
             } finally {
                 inFlight.remove(idKey)
                 AiConnectorStore.endWork()
+                AiAutomationService.releaseExecutionWakeLock()
+                if (inFlight.isEmpty()) AiStepStatusController.clear()
             }
         }
 

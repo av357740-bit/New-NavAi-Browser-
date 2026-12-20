@@ -38,6 +38,7 @@ open class JestkApplication : Application(), ImageLoaderFactory {
         // The blocking hooks read an in-memory copy of the per-site allowlist; keep it current for the process lifetime.
         SiteAllowlistSync.start(background, container.siteAllowlistRepository)
         com.jestk.browser.engine.SiteDesktopModeSync.start(background, container.siteDesktopModeRepository)
+        com.jestk.browser.engine.DomainIdentityOverrides.init(applicationContext)
         com.jestk.browser.ai.AiConnectorStore.init(applicationContext)
         com.jestk.browser.ai.SensitiveDomainGuard.init(applicationContext)
         // OkHttp reads and unpacks its public suffix list on the first registrable-domain lookup and

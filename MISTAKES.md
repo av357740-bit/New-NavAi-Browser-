@@ -1,0 +1,37 @@
+# NavAI Browser — Recurring Mistakes Tracker (`MISTAKES.md`)
+
+Read before every run. Every recurring mistake carries a **count** that increments whenever it happens again. Full historical correction details remain in `MISTAKES_LOG.md`.
+
+| ID | Mistake Category | Count | Latest Root Cause & Prevention Rule |
+|---|---|---:|---|
+| M01 | Unused imports left after edits | 4 | Run `python3 tools/check_invariants.py` after every batch and delete unused imports immediately. |
+| M02 | WebView method called off main thread (`DefaultDispatcher-worker-N`) | 1 | Added `requiresMainThread` flag in `AiToolRegistry` and `withContext(Dispatchers.Main.immediate)` in `AiToolExecutor`. |
+| M03 | File exceeded 500-line limit | 2 | Keep `AiConnectorStore.kt` ≤ 500 lines and split new controllers/overlays into focused files; run `file_size_ratchet.py`. |
+| M04 | Giant `@Composable` causing JVM 64KB crash | 1 | Keep composables modular (~200 lines max). |
+| M05 | Duplicate or mismatched `strings.xml` / dead keys | 2 | Exactly one `strings.xml` per `values*` folder; verify exact EN↔RU key parity and `R.*` refs. |
+| M06 | Missing resource reference (`R.string.*`) | 1 | Cross-check every `R.string.*` reference against `values/strings.xml`. |
+| M07 | Hardcoded UI text literal | 1 | Put user-facing Compose text in `values/strings.xml` and `values-ru/strings.xml` (except dynamic `AiStepLabelTable`). |
+| M08 | Stale URL / outdated unit test assertion | 1 | Update corresponding tests whenever constants or URLs change. |
+| M09 | Duplicate mid-file import | 1 | Keep all imports grouped at top of file. |
+| M10 | Non-exhaustive `when` branch | 1 | Handle every sealed/enum branch explicitly. |
+| M11 | Contradictory `usesCleartextTraffic="true"` in manifest | 1 | Keep cleartext restricted to `network_security_config.xml`. |
+| M12 | Bridge protocol drift (`callId`, `navai_*`, `ping`/`pong`, `ok:false`, `status:ACTIVE`, HTTP 201) | 5 | Always validate against the live Cloudflare Bridge v1.4.0 contract and verify both success & error bodies. |
+| M13 | Showing unverified connectors as connected | 1 | Gate Connected AI menu and green dot behind `isConnectorConnectedAndWorking` (live WS + `ACTIVE` + `enabled` + `verifiedConnectorKeys`). |
+| M14 | `AiToolRouter.handle` return value ignored before `touchActiveLastUsed` | 1 | Only persist `lastUsedAtMs` when a real tool frame is handled. |
+| M15 | Pause-unaware tool timeouts | 1 | Use `runWithPauseAwareTimeout` so active timers freeze while paused. |
+| M16 | ES2020 optional chaining (`?.`) inside injected WebView JS | 1 | Always write ES5-safe null checks in injected JS for Android 8 WebView compatibility. |
+| M17 | `openUrl` double-load / missing scheme & sensitive guard | 1 | Single load path + `http/https` + `SensitiveDomainGuard` on every navigation tool. |
+| M18 | `control-media` missing `seek`/`status` or returning stale state | 1 | Added `seek`, `status`, 80ms wait, and post-change readback (`status`, `paused`, `muted`, `volume`, `currentTime`, `duration`). |
+| M19 | `find-in-page` rejected `text` alias | 1 | Accept both `query` and `text` inside `findInPage`. |
+| M20 | `extract-cards` returned 0 on non-card layouts | 1 | Scan `article/[class*=card]/div[class*=item]/li` plus repeated siblings (same tag+class, count ≥ 3). |
+| M21 | `read-pdf-or-canvas` returned generic `not_supported` for PDFs | 1 | Return explicit `pdf_not_supported` error code with clear explanation. |
+| M22 | Kotlin/Gradle daemon OOM (`-Xmx2g` Kotlin heap) | 1 | Updated `gradle.properties` to `kotlin.daemon.jvmargs=-Xmx4g`, `org.gradle.jvmargs=-Xmx3072m`, `org.gradle.parallel=false`. |
+| M23 | Global UA spoofing risk / unwired per-domain override | 2 | Added `DomainIdentityOverrides` (default OFF) AND caught/fixed missing call site by wiring `applyDomainIdentityForUrl` in `WorkspaceWebPrefs.kt` + `JestkWebViewClient.kt`. |
+| M24 | Missing `specialUse` FGS / WakeLock logs | 2 | Added `AiAutomationService` (`specialUse`, `stopWithTask="false"`) AND caught/added missing `Log.d` acquire/release lines during V6 Verify. |
+| M25 | Overlay missing `hideFromAccessibility()` or using `BlurMaskFilter` | 1 | Used `drawWithCache` radial gradient + `Modifier.semantics { hideFromAccessibility() }`. |
+| M26 | Wrong `AiConnectedGlow` placement/timing or subtitle drift | 1 | Locked `navai_working_glow.webp` at bottom edge, `Working`-only, 9667ms (40% slower), `alpha = 0.80f`. |
+| M27 | Raw URLs leaked in logs | 0 (Prevented) | Always wrap logged URLs in `UrlForLog.redact(...)`. |
+| M28 | System bar icon blink / deprecated bar color setters left in code | 2 | Removed `window.statusBarColor` / `window.navigationBarColor` assignments + unused `toArgb` in `SystemBarsEffects.kt` (`BAR_COLOR_SETTER_HITS: []`). |
+| M29 | Missing `alert`/`confirm`/`prompt` JS dialog support | 1 | Added `JsDialogController` + `JsDialogHost` with single-resolve UI guard and 60 s watchdog. |
+| M30 | Missing `F10` touch lock, resume change check, or unwired question popup | 2 | Added `AiTouchBlockOverlay` + `AiResumeChangeChecker`, AND caught/wired `AiQuestionController.ask(...)` when URL changes during Pause. |
+| M31 | `type-text` acted without smooth scroll into view (F3) | 1 | Added `scrollIntoView({behavior:'smooth',block:'center'})` + `delay(300L)` before typing in `AiActionTools.typeText`. |

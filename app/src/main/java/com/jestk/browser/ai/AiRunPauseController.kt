@@ -57,6 +57,7 @@ object AiRunPauseController {
             }
             return
         }
+        AiResumeChangeChecker.capturePauseSnapshot()
         val gate = CompletableDeferred<Unit>()
         resumeGate = gate
         _state.value = current.copy(
@@ -71,6 +72,7 @@ object AiRunPauseController {
     fun resume() {
         cancelBgPause()
         stopTicker()
+        val wasPaused = _state.value.isPaused
         val gate = resumeGate
         resumeGate = null
         _state.value = _state.value.copy(
@@ -79,6 +81,7 @@ object AiRunPauseController {
             elapsedSeconds = 0L,
             pendingFrameId = null,
         )
+        if (wasPaused) AiResumeChangeChecker.checkAfterResume()
         gate?.complete(Unit)
     }
 

@@ -650,4 +650,17 @@
     <string name="ai_pause_action">Pause AI</string>
     <string name="ai_resume_action">Resume AI</string>
     <string name="ai_paused_pill_format">Paused • %1$s</string>
+    <string name="ai_service_channel_name">AI Automation</string>
+    <string name="ai_service_notification_title">NavAI automation active</string>
+    <string name="ai_service_notification_text">Keeping the active task alive while minimized or screen off</string>
+    <string name="ai_touch_lock_hint">AI kaam kar raha hai — rokne ke liye Pause dabaiye</string>
+    <string name="ai_question_title">NavAI needs your input</string>
+    <string name="ai_question_input_hint">Type your answer…</string>
+    <string name="ai_question_send">Send</string>
+    <string name="js_dialog_title">Page message</string>
+    <string name="domain_identity_title">Per-domain browser identity</string>
+    <string name="domain_identity_desc">Default off so Chrome-sensitive sites keep native client hints. Add only portals that block embedded WebView.</string>
+    <string name="domain_identity_hint">Example: serviceonline.bihar.gov.in</string>
+    <string name="domain_identity_add">Add domain</string>
+    <string name="domain_identity_remove">Remove</string>
 </resources>

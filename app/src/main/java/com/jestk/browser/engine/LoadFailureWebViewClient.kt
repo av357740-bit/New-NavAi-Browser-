@@ -2,11 +2,13 @@ package com.jestk.browser.engine
 
 import android.graphics.Bitmap
 import android.net.http.SslError
+import android.util.Log
 import android.webkit.SslErrorHandler
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import com.jestk.browser.util.UrlForLog
 
 /** The committed page a WebView still holds after a failed navigation. */
 data class PageUnderneath(val url: String, val title: String)
@@ -78,8 +80,10 @@ abstract class LoadFailureWebViewClient : WebViewClient() {
         if (request?.isForMainFrame == true) fail(request.url.toString(), error?.errorCode ?: ERROR_UNKNOWN)
     }
 
-    /** A rejected certificate comes here, not to [onReceivedError]. */
+    /** A rejected certificate comes here, not to [onReceivedError]. Never proceeds. */
     override fun onReceivedSslError(view: WebView?, handler: SslErrorHandler?, error: SslError?) {
+        val redacted = error?.url?.let { UrlForLog.redact(it) }.orEmpty()
+        Log.w("LoadFailureClient", "SSL error primary=${error?.primaryError} url=$redacted (cancelled)")
         super.onReceivedSslError(view, handler, error) // the default cancels the load
         error?.url?.let { sslErrorUrls.add(it.substringBefore('#')) }
     }

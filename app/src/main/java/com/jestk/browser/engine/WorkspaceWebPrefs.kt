@@ -4,6 +4,8 @@ import android.annotation.SuppressLint
 import android.util.Log
 import android.webkit.WebView
 import androidx.webkit.UserAgentMetadata
+import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebViewFeature
 import com.jestk.browser.R
 import com.jestk.browser.domain.model.WebPrefs
 
@@ -92,4 +94,22 @@ fun WebViewPool.applyTabWebPrefs(
             WebViewStateStore.markReloadPending(tabId, isIncognito = tabId in incognitoTabIds)
         }
     }
+}
+
+/** Applies per-domain identity override (when opted in) without overriding desktop mode. */
+internal fun applyDomainIdentityForUrl(webView: WebView, url: String) {
+    val state = webView.getTag(R.id.web_prefs) as? WebPrefsState ?: return
+    if (state.prefs.desktopUa) return
+    val nativeMeta = state.nativeMetadata?.getOrNull()
+    DomainIdentityOverrides.applyForUrl(
+        settings = webView.settings,
+        url = url,
+        rawUserAgent = state.rawUserAgent,
+        nativeMetadata = nativeMeta,
+        applyMetadata = { settings, meta ->
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA)) {
+                runCatching { WebSettingsCompat.setUserAgentMetadata(settings, meta) }
+            }
+        },
+    )
 }

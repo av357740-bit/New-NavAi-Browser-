@@ -102,6 +102,14 @@ class JestkWebViewClient(
 
         if (request.isForMainFrame && (PopupGateHooks.onUrl(view, url) || isBlockedAdNavigation(url, view, effectiveGesture, request.isRedirect))) return true
 
+        // Upgrade known government portal http:// links to https:// before leaving WebView (V6 §2.1 #1).
+        if (request.isForMainFrame && maybeUpgradeHttpToHttps(view, url)) return true
+
+        // Apply opt-in per-domain browser identity override (default OFF) before navigation leaves.
+        if (request.isForMainFrame && view != null && isWebUrl(url) && DomainIdentityOverrides.isEnabledForUrl(url)) {
+            applyDomainIdentityForUrl(view, url)
+        }
+
         // Warn before loading cleartext HTTP websites in the main frame
         if (request.isForMainFrame && checkInsecureHttpNavigation(url, continuesGesture)) return true
 
@@ -145,6 +153,20 @@ class JestkWebViewClient(
             GuardVerdict.BLOCK_LISTED, GuardVerdict.BLOCK_REDIRECT -> hooks.onBlockedAdNavigation?.invoke(tabId, url)
         }
         AdBlockerEngine.recordBlockedRequest(false)
+        return true
+    }
+
+    private fun maybeUpgradeHttpToHttps(view: WebView?, url: String): Boolean {
+        if (!isHttpUrl(url)) return false
+        val host = extractHost(url).lowercase()
+        val isGovtPortal = host.endsWith(".gov.in") || host.endsWith(".nic.in") || host.endsWith(".gov")
+        if (!isGovtPortal) return false
+        val upgraded = "https://" + url.substringAfter("://")
+        Log.d(
+            "JestkWebViewClient",
+            "Scheme upgrade seen=http used=https host=${UrlForLog.redact(upgraded)}",
+        )
+        view?.loadUrl(upgraded)
         return true
     }
 
@@ -204,6 +226,7 @@ class JestkWebViewClient(
             hooks.onHostResolved?.invoke(tabId, host)
         }
         view?.let { wv ->
+            applyDomainIdentityForUrl(wv, validUrl)
             externalNavigation.checkExternalAppOffer(wv, validUrl)
             hooks.onNavigationStateChanged(tabId, wv.canGoBackPastBlockPages(), wv.canGoForward())
             val isDark = hooks.isDarkTheme?.invoke() ?: false
@@ -310,6 +333,8 @@ class JestkWebViewClient(
             injectPageScripts(wv, validUrl, title)
             wv.post {
                 extractThemeColor(wv, isPageStarted = false)
+                wv.postDelayed({ extractThemeColor(wv, isPageStarted = false) }, 120L)
+                wv.postDelayed({ extractThemeColor(wv, isPageStarted = false) }, 400L)
                 AdBlockerEngine.flushBlockedStats()
                 SnapshotEngine.captureSnapshot(wv, tabId, wv.context, { sampleEdgeColors(wv, validUrl) }) { path ->
                     if (path != null) {
@@ -354,7 +379,10 @@ class JestkWebViewClient(
         }
         val js = ThemeColorScript.build(isPageStarted)
         webView.evaluateJavascript(js) { rawResult ->
-            parseCssColor(rawResult)?.let { hooks.onThemeColorDetected(tabId, it) }
+            parseCssColor(rawResult)?.let { color ->
+                webView.setBackgroundColor(color)
+                hooks.onThemeColorDetected(tabId, color)
+            }
         }
     }
 

@@ -5,9 +5,12 @@ import com.jestk.browser.ai.AiConnectorStore
 import com.jestk.browser.ai.AiToolRegistry
 import com.jestk.browser.ai.HumanStepPause
 import com.jestk.browser.ai.ToolExecutionException
+import com.jestk.browser.ai.AiProtocolConstants
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -23,35 +26,59 @@ internal object AiSystemAndPlanTools {
         AiToolHelpers.pausePoint(rawId)
         val tabId = args.optString("tabId").ifBlank { null }
         val action = args.optString("action").lowercase()
-        val allowed = setOf("play", "pause", "mute", "unmute", "volume")
+        val allowed = setOf("play", "pause", "mute", "unmute", "volume", "seek", "status")
         if (action !in allowed) {
             throw ToolExecutionException("invalid_arguments", "Unsupported media action: $action")
         }
         val rawVolume = args.optDouble("volume", -1.0)
-        val volume = if (rawVolume.isFinite()) rawVolume else -1.0
+        val volume = if (rawVolume.isFinite()) rawVolume.coerceIn(0.0, 1.0) else -1.0
+        val rawSeek = args.optDouble("positionSec", args.optDouble("time", args.optDouble("seek", -1.0)))
+        val seekSec = if (rawSeek.isFinite() && rawSeek >= 0.0) rawSeek else -1.0
         val wv = AiToolHelpers.requireWebView(tabId)
-        val script = """
+        val mutateScript = """
             (function(){
               var m=document.querySelector('video,audio');
               if(!m) return JSON.stringify({ok:false,error:'selector_not_found'});
-              if('$action'==='play') m.play();
+              if('$action'==='play'){ var pr=m.play(); if(pr&&pr.catch) pr.catch(function(){}); }
               else if('$action'==='pause') m.pause();
               else if('$action'==='mute') m.muted=true;
               else if('$action'==='unmute') m.muted=false;
               else if('$action'==='volume'&&$volume>=0) m.volume=Math.min(1,Math.max(0,$volume));
-              return JSON.stringify({ok:true,paused:m.paused,muted:m.muted,volume:m.volume});
+              else if('$action'==='seek'&&$seekSec>=0) m.currentTime=Math.max(0,isFinite(m.duration)?Math.min(m.duration,$seekSec):$seekSec);
+              return JSON.stringify({ok:true});
             })();
         """.trimIndent()
-        val obj = runCatching { JSONObject(AiToolHelpers.evalJs(wv, script)) }.getOrElse { JSONObject() }
-        if (!obj.optBoolean("ok", false)) throw ToolExecutionException("selector_not_found", "No active media element found")
-        return obj
+        val initRes = runCatching { JSONObject(AiToolHelpers.evalJs(wv, mutateScript)) }.getOrElse { JSONObject() }
+        if (!initRes.optBoolean("ok", false)) throw ToolExecutionException("selector_not_found", "No active media element found")
+        if (action != "status") delay(80L)
+        val readScript = """
+            (function(){
+              var m=document.querySelector('video,audio');
+              if(!m) return JSON.stringify({ok:false,error:'selector_not_found'});
+              return JSON.stringify({
+                ok:true,
+                action:'$action',
+                status:m.paused?'paused':'playing',
+                paused:m.paused,
+                muted:m.muted,
+                volume:Math.round((m.volume||0)*1000)/1000,
+                currentTime:Math.round((m.currentTime||0)*100)/100,
+                duration:isFinite(m.duration)?Math.round(m.duration*100)/100:null
+              });
+            })();
+        """.trimIndent()
+        return runCatching { JSONObject(AiToolHelpers.evalJs(wv, readScript)) }
+            .getOrElse { throw ToolExecutionException("tool_error", "Could not read media state") }
     }
 
     suspend fun findInPage(@Suppress("UNUSED_PARAMETER") rawId: Any?, args: JSONObject): JSONObject {
         val tabId = args.optString("tabId").ifBlank { null }
-        val query = args.optString("query")
+        val query = args.optString("query").ifBlank { args.optString("text") }
+        if (query.isBlank()) {
+            throw ToolExecutionException("invalid_arguments", "Missing required argument: query (or text)")
+        }
         val wv = AiToolHelpers.requireWebView(tabId)
-        val count = withContext(Dispatchers.Main) {
+        val count = withContext(Dispatchers.Main.immediate) {
             suspendCancellableCoroutine<Int> { cont ->
                 wv.setFindListener { _, numberOfMatches, isDoneCounting ->
                     if (isDoneCounting && cont.isActive) cont.resume(numberOfMatches)
@@ -94,23 +121,29 @@ internal object AiSystemAndPlanTools {
         val label = args.optString("label").ifBlank { reason.tag }
         val selector = args.optString("selector").ifBlank { null }
         val wv = runCatching { AiToolHelpers.requireWebView(args.optString("tabId").ifBlank { null }) }.getOrNull()
-        val allowed = suspendCancellableCoroutine<Boolean> { cont ->
-            HumanStepPause.triggerPause(
-                reason = reason,
-                selector = selector,
-                label = label,
-                onAllow = {
-                    if (wv != null) wv.post { wv.evaluateJavascript(HumanStepPause.buildRemoveHighlightScript(), null) }
-                    if (cont.isActive) cont.resume(true)
-                },
-                onStop = {
-                    if (wv != null) wv.post { wv.evaluateJavascript(HumanStepPause.buildRemoveHighlightScript(), null) }
-                    if (cont.isActive) cont.resume(false)
-                },
-            )
-            if (wv != null && !selector.isNullOrBlank()) {
-                wv.post { wv.evaluateJavascript(HumanStepPause.buildHighlightScript(selector), null) }
+        val allowed = withTimeoutOrNull(AiProtocolConstants.MAX_PAUSE_HOLD_MS) {
+            suspendCancellableCoroutine<Boolean> { cont ->
+                HumanStepPause.triggerPause(
+                    reason = reason,
+                    selector = selector,
+                    label = label,
+                    onAllow = {
+                        if (wv != null) wv.post { wv.evaluateJavascript(HumanStepPause.buildRemoveHighlightScript(), null) }
+                        if (cont.isActive) cont.resume(true)
+                    },
+                    onStop = {
+                        if (wv != null) wv.post { wv.evaluateJavascript(HumanStepPause.buildRemoveHighlightScript(), null) }
+                        if (cont.isActive) cont.resume(false)
+                    },
+                )
+                if (wv != null && !selector.isNullOrBlank()) {
+                    wv.post { wv.evaluateJavascript(HumanStepPause.buildHighlightScript(selector), null) }
+                }
             }
+        }
+        if (allowed == null) {
+            if (wv != null) wv.post { wv.evaluateJavascript(HumanStepPause.buildRemoveHighlightScript(), null) }
+            throw ToolExecutionException("needs_human", "Timed out waiting for owner approval: $label")
         }
         if (!allowed) throw ToolExecutionException("needs_human", "Owner declined human step: $label")
         return JSONObject().put("approved", true).put("reason", reason.tag)

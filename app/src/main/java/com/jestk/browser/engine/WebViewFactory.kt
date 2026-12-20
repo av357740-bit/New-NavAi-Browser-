@@ -37,6 +37,7 @@ internal fun WebViewPool.createConfiguredWebView(context: Context, profileName: 
             displayZoomControls = false
             loadWithOverviewMode = true
             useWideViewPort = true
+            textZoom = 100
             cacheMode = WebSettings.LOAD_DEFAULT
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             setSupportZoom(true)

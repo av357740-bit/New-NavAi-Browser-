@@ -59,6 +59,7 @@ import com.jestk.browser.ai.AiConnectorStore
 import com.jestk.browser.ai.AiProtocolConstants
 import com.jestk.browser.ai.AiRunPauseController
 import com.jestk.browser.ai.AiSessionState
+import com.jestk.browser.engine.DomainIdentityOverrides
 
 private val HealthGreen = Color(0xFF22C55E)
 private val HealthAmber = Color(0xFFF59E0B)
@@ -384,6 +385,53 @@ internal fun SettingsAiSection() {
                 summary = stringResource(R.string.ai_settings_sensitive_domains_desc),
                 onClick = {},
             )
+        }
+    }
+
+    val identityDomains by DomainIdentityOverrides.domains.collectAsStateWithLifecycle()
+    var newIdentityDomain by remember { mutableStateOf("") }
+    SettingsSectionHeader(title = stringResource(R.string.domain_identity_title))
+    SettingsGroup {
+        row {
+            Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = stringResource(R.string.domain_identity_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedTextField(
+                    value = newIdentityDomain,
+                    onValueChange = { newIdentityDomain = it },
+                    placeholder = { Text(stringResource(R.string.domain_identity_hint)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedButton(
+                    onClick = {
+                        if (DomainIdentityOverrides.addDomain(context, newIdentityDomain)) {
+                            newIdentityDomain = ""
+                        }
+                    },
+                    enabled = newIdentityDomain.isNotBlank(),
+                ) {
+                    Text(stringResource(R.string.domain_identity_add))
+                }
+                identityDomains.sorted().forEach { host ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(host, style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            text = stringResource(R.string.domain_identity_remove),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.clickable { DomainIdentityOverrides.removeDomain(context, host) },
+                        )
+                    }
+                }
+            }
         }
     }
 }

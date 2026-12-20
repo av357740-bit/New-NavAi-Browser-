@@ -87,6 +87,11 @@ internal object AiActionTools {
             "missing" -> throw ToolExecutionException("selector_not_found", "Element not found: $selector")
             "password", "file_upload" -> throw ToolExecutionException("needs_human", "Sensitive input requires user action")
         }
+        AiToolHelpers.evalJs(
+            wv,
+            "(function(){var el=document.querySelector('$escSel');if(el)el.scrollIntoView({behavior:'smooth',block:'center'});})();",
+        )
+        delay(300L)
         val speedDelay = AiConnectorStore.automationSpeed.value.typingDelayMs
         if (speedDelay > 0L) delay((speedDelay * text.length.coerceAtMost(12)).coerceAtMost(600L))
         val setScript = """

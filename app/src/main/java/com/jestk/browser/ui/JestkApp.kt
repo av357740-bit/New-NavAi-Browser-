@@ -17,7 +17,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.State
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -59,9 +58,12 @@ import com.jestk.browser.ui.app.hasDockPrompt
 import com.jestk.browser.ui.app.isDockShown
 import com.jestk.browser.ui.app.rememberSystemBarsEffects
 import com.jestk.browser.ui.components.AiPauseOverlay
+import com.jestk.browser.ui.components.AiQuestionDialog
+import com.jestk.browser.ui.components.AiTouchBlockOverlay
 import com.jestk.browser.ui.components.HumanPauseBanner
+import com.jestk.browser.ui.components.JsDialogHost
 import com.jestk.browser.ui.components.LocalDockBottomChrome
-import com.jestk.browser.ui.festive.FestiveClockState
+import com.jestk.browser.ui.festive.FestiveClock
 import com.jestk.browser.ui.festive.FestiveState
 import com.jestk.browser.ui.festive.LocalFestiveClock
 import com.jestk.browser.ui.festive.LocalFestiveFade
@@ -94,6 +96,7 @@ import com.jestk.browser.ui.views.recordHomePage
 import com.jestk.browser.util.findActivity
 import com.navai.browser.ui.effects.AiActionOverlay
 import com.navai.browser.ui.effects.AiConnectedGlow
+import com.navai.browser.ui.effects.AiStepStatusStrip
 import com.navai.browser.ui.effects.NavAiIntroOverlay
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
@@ -249,8 +252,10 @@ private fun JestkAppContent(
             JestkEdgeScrim(uiState = uiState, dockSheet = dockSheet, onEvent = viewModel::onEvent)
 
             // Mounted once over the page viewport and below the dock so it survives tab switches.
+            AiTouchBlockOverlay()
             AiConnectedGlow()
             AiActionOverlay()
+            AiStepStatusStrip()
 
             val isDockShown = uiState.isDockShown()
             CompositionLocalProvider(
@@ -307,8 +312,8 @@ private fun JestkMainViewport(
     appBackgroundBrush: Brush,
     homeLayer: GraphicsLayer,
     festiveState: FestiveState,
-    festiveClock: FestiveClockState,
-    festiveFade: State<Float>,
+    festiveClock: FestiveClock,
+    festiveFade: Float,
     animatedStatusBarBg: Color,
     animatedBottomBarBg: Color,
     onPagePress: () -> Unit,
@@ -431,6 +436,8 @@ private fun BoxScope.JestkAiOverlays(
             .statusBarsPadding(),
     )
     AiPauseOverlay(modifier = Modifier.fillMaxSize())
+    AiQuestionDialog()
+    JsDialogHost()
     val isAiSheetVisible by AiConnectorStore.isSheetVisible.collectAsStateWithLifecycle()
     val activeTab = uiState.activeTab
     if (isAiSheetVisible && activeTab != null) {

@@ -119,26 +119,54 @@ internal object AiReadAndExtractTools {
 
     suspend fun extractCards(@Suppress("UNUSED_PARAMETER") rawId: Any?, args: JSONObject): JSONObject {
         val tabId = args.optString("tabId").ifBlank { null }
+        val customSelector = args.optString("selector").trim()
         val selector = AiToolHelpers.escapeJs(
-            args.optString("selector", "article,[class*='card'],li").ifBlank { "article,[class*='card'],li" },
+            customSelector.ifBlank { "article,[class*='card'],div[class*='item'],li" },
         )
         val wv = AiToolHelpers.requireWebView(tabId)
         AiToolHelpers.guardSensitiveAndChallenge(wv, tabId)
         val script = """
             (function(){
-              var els=document.querySelectorAll('$selector');
+              var seen={};
               var cards=[];
-              for(var i=0;i<els.length&&cards.length<60;i++){
-                var el=els[i], txt=(el.innerText||'').trim();
-                if(txt.length<10)continue;
+              function pushCard(el){
+                if(!el||cards.length>=60)return;
+                var txt=(el.innerText||'').trim();
+                if(txt.length<10)return;
+                var key=txt.slice(0,80);
+                if(seen[key])return;
+                seen[key]=true;
                 var a=el.querySelector('a[href]'), img=el.querySelector('img[src]'), hd=el.querySelector('h1,h2,h3,h4');
-                cards.push({title:((hd&&hd.innerText)||txt.split('\n')[0]||'').trim().slice(0,120),text:txt.slice(0,300),link:a?a.href:null,image:img?img.src:null});
+                var firstLine=(txt.split('\n')[0]||'');
+                var title=((hd&&hd.innerText)||firstLine).trim().slice(0,120);
+                cards.push({title:title,text:txt.slice(0,300),link:a?a.href:null,image:img?img.src:null});
+              }
+              var els=document.querySelectorAll('$selector');
+              for(var i=0;i<els.length&&cards.length<60;i++){ pushCard(els[i]); }
+              if(cards.length===0){
+                var parents=document.querySelectorAll('main,section,div,ul,ol');
+                for(var p=0;p<parents.length&&cards.length<60;p++){
+                  var children=parents[p].children;
+                  if(!children||children.length<3)continue;
+                  var buckets={};
+                  for(var c=0;c<children.length;c++){
+                    var ch=children[c];
+                    var sig=ch.tagName+'|'+(typeof ch.className==='string'?ch.className.trim().split(/\s+/).slice(0,2).join('.'):'');
+                    if(!buckets[sig])buckets[sig]=[];
+                    buckets[sig].push(ch);
+                  }
+                  for(var k in buckets){
+                    if(Object.prototype.hasOwnProperty.call(buckets,k)&&buckets[k].length>=3){
+                      for(var b=0;b<buckets[k].length&&cards.length<60;b++){ pushCard(buckets[k][b]); }
+                    }
+                  }
+                }
               }
               return JSON.stringify({cards:cards,count:cards.length});
             })();
         """.trimIndent()
         return runCatching { JSONObject(AiToolHelpers.evalJs(wv, script)) }
-            .getOrElse { JSONObject().put("cards", JSONArray()) }
+            .getOrElse { JSONObject().put("cards", JSONArray()).put("count", 0) }
     }
 
     suspend fun extractLinksAndMedia(@Suppress("UNUSED_PARAMETER") rawId: Any?, args: JSONObject): JSONObject {
@@ -173,7 +201,14 @@ internal object AiReadAndExtractTools {
         """.trimIndent()
         val obj = runCatching { JSONObject(AiToolHelpers.evalJs(wv, script)) }.getOrElse { JSONObject() }
         if (!obj.optBoolean("supported", false)) {
-            throw ToolExecutionException("not_supported", "No readable PDF text layer or canvas text available (${obj.optString("kind")})")
+            val kind = obj.optString("kind")
+            val code = if (kind == "pdf") "pdf_not_supported" else "not_supported"
+            val msg = if (kind == "pdf") {
+                "PDF has no readable text layer in WebView; open it in a PDF viewer"
+            } else {
+                "No readable PDF text layer or canvas text available ($kind)"
+            }
+            throw ToolExecutionException(code, msg)
         }
         return obj
     }

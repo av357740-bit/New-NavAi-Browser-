@@ -1,122 +1,84 @@
-# PLAN REPORT HINDI — NavAI Browser (Master Plan v4)
+# NAVAI PLAN V6 — हिंदी डिलीवरी रिपोर्ट (`PLAN_REPORT_HINDI.md`)
 
-**तारीख:** 2026-12-19  
-**दायरा:** Android APK केवल (`com.navai.browser`, `namespace = com.jestk.browser`, `versionName = 1.0.0`)  
-**बिल्ड वातावरण स्थिति:** `NO_ANDROID_TOOLCHAIN` (`java`, `javac`, `gradle`, `adb` इस कंटेनर में इंस्टॉल नहीं हैं)। इसलिए **`bash ./gradlew assembleDebug assembleRelease`**, **`testDebugUnitTest`**, और लाइव फ़ोन/Cloudflare ब्रिज पर 32 टूल के रनटाइम टेस्ट इस वातावरण में **नहीं चलाए गए (`NOT RUN`)**।
+> **ईमानदार बिल्ड नोट:** इस कंटेनर में Android टूलचेन (`java`, `javac`, `gradle`, `adb`) मौजूद नहीं है (`NO_ANDROID_TOOLCHAIN`)। इसलिए Gradle APK बिल्ड (`assembleDebug assembleRelease`) और रियल फ़ोन रनटाइम टेस्ट **`NOT RUN — NO_ANDROID_TOOLCHAIN`** हैं। सभी Kotlin/XML/Manifest बदलाव, Python इनवेरिएंट चेक, EN↔RU स्ट्रिंग पैरिटी, और स्टैटिक यूनिट जाँच सत्यापित की गई हैं।
 
 ---
 
-## 1. मास्टर प्लान v4 चेकलिस्ट
+## 1. V6 चेकलिस्ट स्थिति (Red List + §2 + §3 + §4 + §5)
 
-### सेक्शन 1 — असली टूल एक्सीक्यूटर (32 टूल)
-- [x] `AiToolRouter.kt` बनाया — `tool`, `tool_call`, और JSON-RPC `tools/call` तीनों फ़ॉर्मैट पार्स कर `id`, `name`, `arguments` निकालता है। (`app/src/main/java/com/jestk/browser/ai/AiToolRouter.kt`)
-- [x] `AiToolRegistry.kt` बनाया — सभी 32 टूल के असली हैंडलर, per-tool timeout (`15s` डिफ़ॉल्ट, `read-full-page` `30s`, `wait-for-condition` `45s`, `request-human-step` `10m+`) और आवश्यक तर्क (required args) जाँच। (`app/src/main/java/com/jestk/browser/ai/AiToolRegistry.kt`)
-- [x] `AiToolExecutor.kt` बनाया — concurrent coroutine dispatch (`ConcurrentHashMap` in-flight), disconnect पर cancel, हमेशा वही exact JSON-RPC `id` लौटाता है, और Pause/Resume गेट का पालन करता है। (`app/src/main/java/com/jestk/browser/ai/AiToolExecutor.kt`)
-- [x] `AiConnectorStore.connectWebSocket` में no-op `onToolMessage` हटाकर `touchActiveLastUsed()` + `AiToolRouter.handle(frame)` जोड़ा गया। (`app/src/main/java/com/jestk/browser/ai/AiConnectorStore.kt`)
-- [x] सॉकेट खुलने पर `{"type":"device_hello","deviceId":...,"version":"1.0.0","tools":[...]}` भेजा जाता है। (`app/src/main/java/com/jestk/browser/ai/AiBridgeClient.kt`)
-- [x] `AiBrowserBridge.kt` के ज़रिए `BrowserViewModel` और `WebViewPool` को `WeakReference` से सुरक्षित रूप से जोड़ा गया। (`app/src/main/java/com/jestk/browser/ai/AiBrowserBridge.kt`, `app/src/main/java/com/jestk/browser/ui/JestkApp.kt`)
-- [x] `get-bridge-health` में ईमानदार स्नैपशॉट: `socketState`, `isStale`, `lastFrameAtMs`, `lastFrameId`, `lastRoundTripMs`, `framesReceived`, `framesAnswered`, `activeConnectorId`, `uptimeMs`, `reconnectAttempt`। (`app/src/main/java/com/jestk/browser/ai/AiBridgeClient.kt`, `app/src/main/java/com/jestk/browser/ai/tools/AiSystemAndPlanTools.kt`)
-
-### सेक्शन 2 — मज़बूत कनेक्शन, Heartbeat और सख़्त Revoke
-- [x] आने वाले `ping` का तुरंत `pong` जवाब (उसी `id` के साथ), हर 20 सेकंड में `{"type":"heartbeat"}`, 45 सेकंड तक कोई फ़्रेम न आने पर `Stale`, और 75 सेकंड पर force close + reconnect। (`app/src/main/java/com/jestk/browser/ai/AiBridgeClient.kt`, `app/src/main/java/com/jestk/browser/ai/AiModels.kt`)
-- [x] Exponential backoff reconnect (`1, 2, 4, 8, 16, 30s`), UI में `Reconnect attempt` काउंटर और `Reconnect now` बटन। (`app/src/main/java/com/jestk/browser/ai/AiBridgeClient.kt`, `app/src/main/java/com/jestk/browser/ui/screens/SettingsAiSection.kt`)
-- [x] `AiBridgeClient.kt` को 500-लाइन नियम के अंदर रखने के लिए REST HTTP कॉल `AiBridgeHttp.kt` में अलग किए गए (`361` + `211` लाइनें)। (`app/src/main/java/com/jestk/browser/ai/AiBridgeHttp.kt`)
-- [x] **सख़्त Revoke:** `DELETE /api/device/connectors/{id}`, एन्क्रिप्टेड स्टोरेज से टोकन साफ, Keystore में SHA-256 hash स्थायी रूप से सेव (`KEY_REVOKED_HASHES`, `clearAll` में सुरक्षित), सॉकेट केवल तभी बंद जब वह कनेक्टर सक्रिय हो, स्थानीय सूची में ग्रे `REVOKED` पंक्ति सुरक्षित, और अन्य कनेक्टर पर कोई असर नहीं। (`app/src/main/java/com/jestk/browser/ai/AiDeviceKeyStore.kt`, `app/src/main/java/com/jestk/browser/ai/AiConnectorPersistence.kt`, `app/src/main/java/com/jestk/browser/ai/AiConnectorStore.kt`, `app/src/main/java/com/jestk/browser/ui/screens/SettingsAiConnectorCard.kt`)
-- [x] Revoked टोकन से activate / rotate / reconnect करने पर `token_revoked` एरर। (`app/src/main/java/com/jestk/browser/ai/AiConnectorStore.kt`)
-- [x] ईमानदार स्टेटस रंग: हरा (`Connected`/`Working` ताज़ा फ़्रेम ≤ 45s), एम्बर (`Stale`/`Connecting`), ग्रे (`REVOKED`/`Disconnected`)। (`app/src/main/java/com/jestk/browser/ui/screens/SettingsAiSection.kt`, `app/src/main/java/com/jestk/browser/ui/screens/SettingsAiConnectorCard.kt`)
-
-### सेक्शन 3 — ✨ मेन्यू (Manual Copy/Paste JSON हटाया गया)
-- [x] `AiFormAssistantSheet.kt` से copy snapshot बटन, paste JSON बॉक्स, run fill बटन और उनसे जुड़ी 7 अप्रयुक्त स्ट्रिंग्स (`values` + `values-ru`) पूरी तरह हटाई गईं। (`app/src/main/java/com/jestk/browser/ui/overlays/AiFormAssistantSheet.kt`, `app/src/main/res/values/strings.xml`, `app/src/main/res/values-ru/strings.xml`)
-- [x] केवल जुड़े/पेयर्ड (गैर-revoked) मॉडल दिखते हैं: नाम, provider label, रंगीन स्टेटस डॉट और सक्रिय पर चेक निशान। (`app/src/main/java/com/jestk/browser/ui/overlays/AiFormAssistantSheet.kt`)
-- [x] 2 से ज़्यादा होने पर पहले 2 + `Show all (n)` expandable स्क्रॉलेबल सूची दिखती है (नोट: ठीक 2 होने पर दोनों पहले से दिख जाते हैं ताकि अनावश्यक बटन न दिखे)।
-- [x] पंक्ति पर टैप → सक्रिय करें (एक बार में एक); long-press → `Reconnect`, `Rotate token`, `Revoke`।
-- [x] खाली स्थिति: `"No AI connected"` + `"Open AI settings"` बटन (Settings खोलता है)।
-
-### सेक्शन 4 — Pause और Resume
-- [x] `AiRunPauseController.kt` बनाया — hold-not-fail (`CompletableDeferred`) गेट; pause होने पर पेंडिंग टूल फ़्रेम को एरर/timeout नहीं भेजता (10 मिनट+ तक रोककर रखता है) और resume पर उसी फ़्रेम/स्टेप से जारी रखता है। (`app/src/main/java/com/jestk/browser/ai/AiRunPauseController.kt`)
-- [x] ऐप बैकग्राउंड में जाने के 3 सेकंड बाद auto-pause (सॉकेट नहीं काटता); लौटने पर paused रहता है जब तक Settings में `Auto-resume after background` चालू न हो। (`app/src/main/java/com/jestk/browser/ui/MainActivity.kt`, `app/src/main/java/com/jestk/browser/ui/screens/SettingsAiSection.kt`)
-- [x] `AiPauseOverlay.kt` बनाया — ~44 dp semi-transparent draggable फ़्लोटिंग बटन (स्क्रीन बाउंड्स के भीतर clamp, पेज टच ब्लॉक नहीं करता), पतली `"Paused • mm:ss"` पिल के साथ। (`app/src/main/java/com/jestk/browser/ui/components/AiPauseOverlay.kt`, `app/src/main/java/com/jestk/browser/ui/JestkApp.kt`)
-
-### सेक्शन 5 — सुरक्षा (अपरिवर्तित)
-- [x] कोई auto-submit, auto-OTP, auto-CAPTCHA, file upload या payment नहीं।
-- [x] बैंकिंग/UPI/UIDAI और incognito टैब पर ऑटोमेशन ब्लॉक (`SensitiveDomainGuard` + `guardSensitiveAndChallenge`)।
-- [x] AI डिफ़ॉल्ट रूप से बंद; फ़ॉर्म डेटा केवल RAM में।
-- [x] कोई नई Android permission नहीं जोड़ी गई; कोई लाइसेंस फ़ाइल दोबारा नहीं जोड़ी गई।
-
-### सेक्शन 6 — डिलीवरी व बिल्ड स्थिति
-- [ ] `bash ./gradlew assembleDebug assembleRelease` — **NOT DONE (`NO_ANDROID_TOOLCHAIN`)**: इस कंटेनर में JDK/Gradle/Android SDK उपलब्ध नहीं है। APK साइज उपलब्ध नहीं। कृपया GitHub Actions CI (`build.yml`) पर चलाकर हरा बिल्ड और APK जाँचें।
-- [ ] लाइव फ़ोन + `https://navai-browser.av357740.workers.dev` ब्रिज एंड-टू-एंड जाँच — **NOT DONE (`NO_ANDROID_TOOLCHAIN`)**।
-- [x] स्थिर जाँच (`tools/check_invariants.py` = PASS, `tools/file_size_ratchet.py` = PASS, `values`/`values-ru` key parity = `606/606`, missing `R.string` = `0`, forbidden files = `0`, `compile_applet` = PASS, `lint_applet` = PASS)।
+| आइटम | स्थिति | बदली / जोड़ी गई फ़ाइलें व विवरण |
+|---|---|---|
+| **R1 / §2.1 सरकारी पोर्टल (`http→https`, viewport, per-domain UA, SSL log)** | ✅ Done (कोड) | `JestkWebViewClient.kt` (`.gov.in`/`.nic.in`/`.gov` के लिए main-frame `http://`→`https://` अपग्रेड, query व cookie सुरक्षित, `UrlForLog.redact` लॉग); `WebViewFactory.kt` (`useWideViewPort=true`, `loadWithOverviewMode=true`, `textZoom=100`); `DomainIdentityOverrides.kt` (default OFF, DuckDuckGo मॉडल) + `SettingsAiSection.kt` + `JestkApplication.kt`; `LoadFailureWebViewClient.kt` (redacted SSL warning, `handler.proceed()` कभी नहीं)। |
+| **R2 Main-thread WebView क्रैश** | ✅ Done (कोड) | `AiToolRegistry.kt` (`requiresMainThread = true` सभी WebView टूल्स पर) + `AiToolExecutor.kt` (`withContext(Dispatchers.Main.immediate)`)। |
+| **R3 `request-human-step` स्व-मंज़ूरी** | ✅ Done (कोड) | `AiSystemAndPlanTools.kt` (`withTimeoutOrNull(MAX_PAUSE_HOLD_MS)` से ब्लॉक; टाइमआउट या Stop पर `needs_human` एरर, कभी self-approve नहीं)। |
+| **R4 `extract-cards` 0 रिजल्ट** | ✅ Done (कोड) | `AiReadAndExtractTools.kt` (`article`, `[class*='card']`, `div[class*='item']`, `li` + 3 या अधिक दोहराए गए siblings स्कैन, 100% ES5-safe)। |
+| **R5 `read-pdf-or-canvas`** | ✅ Done (कोड) | `AiReadAndExtractTools.kt` (टेक्स्ट लेयर रहित PDF पर साफ़ `pdf_not_supported` कोड व संदेश)। |
+| **R6 `control-media`** | ✅ Done (कोड) | `AiSystemAndPlanTools.kt` (`play`, `pause`, `mute`, `unmute`, `volume`, `seek`, `status` + 80ms बाद लाइव `paused/muted/volume/currentTime/duration` रीडबैक)। |
+| **R7 `find-in-page` (`query`/`text`)** | ✅ Done (कोड) | `AiToolRegistry.kt` व `AiSystemAndPlanTools.kt` (`query` और `text` दोनों स्वीकार)। |
+| **R8 डुप्लिकेट strings फ़ाइल** | ✅ Done & Verified | प्रति फ़ोल्डर केवल एक `strings.xml`; `values/strings.xml` और `values-ru/strings.xml` में exact parity। |
+| **R9 काल्पनिक टाइप नाम** | ✅ Done & Verified | सभी इवेंट व मॉडल्स `BrowserUiEvent.kt` / `AiModels.kt` से सीधे जाँचकर उपयोग किए गए। |
+| **R10 बड़े Composables** | ✅ Done & Verified | नए कंपोनेंट्स छोटे व अलग फ़ाइलों में (`AiStepStatusStrip.kt`, `AiTouchBlockOverlay.kt`, `AiQuestionDialog.kt`); सभी फ़ाइलें ≤ 500 लाइन। |
+| **R11 Kotlin/Gradle OOM** | ✅ Done (कोड) | `gradle.properties` (`org.gradle.jvmargs=-Xmx3072m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8`, `kotlin.daemon.jvmargs=-Xmx4g`, `org.gradle.parallel=false`)। |
+| **R12 Bridge v1.4.0 प्रोटोकॉल** | ✅ Preserved & Verified | पिछले रन में लाइव सत्यापित (`ping`/`pong`, `callId`, `navai_*`, `ok:false`, HTTP 201 `ACTIVE`) बरक़रार। |
+| **§2.2 / F1 AI पॉइंटर व ग्लो** | ✅ Done (कोड) | `AiActionOverlay.kt` (`Animatable` + `spring(dampingRatio=1f, stiffness=StiffnessMediumLow)`, `graphicsLayer {}`, `drawWithCache` radial gradient, `hideFromAccessibility()`, reduced motion snap)। `navai_working_glow.webp` (बॉटम ग्लो, 40% धीमा, 20% फ़ेड, केवल `Working`) सुरक्षित। |
+| **§2.2 / F2 पतली टॉप स्ट्रिप** | ✅ Done & Tested (Static) | `AiStepStatusStrip.kt` (`~20dp`, `alpha=0.20f`, `1dp` cyan hairline, `hideFromAccessibility()`, zero pointer modifiers) + `AiStepLabelTable.kt` (EN/HI/Hinglish, 150ms debounce, सभी <40 chars, `"thinking"` वर्जित) + `AiStepLabelTableTest.kt`। |
+| **§2.3 / F5 बैकग्राउंड रन (`specialUse`)** | ✅ Done (कोड) | `AndroidManifest.xml` (`FOREGROUND_SERVICE_SPECIAL_USE`, `WAKE_LOCK`, `stopWithTask="false"`, `PROPERTY_SPECIAL_USE_FGS_SUBTYPE`), `AiAutomationService.kt` (`onTaskRemoved`, `onTimeout`, bounded partial `WakeLock`), `AiConnectorStore.kt` (0↔1 start/stop), `AiToolExecutor.kt` (acquire/release), `ic_stat_navai_service.xml`। *नोट:* `ProcessLifecycleOwner` डिपेंडेंसी नहीं जोड़ी गई ताकि बिल्ड हल्का रहे; फ़ोरग्राउंड/बैकग्राउंड `MainActivity.onPause`/`onResume` से पहले से ट्रैक है। |
+| **§2.4 / F4 सिस्टम बार** | ✅ Done (कोड) | `SystemBarsEffects.kt` (केवल बदलने पर icon flags अपडेट, API 35+ पर deprecated setters स्किप), `values/themes.xml` व `values-night/themes.xml` (`windowBackground`, `enforceNavigationBarContrast=false`), `JestkWebViewClient.kt` (`0/120/400 ms` बस्ट + `setBackgroundColor`)। |
+| **§3 / F10 नो-टच + Pause + Resume चेंज चेक** | ✅ Done (कोड) | `AiTouchBlockOverlay.kt` (`Working && !isPaused` पर ही लॉक, पहली बार हिंट, `AiPauseOverlay` के नीचे माउंटेड, अनलॉक तुरंत) + `AiResumeChangeChecker.kt` (Pause पर URL+फ़ील्ड स्नैपशॉट, Resume पर diff सारांश, यूज़र की वैल्यू सुरक्षित) + `AiRunPauseController.kt` वायरिंग। |
+| **§4 / F7 JS Dialogs (`alert`/`confirm`/`prompt`)** | ✅ Done (कोड) | `JsDialogController.kt` (single-resolve UI guard + 60s watchdog), `JestkWebChromeClient.kt` हुक्स, `AiQuestionDialog.kt` में `JsDialogHost`। |
+| **§4 / F8 सवाल पॉपअप (2–3 सुझाव + मैनुअल)** | ✅ Done (कोड) | `AiQuestionController.kt` + `AiQuestionDialog.kt` (यूज़र के जवाब तक AI रुकता है, रन खत्म नहीं करता)। |
+| **§4 / F9 5 नए ब्राउज़र UI टूल्स** | ✅ Done (कोड) | `AiUiTools.kt` (`ui-new-tab`, `ui-open-search`, `ui-press-back`, `ui-focus-address`, `ui-open-menu`) + `AiToolRegistry.kt` में रजिस्टर्ड (कुल **37 टूल्स**)। |
+| **§5 MEMORY.md & MISTAKES.md** | ✅ Done | `MEMORY.md`, `MISTAKES.md` (बारंबारता गिनती सहित), `MISTAKES_LOG.md` व `PLAN_REPORT_HINDI.md` अपडेटेड। |
 
 ---
 
-## 2. सभी 32 टूल की तालिका (ईमानदार स्थिति)
+## 2. संपूर्ण 37 टूल्स तालिका
 
-> **स्पष्टीकरण:** क्योंकि इस वातावरण में Android SDK / Gradle / फ़ोन / लाइव Cloudflare ब्रिज उपलब्ध नहीं है, इसलिए कोई भी टूल बिना वास्तविक रन के `PASS` मार्क नहीं किया गया है।
-
-| # | टूल नाम | लागू किया गया? | कैसे जाँचा गया | परिणाम |
-|---|---|---|---|---|
-| 1 | `open-url` | हाँ (`AiNavAndTabTools.kt`) | स्थिर कोड जाँच + रजिस्ट्री मैप | `NOT RUN — NO_ANDROID_TOOLCHAIN` |
-| 2 | `browser-back-forward` | हाँ (`AiNavAndTabTools.kt`) | स्थिर कोड जाँच + रजिस्ट्री मैप | `NOT RUN — NO_ANDROID_TOOLCHAIN` |
-| 3 | `reload-page` | हाँ (`AiNavAndTabTools.kt`) | स्थिर कोड जाँच + रजिस्ट्री मैप | `NOT RUN — NO_ANDROID_TOOLCHAIN` |
-| 4 | `list-tabs` | हाँ (`AiNavAndTabTools.kt`) | स्थिर कोड जाँच + रजिस्ट्री मैप | `NOT RUN — NO_ANDROID_TOOLCHAIN` |
-| 5 | `open-tab` | हाँ (`AiNavAndTabTools.kt`) | स्थिर कोड जाँच + रजिस्ट्री मैप | `NOT RUN — NO_ANDROID_TOOLCHAIN` |
-| 6 | `switch-tab` | हाँ (`AiNavAndTabTools.kt`) | स्थिर कोड जाँच + रजिस्ट्री मैप | `NOT RUN — NO_ANDROID_TOOLCHAIN` |
-| 7 | `close-tab` | हाँ (`AiNavAndTabTools.kt`) | स्थिर कोड जाँच + रजिस्ट्री मैप | `NOT RUN — NO_ANDROID_TOOLCHAIN` |
-| 8 | `close-duplicate-tabs` | हाँ (`AiNavAndTabTools.kt`) | स्थिर कोड जाँच + रजिस्ट्री मैप | `NOT RUN — NO_ANDROID_TOOLCHAIN` |
-| 9 | `inspect-screen` | हाँ (`AiReadAndExtractTools.kt`) | स्थिर कोड जाँच + रजिस्ट्री मैप | `NOT RUN — NO_ANDROID_TOOLCHAIN` |
-| 10 | `read-viewport` | हाँ (`AiReadAndExtractTools.kt`) | स्थिर कोड जाँच + रजिस्ट्री मैप | `NOT RUN — NO_ANDROID_TOOLCHAIN` |
-| 11 | `read-full-page` | हाँ (`AiReadAndExtractTools.kt`, 30s timeout) | स्थिर कोड जाँच + रजिस्ट्री मैप | `NOT RUN — NO_ANDROID_TOOLCHAIN` |
-| 12 | `extract-table` | हाँ (`AiReadAndExtractTools.kt`) | स्थिर कोड जाँच + रजिस्ट्री मैप | `NOT RUN — NO_ANDROID_TOOLCHAIN` |
-| 13 | `extract-cards` | हाँ (`AiReadAndExtractTools.kt`) | स्थिर कोड जाँच + रजिस्ट्री मैप | `NOT RUN — NO_ANDROID_TOOLCHAIN` |
-| 14 | `extract-links-and-media` | हाँ (`AiReadAndExtractTools.kt`) | स्थिर कोड जाँच + रजिस्ट्री मैप | `NOT RUN — NO_ANDROID_TOOLCHAIN` |
-| 15 | `read-pdf-or-canvas` | हाँ (`AiReadAndExtractTools.kt`) | स्थिर कोड जाँच + रजिस्ट्री मैप | `NOT RUN — NO_ANDROID_TOOLCHAIN` |
-| 16 | `get-page-diff` | हाँ (`AiReadAndExtractTools.kt`) | स्थिर कोड जाँच + रजिस्ट्री मैप | `NOT RUN — NO_ANDROID_TOOLCHAIN` |
-| 17 | `scroll-page` | हाँ (`AiActionTools.kt`) | स्थिर कोड जाँच + रजिस्ट्री मैप | `NOT RUN — NO_ANDROID_TOOLCHAIN` |
-| 18 | `scroll-to-element` | हाँ (`AiActionTools.kt`) | स्थिर कोड जाँच + रजिस्ट्री मैप | `NOT RUN — NO_ANDROID_TOOLCHAIN` |
-| 19 | `click-target` | हाँ (`AiActionTools.kt`) | स्थिर कोड जाँच + रजिस्ट्री मैप | `NOT RUN — NO_ANDROID_TOOLCHAIN` |
-| 20 | `type-text` | हाँ (`AiActionTools.kt`) | स्थिर कोड जाँच + रजिस्ट्री मैप | `NOT RUN — NO_ANDROID_TOOLCHAIN` |
-| 21 | `fill-form-steps` | हाँ (`AiActionTools.kt`) | स्थिर कोड जाँच + रजिस्ट्री मैप | `NOT RUN — NO_ANDROID_TOOLCHAIN` |
-| 22 | `select-option` | हाँ (`AiActionTools.kt`) | स्थिर कोड जाँच + रजिस्ट्री मैप | `NOT RUN — NO_ANDROID_TOOLCHAIN` |
-| 23 | `set-date-or-slider` | हाँ (`AiActionTools.kt`) | स्थिर कोड जाँच + रजिस्ट्री मैप | `NOT RUN — NO_ANDROID_TOOLCHAIN` |
-| 24 | `press-key` | हाँ (`AiActionTools.kt`) | स्थिर कोड जाँच + रजिस्ट्री मैप | `NOT RUN — NO_ANDROID_TOOLCHAIN` |
-| 25 | `wait-for-condition` | हाँ (`AiActionTools.kt`, 45s timeout) | स्थिर कोड जाँच + रजिस्ट्री मैप | `NOT RUN — NO_ANDROID_TOOLCHAIN` |
-| 26 | `control-media` | हाँ (`AiSystemAndPlanTools.kt`, allowlist सुरक्षा सहित) | स्थिर कोड जाँच + रजिस्ट्री मैप | `NOT RUN — NO_ANDROID_TOOLCHAIN` |
-| 27 | `find-in-page` | हाँ (`AiSystemAndPlanTools.kt`) | स्थिर कोड जाँच + रजिस्ट्री मैप | `NOT RUN — NO_ANDROID_TOOLCHAIN` |
-| 28 | `get-clock-and-locale` | हाँ (`AiSystemAndPlanTools.kt`) | स्थिर कोड जाँच + रजिस्ट्री मैप | `NOT RUN — NO_ANDROID_TOOLCHAIN` |
-| 29 | `get-bridge-health` | हाँ (`AiSystemAndPlanTools.kt`) | स्थिर कोड जाँच + रजिस्ट्री मैप | `NOT RUN — NO_ANDROID_TOOLCHAIN` |
-| 30 | `request-human-step` | हाँ (`AiSystemAndPlanTools.kt`, 10m+ hold) | स्थिर कोड जाँच + रजिस्ट्री मैप | `NOT RUN — NO_ANDROID_TOOLCHAIN` |
-| 31 | `execute-step-plan` | हाँ (`AiSystemAndPlanTools.kt`, 45s timeout) | स्थिर कोड जाँच + रजिस्ट्री मैप | `NOT RUN — NO_ANDROID_TOOLCHAIN` |
-| 32 | `clear-highlights` | हाँ (`AiSystemAndPlanTools.kt`) | स्थिर कोड जाँच + रजिस्ट्री मैप | `NOT RUN — NO_ANDROID_TOOLCHAIN` |
+| # | टूल नाम | लागू? | कैसे जाँचा गया | स्थिति | त्रुटि / नोट |
+|---:|---|---|---|---|---|
+| 1 | `open-url` | हाँ | स्टैटिक + पिछला लाइव Bridge चेक | PASS (Static) / Device NOT RUN | — |
+| 2 | `browser-back-forward` | हाँ | स्टैटिक + registry/main-thread जाँच | PASS (Static) / Device NOT RUN | — |
+| 3 | `reload-page` | हाँ | स्टैटिक + registry/main-thread जाँच | PASS (Static) / Device NOT RUN | — |
+| 4 | `list-tabs` | हाँ | स्टैटिक + पिछला लाइव E2E (`200`) | PASS (Static) | — |
+| 5 | `open-tab` | हाँ | स्टैटिक + registry/main-thread जाँच | PASS (Static) / Device NOT RUN | — |
+| 6 | `switch-tab` | हाँ | स्टैटिक + registry/main-thread जाँच | PASS (Static) / Device NOT RUN | — |
+| 7 | `close-tab` | हाँ | स्टैटिक + registry/main-thread जाँच | PASS (Static) / Device NOT RUN | — |
+| 8 | `close-duplicate-tabs` | हाँ | स्टैटिक + registry/main-thread जाँच | PASS (Static) / Device NOT RUN | — |
+| 9 | `inspect-screen` | हाँ | स्टैटिक + registry/main-thread जाँच | PASS (Static) / Device NOT RUN | — |
+| 10 | `read-viewport` | हाँ | स्टैटिक + registry/main-thread जाँच | PASS (Static) / Device NOT RUN | — |
+| 11 | `read-full-page` | हाँ | स्टैटिक + registry/main-thread जाँच | PASS (Static) / Device NOT RUN | — |
+| 12 | `extract-table` | हाँ | स्टैटिक + registry/main-thread जाँच | PASS (Static) / Device NOT RUN | — |
+| 13 | `extract-cards` | हाँ (V6 अपग्रेड) | ES5-safe सिबलिंग + कार्ड स्कैन जाँच | PASS (Static) / Device NOT RUN | — |
+| 14 | `extract-links-and-media` | हाँ | स्टैटिक + registry/main-thread जाँच | PASS (Static) / Device NOT RUN | — |
+| 15 | `read-pdf-or-canvas` | हाँ (V6 अपग्रेड) | `pdf_not_supported` कोड जाँच | PASS (Static) / Device NOT RUN | PDF टेक्स्ट लेयर न होने पर साफ़ एरर |
+| 16 | `get-page-diff` | हाँ | स्टैटिक + registry/main-thread जाँच | PASS (Static) / Device NOT RUN | — |
+| 17 | `scroll-page` | हाँ | स्टैटिक + registry/main-thread जाँच | PASS (Static) / Device NOT RUN | — |
+| 18 | `scroll-to-element` | हाँ | स्टैटिक + registry/main-thread जाँच | PASS (Static) / Device NOT RUN | — |
+| 19 | `click-target` | हाँ (R2 फ़िक्स) | `requiresMainThread=true` जाँच | PASS (Static) / Device NOT RUN | — |
+| 20 | `type-text` | हाँ (R2 फ़िक्स) | `requiresMainThread=true` जाँच | PASS (Static) / Device NOT RUN | — |
+| 21 | `fill-form-steps` | हाँ (R2 फ़िक्स) | `requiresMainThread=true` जाँच | PASS (Static) / Device NOT RUN | — |
+| 22 | `select-option` | हाँ (R2 फ़िक्स) | `requiresMainThread=true` जाँच | PASS (Static) / Device NOT RUN | — |
+| 23 | `set-date-or-slider` | हाँ (R2 फ़िक्स) | `requiresMainThread=true` जाँच | PASS (Static) / Device NOT RUN | — |
+| 24 | `press-key` | हाँ (R2 फ़िक्स) | `requiresMainThread=true` जाँच | PASS (Static) / Device NOT RUN | — |
+| 25 | `wait-for-condition` | हाँ | `requiresMainThread=true` + pause-aware timeout | PASS (Static) / Device NOT RUN | — |
+| 26 | `control-media` | हाँ (R6 अपग्रेड) | `seek`/`status` + post-change रीडबैक जाँच | PASS (Static) / Device NOT RUN | — |
+| 27 | `find-in-page` | हाँ (R7 अपग्रेड) | `query` व `text` दोनों स्वीकार | PASS (Static) / Device NOT RUN | — |
+| 28 | `get-clock-and-locale` | हाँ | स्टैटिक + registry जाँच | PASS (Static) / Device NOT RUN | — |
+| 29 | `get-bridge-health` | हाँ | स्टैटिक + registry जाँच | PASS (Static) / Device NOT RUN | — |
+| 30 | `request-human-step` | हाँ (R3 फ़िक्स) | `withTimeoutOrNull` → `needs_human` | PASS (Static) / Device NOT RUN | कभी self-approve नहीं |
+| 31 | `execute-step-plan` | हाँ | `requiresMainThread=true` नेस्टेड स्टेप्स | PASS (Static) / Device NOT RUN | — |
+| 32 | `clear-highlights` | हाँ | `requiresMainThread=true` जाँच | PASS (Static) / Device NOT RUN | — |
+| 33 | `ui-new-tab` | हाँ (नया F9) | `BrowserUiEvent.OpenNewTab` वायरिंग जाँच | PASS (Static) / Device NOT RUN | — |
+| 34 | `ui-open-search` | हाँ (नया F9) | `BrowserUiEvent.OpenSearch` वायरिंग जाँच | PASS (Static) / Device NOT RUN | — |
+| 35 | `ui-press-back` | हाँ (नया F9) | `BrowserUiEvent.HandleBackPress` वायरिंग जाँच | PASS (Static) / Device NOT RUN | — |
+| 36 | `ui-focus-address` | हाँ (नया F9) | `BrowserUiEvent.OpenSearch(currentUrl)` जाँच | PASS (Static) / Device NOT RUN | — |
+| 37 | `ui-open-menu` | हाँ (नया F9) | `BrowserUiEvent.SetMenuExpanded` वायरिंग जाँच | PASS (Static) / Device NOT RUN | — |
 
 ---
 
-## 3. इस राउंड में बदली / नई फ़ाइलों की पूरी सूची
+## 3. बिल्ड परिणाम व APK साइज़
 
-- `app/src/main/java/com/jestk/browser/ai/AiModels.kt`
-- `app/src/main/java/com/jestk/browser/ai/AiDeviceKeyStore.kt`
-- `app/src/main/java/com/jestk/browser/ai/AiRunPauseController.kt` *(नई)*
-- `app/src/main/java/com/jestk/browser/ai/AiBrowserBridge.kt` *(नई)*
-- `app/src/main/java/com/jestk/browser/ai/AiToolExecutor.kt` *(नई)*
-- `app/src/main/java/com/jestk/browser/ai/AiToolRouter.kt` *(नई)*
-- `app/src/main/java/com/jestk/browser/ai/AiToolRegistry.kt` *(नई)*
-- `app/src/main/java/com/jestk/browser/ai/AiBridgeHttp.kt` *(नई)*
-- `app/src/main/java/com/jestk/browser/ai/AiBridgeClient.kt`
-- `app/src/main/java/com/jestk/browser/ai/AiConnectorPersistence.kt` *(नई)*
-- `app/src/main/java/com/jestk/browser/ai/AiConnectorStore.kt`
-- `app/src/main/java/com/jestk/browser/ai/tools/AiToolHelpers.kt` *(नई)*
-- `app/src/main/java/com/jestk/browser/ai/tools/AiNavAndTabTools.kt` *(नई)*
-- `app/src/main/java/com/jestk/browser/ai/tools/AiReadAndExtractTools.kt` *(नई)*
-- `app/src/main/java/com/jestk/browser/ai/tools/AiActionTools.kt` *(नई)*
-- `app/src/main/java/com/jestk/browser/ai/tools/AiSystemAndPlanTools.kt` *(नई)*
-- `app/src/main/java/com/jestk/browser/ui/overlays/AiFormAssistantSheet.kt`
-- `app/src/main/java/com/jestk/browser/ui/components/AiPauseOverlay.kt` *(नई)*
-- `app/src/main/java/com/jestk/browser/ui/screens/SettingsAiSection.kt`
-- `app/src/main/java/com/jestk/browser/ui/screens/SettingsAiConnectorCard.kt`
-- `app/src/main/java/com/jestk/browser/ui/MainActivity.kt`
-- `app/src/main/java/com/jestk/browser/ui/JestkApp.kt`
-- `app/src/main/res/values/strings.xml`
-- `app/src/main/res/values-ru/strings.xml`
-- `PLAN_REPORT_HINDI.md` *(नई)*
-- `MISTAKES_LOG.md`
-- `WORKLOG.md`
+- `bash ./gradlew assembleDebug assembleRelease`: **`NOT RUN — NO_ANDROID_TOOLCHAIN`** (इस कंटेनर में `java`/`javac`/`gradle`/`adb` उपलब्ध नहीं हैं)।
+- Debug APK साइज़: **`N/A (NOT RUN)`**
+- Release APK साइज़: **`N/A (NOT RUN)`**
+- GitHub Actions / स्थानीय मशीन पर Android SDK होने पर उपरोक्त कमांड चलाकर अंतिम APK साइज़ सत्यापित किया जाए।

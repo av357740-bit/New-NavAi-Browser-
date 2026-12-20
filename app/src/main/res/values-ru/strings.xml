@@ -664,4 +664,17 @@
     <string name="ai_pause_action">Пауза ИИ</string>
     <string name="ai_resume_action">Продолжить ИИ</string>
     <string name="ai_paused_pill_format">Пауза • %1$s</string>
+    <string name="ai_service_channel_name">Автоматизация ИИ</string>
+    <string name="ai_service_notification_title">Автоматизация NavAI активна</string>
+    <string name="ai_service_notification_text">Задача продолжает работать в фоне и при выключенном экране</string>
+    <string name="ai_touch_lock_hint">ИИ работает — нажмите «Пауза», чтобы остановить</string>
+    <string name="ai_question_title">NavAI ждёт вашего ответа</string>
+    <string name="ai_question_input_hint">Введите ответ…</string>
+    <string name="ai_question_send">Отправить</string>
+    <string name="js_dialog_title">Сообщение страницы</string>
+    <string name="domain_identity_title">Идентификация браузера по домену</string>
+    <string name="domain_identity_desc">По умолчанию выключено, чтобы сайты сохраняли нативные Client Hints. Добавляйте только порталы, блокирующие WebView.</string>
+    <string name="domain_identity_hint">Пример: serviceonline.bihar.gov.in</string>
+    <string name="domain_identity_add">Добавить домен</string>
+    <string name="domain_identity_remove">Удалить</string>
 </resources>
