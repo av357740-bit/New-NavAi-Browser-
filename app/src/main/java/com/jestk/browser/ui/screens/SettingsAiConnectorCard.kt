@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.sp
 import com.jestk.browser.R
 import com.jestk.browser.ai.AiConnectorLifecycleState
 import com.jestk.browser.ai.AiConnectorProfile
+import com.jestk.browser.ai.AiConnectorStore
 import com.jestk.browser.ai.AiSessionState
 import java.text.DateFormat
 import java.util.Date
@@ -57,6 +58,7 @@ private val ConnectorGrey = Color(0xFF94A3B8)
 internal fun SettingsAiConnectorCard(
     profile: AiConnectorProfile,
     sessionState: AiSessionState,
+    verifiedConnectorKeys: Set<String> = emptySet(),
     context: Context,
     onActivate: () -> Unit,
     onToggleEnabled: (Boolean) -> Unit,
@@ -65,6 +67,7 @@ internal fun SettingsAiConnectorCard(
     onRemoveRevoked: () -> Unit,
 ) {
     val isRevoked = profile.state == AiConnectorLifecycleState.REVOKED
+    val isVerifiedLive = AiConnectorStore.isConnectorConnectedAndWorking(profile, sessionState, verifiedConnectorKeys)
     val stateLabelRes = when (profile.state) {
         AiConnectorLifecycleState.ACTIVE -> R.string.ai_connector_state_active
         AiConnectorLifecycleState.PENDING -> R.string.ai_connector_state_pending
@@ -72,8 +75,8 @@ internal fun SettingsAiConnectorCard(
     }
     val dotColor = when {
         isRevoked || !profile.enabled -> ConnectorGrey
-        profile.isActive && (sessionState is AiSessionState.ConnectedIdle || sessionState is AiSessionState.Working) -> ConnectorGreen
-        profile.isActive && (sessionState is AiSessionState.Stale || sessionState is AiSessionState.Connecting) -> ConnectorAmber
+        isVerifiedLive -> ConnectorGreen
+        profile.isActive && (sessionState is AiSessionState.ConnectedIdle || sessionState is AiSessionState.Working || sessionState is AiSessionState.Stale || sessionState is AiSessionState.Connecting) -> ConnectorAmber
         else -> ConnectorGrey
     }
     val lastUsedText = profile.lastUsedAtMs?.let {

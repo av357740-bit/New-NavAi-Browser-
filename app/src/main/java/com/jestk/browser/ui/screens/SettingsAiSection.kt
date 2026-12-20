@@ -79,6 +79,7 @@ internal fun SettingsAiSection() {
     val activeToken by AiConnectorStore.connectorToken.collectAsStateWithLifecycle()
     val deviceId by AiConnectorStore.deviceId.collectAsStateWithLifecycle()
     val sessionState by AiConnectorStore.sessionState.collectAsStateWithLifecycle()
+    val verifiedKeys by AiConnectorStore.verifiedConnectorKeys.collectAsStateWithLifecycle()
     val diagnostics by AiConnectorStore.diagnostics.collectAsStateWithLifecycle()
     val speedMode by AiConnectorStore.automationSpeed.collectAsStateWithLifecycle()
     val pauseState by AiRunPauseController.state.collectAsStateWithLifecycle()
@@ -309,6 +310,7 @@ internal fun SettingsAiSection() {
                         SettingsAiConnectorCard(
                             profile = profile,
                             sessionState = sessionState,
+                            verifiedConnectorKeys = verifiedKeys,
                             context = context,
                             onActivate = { AiConnectorStore.setActiveConnector(context, profile.id) },
                             onToggleEnabled = { AiConnectorStore.setConnectorEnabled(context, profile.id, it) },
