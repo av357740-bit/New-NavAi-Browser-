@@ -20,7 +20,7 @@ import java.util.concurrent.atomic.AtomicLong
  * Delegates HTTP REST calls to [AiBridgeHttp] and manages:
  * - `device_hello` capability announcement on socket open
  * - Immediate `pong` reply to bridge `ping`
- * - 20s outgoing `heartbeat` frame
+ * - 20s outgoing `ping` keepalive frame (answered with `pong`)
  * - 45s `Stale` watchdog + 75s forced reconnect with exponential backoff
  * - Thread-safe `sendJson`, `recordFrameAnswered`, and honest `healthSnapshot`
  */
@@ -200,7 +200,9 @@ internal object AiBridgeClient {
 
             val json = runCatching { JSONObject(text) }.getOrNull()
             val type = json?.optString("type")?.ifBlank { json.optString("event") }.orEmpty().lowercase()
-            if (json != null && json.has("id") && !json.isNull("id")) {
+            if (json != null && json.has("callId") && !json.isNull("callId")) {
+                lastFrameId = json.optString("callId").ifBlank { lastFrameId }
+            } else if (json != null && json.has("id") && !json.isNull("id")) {
                 lastFrameId = json.opt("id")?.toString()
             }
 
@@ -294,8 +296,9 @@ internal object AiBridgeClient {
             override fun run() {
                 val sock = activeSocket ?: return
                 lastHeartbeatSentMs = System.currentTimeMillis()
+                // Bridge v1.4.0 answers {"type":"ping"} with {"type":"pong"} (not "heartbeat").
                 val frame = JSONObject()
-                    .put("type", "heartbeat")
+                    .put("type", "ping")
                     .put("deviceId", identity.deviceId)
                     .put("ts", lastHeartbeatSentMs)
                     .toString()

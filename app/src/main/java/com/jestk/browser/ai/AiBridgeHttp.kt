@@ -95,7 +95,8 @@ internal object AiBridgeHttp {
                 val connectorId = nested.optString("id")
                     .ifBlank { nested.optString("connectorId") }
                     .ifBlank { null }
-                val state = AiConnectorLifecycleState.fromTag(nested.optString("state", "active"))
+                val stateTag = nested.optString("state").ifBlank { nested.optString("status", "active") }
+                val state = AiConnectorLifecycleState.fromTag(stateTag)
                 AiBridgeClient.BridgeResult.Success(
                     AiBridgeClient.CreatedConnector(bridgeConnectorId = connectorId, token = token, state = state),
                     response.code,

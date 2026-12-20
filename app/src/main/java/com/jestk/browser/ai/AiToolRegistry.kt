@@ -66,7 +66,12 @@ internal object AiToolRegistry {
         ).associateBy { it.name }
     }
 
-    fun lookup(name: String): AiToolSpec? = specs[name.trim().lowercase()]
+    fun lookup(name: String): AiToolSpec? {
+        val direct = name.trim().lowercase()
+        specs[direct]?.let { return it }
+        val normalized = direct.removePrefix("navai_").replace('_', '-')
+        return specs[normalized]
+    }
 
     fun allToolNames(): List<String> = specs.keys.toList()
 }

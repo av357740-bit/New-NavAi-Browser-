@@ -32,11 +32,12 @@ internal object AiToolExecutor {
         rawId: Any?,
         toolName: String,
         args: JSONObject,
+        isBridgeCallId: Boolean = false,
     ) {
         val idKey = rawId?.toString() ?: "no-id-${System.nanoTime()}"
         val spec = AiToolRegistry.lookup(toolName)
         if (spec == null) {
-            sendError(rawId, "unsupported_tool", "Unknown tool: $toolName")
+            sendError(rawId, "unsupported_tool", "Unknown tool: $toolName", isBridgeCallId)
             return
         }
 
@@ -46,14 +47,14 @@ internal object AiToolExecutor {
                 // Honor hold-not-fail Pause BEFORE running the tool.
                 val resumed = AiRunPauseController.awaitIfPaused(idKey)
                 if (!resumed) {
-                    sendError(rawId, "timeout_$toolName", "Paused hold ceiling exceeded")
+                    sendError(rawId, "timeout_$toolName", "Paused hold ceiling exceeded", isBridgeCallId)
                     return@launch
                 }
 
                 // Validate required arguments.
                 for (req in spec.requiredArgs) {
                     if (!args.has(req) || args.isNull(req)) {
-                        sendError(rawId, "invalid_arguments", "Missing required argument: $req")
+                        sendError(rawId, "invalid_arguments", "Missing required argument: $req", isBridgeCallId)
                         return@launch
                     }
                 }
@@ -61,13 +62,13 @@ internal object AiToolExecutor {
                 val result = runWithPauseAwareTimeout(toolName, spec.timeoutMs) {
                     spec.handler(rawId, args)
                 }
-                sendResult(rawId, result)
+                sendResult(rawId, result, isBridgeCallId)
             } catch (e: ToolExecutionException) {
-                sendError(rawId, e.code, e.message)
+                sendError(rawId, e.code, e.message, isBridgeCallId)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                sendError(rawId, "tool_error", e.message ?: e.javaClass.simpleName)
+                sendError(rawId, "tool_error", e.message ?: e.javaClass.simpleName, isBridgeCallId)
             } finally {
                 inFlight.remove(idKey)
                 AiConnectorStore.endWork()
@@ -129,25 +130,41 @@ internal object AiToolExecutor {
 
     fun inFlightCount(): Int = inFlight.size
 
-    private fun sendResult(rawId: Any?, result: JSONObject) {
-        val frame = JSONObject()
-            .put("jsonrpc", "2.0")
-            .put("id", rawId ?: JSONObject.NULL)
-            .put("result", result)
-            .toString()
+    private fun sendResult(rawId: Any?, result: JSONObject, isBridgeCallId: Boolean) {
+        val frame = if (isBridgeCallId) {
+            JSONObject()
+                .put("type", "tool_result")
+                .put("callId", rawId?.toString().orEmpty())
+                .put("result", result)
+                .toString()
+        } else {
+            JSONObject()
+                .put("jsonrpc", "2.0")
+                .put("id", rawId ?: JSONObject.NULL)
+                .put("result", result)
+                .toString()
+        }
         val sent = AiBridgeClient.sendJson(frame)
         if (sent) AiBridgeClient.recordFrameAnswered(rawId?.toString())
     }
 
-    private fun sendError(rawId: Any?, code: String, message: String) {
-        val err = JSONObject()
-            .put("code", code)
-            .put("message", message)
-        val frame = JSONObject()
-            .put("jsonrpc", "2.0")
-            .put("id", rawId ?: JSONObject.NULL)
-            .put("error", err)
-            .toString()
+    private fun sendError(rawId: Any?, code: String, message: String, isBridgeCallId: Boolean) {
+        val frame = if (isBridgeCallId) {
+            // Bridge v1.4.0 needs ok=false + string error; otherwise it swallows the error into HTTP 200 ok=true.
+            JSONObject()
+                .put("type", "tool_result")
+                .put("callId", rawId?.toString().orEmpty())
+                .put("ok", false)
+                .put("error", "$code: $message")
+                .toString()
+        } else {
+            val err = JSONObject().put("code", code).put("message", message)
+            JSONObject()
+                .put("jsonrpc", "2.0")
+                .put("id", rawId ?: JSONObject.NULL)
+                .put("error", err)
+                .toString()
+        }
         val sent = AiBridgeClient.sendJson(frame)
         if (sent) AiBridgeClient.recordFrameAnswered(rawId?.toString())
     }
