@@ -48,7 +48,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jestk.browser.R
-import com.jestk.browser.ai.AiConnectorLifecycleState
 import com.jestk.browser.ai.AiConnectorProfile
 import com.jestk.browser.ai.AiConnectorStore
 import com.jestk.browser.ai.AiSessionState
@@ -77,11 +76,13 @@ fun AiFormAssistantSheet(
     val context = LocalContext.current
     val connectors by AiConnectorStore.connectors.collectAsStateWithLifecycle()
     val sessionState by AiConnectorStore.sessionState.collectAsStateWithLifecycle()
+    val verifiedKeys by AiConnectorStore.verifiedConnectorKeys.collectAsStateWithLifecycle()
     val isSensitive = remember(url, isIncognito) {
         SensitiveDomainGuard.isSensitive(url, isIncognito)
     }
-    val paired = remember(connectors) {
-        connectors.filter { it.state != AiConnectorLifecycleState.REVOKED }
+    // Show ONLY connectors that are actually live-connected and have started working.
+    val paired = remember(connectors, sessionState, verifiedKeys) {
+        connectors.filter { AiConnectorStore.isConnectorConnectedAndWorking(it, sessionState, verifiedKeys) }
     }
     var expanded by remember { mutableStateOf(false) }
 
@@ -234,8 +235,8 @@ private fun ConnectorMenuRow(
     var menuExpanded by remember { mutableStateOf(false) }
     val dotColor = when {
         !profile.enabled -> StatusGrey
-        profile.isActive && (sessionState is AiSessionState.ConnectedIdle || sessionState is AiSessionState.Working) -> StatusGreen
-        profile.isActive && (sessionState is AiSessionState.Stale || sessionState is AiSessionState.Connecting) -> StatusAmber
+        sessionState is AiSessionState.ConnectedIdle || sessionState is AiSessionState.Working -> StatusGreen
+        sessionState is AiSessionState.Stale || sessionState is AiSessionState.Connecting -> StatusAmber
         else -> StatusGrey
     }
 
