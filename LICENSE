@@ -1,0 +1,147 @@
+PROPRIETARY SOFTWARE LICENSE — ALL RIGHTS RESERVED
+NavAI Browser
+
+Copyright (c) 2026 Pravej Ahmad (NavAI). All rights reserved.
+
+═══════════════════════════════════════════════════════════════════════════════
+1. OWNERSHIP
+═══════════════════════════════════════════════════════════════════════════════
+
+This software, together with all associated files, source code, documentation,
+assets, artwork, names, logos, user-interface designs, build configuration and
+any derivative works (together, the "Software"), is the proprietary and
+confidential property of Pravej Ahmad (NavAI) (the "Copyright Holder"), and is
+protected by copyright law and international copyright treaties, as well as by
+other intellectual-property laws and treaties.
+
+The Software is licensed, not sold. Nothing in this document transfers ownership
+of the Software, or of any copy of it, to any person.
+
+═══════════════════════════════════════════════════════════════════════════════
+2. NO GRANT OF RIGHTS
+═══════════════════════════════════════════════════════════════════════════════
+
+All rights are reserved by the Copyright Holder. No licence, right, title or
+interest in the Software is granted to any person, whether expressly, by
+implication, by estoppel or otherwise, except for the limited right to install
+and run a compiled build of the Software on a device owned by the Copyright
+Holder.
+
+In particular, and without limitation, you may NOT:
+
+  a) copy, reproduce or duplicate the Software, in whole or in part, in any
+     form or by any means, whether electronic, mechanical or otherwise;
+
+  b) modify, adapt, alter, translate, port or create derivative works based on
+     the Software, or merge the Software with any other software;
+
+  c) distribute, publish, upload, post, transmit, share, rent, lease, lend,
+     sublicense, sell, resell or otherwise make the Software available to any
+     third party, whether for commercial or non-commercial purposes, and whether
+     free of charge or for a fee;
+
+  d) publish or redistribute any compiled binary (APK, AAB, bundle or
+     equivalent) of the Software;
+
+  e) reverse-engineer, decompile, disassemble, unpack or otherwise attempt to
+     derive the source code of the Software, except to the extent that such
+     activity is expressly permitted by applicable law and cannot be excluded;
+
+  f) remove, obscure or alter any copyright notice, licence notice, author
+     attribution, trademark or other proprietary marking contained in the
+     Software;
+
+  g) use the Software, its name, or any confusingly similar name, in any
+     product, service or publication in a way that suggests endorsement,
+     partnership or affiliation with the Copyright Holder;
+
+  h) use the Software for any unlawful purpose, or in any way that violates
+     applicable law or regulation.
+
+═══════════════════════════════════════════════════════════════════════════════
+3. VIEWING AND ACCESS DO NOT GRANT A LICENCE
+═══════════════════════════════════════════════════════════════════════════════
+
+Being granted access to the repository, viewing the source code, cloning or
+downloading the repository, or receiving any copy of the Software by any means,
+does not convey and shall not be construed as conveying any licence to use,
+copy, modify, distribute or otherwise exploit the Software, or any part of it.
+
+═══════════════════════════════════════════════════════════════════════════════
+4. THIRD-PARTY COMPONENTS
+═══════════════════════════════════════════════════════════════════════════════
+
+The Software uses and links against third-party components, including but not
+limited to AndroidX, Kotlin, Jetpack Compose, Android System WebView, Room,
+OkHttp, Coil, Readability.js, ML Kit and adblock-rust. Those components remain
+governed by their own respective licences, and nothing in this document limits
+or replaces the rights granted to you by those licences. This notice applies
+only to the code, documentation and assets authored by the Copyright Holder.
+
+═══════════════════════════════════════════════════════════════════════════════
+5. NO WARRANTY
+═══════════════════════════════════════════════════════════════════════════════
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE, TITLE AND NON-INFRINGEMENT.
+
+The Copyright Holder does not warrant that the Software will be error-free,
+uninterrupted, secure or fit for any particular purpose, or that defects in it
+will be corrected.
+
+═══════════════════════════════════════════════════════════════════════════════
+6. LIMITATION OF LIABILITY
+═══════════════════════════════════════════════════════════════════════════════
+
+IN NO EVENT SHALL THE AUTHOR OR COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM,
+DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
+ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE. This includes, without limitation, loss of data, loss
+of profit, loss of business, device malfunction, or any indirect, incidental,
+special, consequential or punitive damages, even if advised of the possibility
+of such damages.
+
+═══════════════════════════════════════════════════════════════════════════════
+7. TERMINATION
+═══════════════════════════════════════════════════════════════════════════════
+
+Any rights granted under this licence terminate automatically, without notice,
+if you breach any of its terms. On termination you must stop using the Software
+and destroy every copy of it, and of any derivative work, in your possession or
+control.
+
+═══════════════════════════════════════════════════════════════════════════════
+8. REMEDIES
+═══════════════════════════════════════════════════════════════════════════════
+
+Unauthorised copying, modification, distribution or commercial use of the
+Software is a violation of the Copyright Holder's rights and may result in civil
+and criminal action under applicable copyright law. The Copyright Holder
+reserves all rights and remedies available at law and in equity.
+
+═══════════════════════════════════════════════════════════════════════════════
+9. GOVERNING LAW
+═══════════════════════════════════════════════════════════════════════════════
+
+This licence shall be governed by and construed in accordance with the laws of
+India, and the courts at the Copyright Holder's place of residence in India
+shall have exclusive jurisdiction over any dispute arising out of or in
+connection with it.
+
+═══════════════════════════════════════════════════════════════════════════════
+10. PERMISSION REQUESTS
+═══════════════════════════════════════════════════════════════════════════════
+
+Any request for permission to use, copy, modify, distribute or commercially
+exploit any part of the Software must be made in writing to the Copyright
+Holder. Permission, if granted, will be in writing and may be limited in scope,
+duration and conditions, at the sole discretion of the Copyright Holder.
+
+  Copyright Holder : Pravej Ahmad (NavAI)
+  Contact          : av357740@gmail.com
+
+═══════════════════════════════════════════════════════════════════════════════
+
+By using, installing or retaining any copy of the Software, you acknowledge that
+you have read this licence, understand it, and agree to be bound by it.
