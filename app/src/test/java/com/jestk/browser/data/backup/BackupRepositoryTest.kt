@@ -222,7 +222,11 @@ class BackupRepositoryTest {
         export()
 
         val text = file.readText()
-        listOf("900", "orphan.com", "/x.png", "/icon.png", "profileName").forEach { assertThat(text).doesNotContain(it) }
+        // A bare "900" also shows up inside millisecond timestamps, so assert on the quoted
+        // counter value and on the counter's own key instead of a loose substring.
+        assertThat(text).doesNotContain("\"900\"")
+        assertThat(text).doesNotContain(SettingKeys.KEY_BLOCKED_ADS_COUNT)
+        listOf("orphan.com", "/x.png", "/icon.png", "profileName").forEach { assertThat(text).doesNotContain(it) }
     }
 
     @Test
