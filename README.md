@@ -1,226 +1,297 @@
+<div align="center">
+
 # 🇮🇳 NavAI Browser
 
-### भारत के लिए बना — एक AI-संचालित ब्राउज़र
-### An AI-native browser built for India
+### An AI-native browser, built for India
 
-**English** · [हिंदी](README.hi.md)
+**हिंदी पहले · AI-native · Zero telemetry · ₹0 forever**
+
+<br/>
 
 ![Release](https://img.shields.io/badge/release-1.0.0-1f6feb?style=for-the-badge)
 ![Android](https://img.shields.io/badge/android-8.0%2B%20(API%2026)-3ddc84?style=for-the-badge&logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/kotlin-100%25-7f52ff?style=for-the-badge&logo=kotlin&logoColor=white)
 ![Compose](https://img.shields.io/badge/jetpack-compose-4285f4?style=for-the-badge&logo=jetpackcompose&logoColor=white)
+
 ![AI Tools](https://img.shields.io/badge/ai%20tools-37-00d4ff?style=for-the-badge)
+![Models](https://img.shields.io/badge/ai%20models-unlimited-9b5de5?style=for-the-badge)
 ![Telemetry](https://img.shields.io/badge/telemetry-none-ff4d4d?style=for-the-badge)
+![Ads](https://img.shields.io/badge/ads-none-f15bb5?style=for-the-badge)
+![Cost](https://img.shields.io/badge/cost-%E2%82%B90%20forever-00b894?style=for-the-badge)
 ![Made in India](https://img.shields.io/badge/made%20in-India-ff9933?style=for-the-badge)
 
-**Developed by Pravej Ahmad** · Private personal build · No ads · No tracking · ₹0 forever
+<br/>
+
+**Developed by Pravej Ahmad**
+
+<br/>
+
+[Features](#-features) · [AI automation](#-ai-automation--37-tools) · [Install](#-install) · [Privacy](#-privacy-plainly) · [Build](#-under-the-hood) · [License](LICENSE) · [Security](SECURITY.md)
+
+</div>
 
 ---
 
-## इस ब्राउज़र में ख़ास क्या है?
+<div align="center">
 
-NavAI एक सामान्य ब्राउज़र नहीं है। इसमें **37 AI टूल** बिल्ट-इन हैं — कोई भी AI मॉडल (ChatGPT, Claude, Gemini, DeepSeek, Qwen, Grok, Mistral, Kratrim, और जो तुम जोड़ो) सीधे इस ब्राउज़र को चला सकता है: पेज खोलना, फॉर्म भरना, टैब संभालना, टेबल निकालना, वीडियो चलाना — सब बिना एक्सटेंशन, बिना सर्वर, बिना पैसे।
+### One browser. Every AI. Nothing leaving your phone.
+
+NavAI is not a normal browser. **37 AI tools** are built into it, so any model you connect — ChatGPT, Claude, Gemini, DeepSeek, Qwen, Grok, Mistral, Krutrim or your own — can drive the browser itself: open pages, fill forms, manage tabs, read tables, play media.
+
+No extension. No server. No subscription. No account.
+
+</div>
+
+---
+
+## ✨ Features
+
+<div align="center">
+
+| 🤖 **37 AI tools** | ♾️ **No model limit** | 🕵️ **Zero telemetry** | 🇮🇳 **India first** |
+|---|---|---|---|
+| 32 browser tools + 5 UI tools | Connect 10, 12, 20 — as many as you want | No analytics, no crash reports, no account | Indian languages, IST, Indian sites tested first |
+| 🔒 **No-touch lock** | 🫳 **Pull-down pill** | 🎨 **Live theming** | 💸 **₹0 forever** |
+| Page locked while the AI works; Pause to take over | ★ bookmark · ⟳ refresh · ⛶ fullscreen | Bars follow the page colour, dark and light | No paid API, no Play Store, no Firebase |
+
+</div>
+
+---
+
+## 🎯 AI automation — 37 tools
+
+Your model can **see** the page and **drive** it. One tool per job, one clear result per call.
+
+<details>
+<summary><b>🧭 Navigation and tabs — 8 tools</b></summary>
+
+| Tool | What it does |
+|---|---|
+| `open_url` | Open any address |
+| `browser_back_forward` | Go back or forward |
+| `reload_page` | Reload the page |
+| `list_tabs` | List every open tab |
+| `open_tab` | Open a new tab |
+| `switch_tab` | Switch to a tab |
+| `close_tab` | Close a tab |
+| `close_duplicate_tabs` | Close duplicate tabs |
+
+</details>
+
+<details>
+<summary><b>👀 Reading and extraction — 8 tools</b></summary>
+
+| Tool | What it does |
+|---|---|
+| `inspect_screen` | Every element on screen, with selectors |
+| `read_viewport` | Text of what is visible |
+| `read_full_page` | Text of the whole page |
+| `extract_table` | Tables, with headers and rows |
+| `extract_cards` | Cards and listings |
+| `extract_links_and_media` | Links, images and media |
+| `read_pdf_or_canvas` | Text from a PDF or a canvas |
+| `get_page_diff` | What changed on the page |
+
+</details>
+
+<details>
+<summary><b>🖐 Actions and forms — 10 tools</b></summary>
+
+| Tool | What it does |
+|---|---|
+| `scroll_page` | Scroll the page |
+| `scroll_to_element` | Scroll an element into view |
+| `click_target` | Click an element |
+| `type_text` | Type into a field |
+| `fill_form_steps` | Fill several fields at once |
+| `select_option` | Choose from a dropdown |
+| `set_date_or_slider` | Set a date or a slider |
+| `press_key` | Press a key |
+| `wait_for_condition` | Wait for something to appear |
+| `execute_step_plan` | Run a multi-step plan in one call |
+
+</details>
+
+<details>
+<summary><b>🎬 Media, search and system — 6 tools</b></summary>
+
+| Tool | What it does |
+|---|---|
+| `control_media` | Play, pause, mute, check media |
+| `find_in_page` | Search inside the page |
+| `clear_highlights` | Clear search highlights |
+| `get_clock_and_locale` | Time, timezone, locale |
+| `get_bridge_health` | Honest connection state |
+| `request_human_step` | Ask the owner for approval |
+
+</details>
+
+<details>
+<summary><b>🔘 Browser UI buttons — 5 tools</b></summary>
+
+| Tool | What it does |
+|---|---|
+| `ui_new_tab` | New tab |
+| `ui_open_search` | Open search |
+| `ui_press_back` | Press back |
+| `ui_focus_address` | Focus the address bar |
+| `ui_open_menu` | Open the menu |
+
+</details>
+
+---
+
+## 👆 You can watch the AI work
+
+<div align="center">
 
 | | |
 |---|---|
-| **37 AI टूल** | 32 ब्राउज़र टूल + 5 ब्राउज़र-UI टूल |
-| **कोई सीमा नहीं** | जितने चाहो AI मॉडल जोड़ो — 10, 12, 20… कोई कैप नहीं |
-| **शून्य टेलीमेट्री** | कोई एनालिटिक्स नहीं, कोई क्रैश-रिपोर्टिंग नहीं, कोई खाता नहीं |
-| **₹0** | न कोई सब्सक्रिप्शन, न कोई भुगतान वाली सेवा |
-| **हिंदी + English** | UI दोनों भाषाओं में, दोनों पूरी तरह अनुवादित |
-| **भारत पहले** | भारतीय भाषाएँ, IST, भारतीय साइटें और सरकारी पोर्टल पहले से परखे हुए |
+| **Glowing arrow** | While a model is connected and working, a small glowing arrow stays on screen and glides to the element being acted on |
+| **Thin top strip** | A hairline strip, 80% faded and softly glowing, says in plain words what is happening — "Filling first name", "Entering address" |
+| **Human-like scrolling** | Before each action the page scrolls smoothly, so the work is always visible |
+| **No early "done"** | Every step is verified after it runs; a broken step retries, then reports a precise failure |
+
+</div>
 
 ---
 
-## ✨ मुख्य फ़ीचर्स
+## 🔒 No-touch lock, pause and resume
 
-### 🎯 AI ऑटोमेशन — 37 टूल
-तुम्हारा AI मॉडल पेज को **देख** सकता है और **चला** सकता है। हर काम के लिए अलग टूल, हर टूल का नतीजा साफ़।
+While a run is active the page is **locked**: taps and scrolling do nothing, so nothing changes by accident.
 
-<details>
-<summary><b>नेविगेशन और टैब (8)</b></summary>
-
-| टूल | काम |
-|---|---|
-| `open_url` | कोई भी पता खोलना |
-| `browser_back_forward` | आगे–पीछे जाना |
-| `reload_page` | पेज रीलोड |
-| `list_tabs` | सारे टैब की सूची |
-| `open_tab` | नया टैब |
-| `switch_tab` | टैब बदलना |
-| `close_tab` | टैब बंद |
-| `close_duplicate_tabs` | डुप्लीकेट टैब साफ़ करना |
-
-</details>
-
-<details>
-<summary><b>पढ़ना और निकालना (8)</b></summary>
-
-| टूल | काम |
-|---|---|
-| `inspect_screen` | स्क्रीन के सारे एलिमेंट + सेलेक्टर |
-| `read_viewport` | जो दिख रहा है उसका टेक्स्ट |
-| `read_full_page` | पूरे पेज का टेक्स्ट |
-| `extract_table` | टेबल (हेडर + पंक्तियाँ) |
-| `extract_cards` | कार्ड/लिस्टिंग |
-| `extract_links_and_media` | लिंक, इमेज, मीडिया |
-| `read_pdf_or_canvas` | PDF/canvas टेक्स्ट |
-| `get_page_diff` | पेज में क्या बदला |
-
-</details>
-
-<details>
-<summary><b>क्रिया और फ़ॉर्म (10)</b></summary>
-
-| टूल | काम |
-|---|---|
-| `scroll_page` | स्क्रॉल |
-| `scroll_to_element` | किसी चीज़ तक स्क्रॉल |
-| `click_target` | क्लिक |
-| `type_text` | टाइप |
-| `fill_form_steps` | कई फ़ील्ड एक साथ भरना |
-| `select_option` | ड्रॉपडाउन चुनना |
-| `set_date_or_slider` | तारीख़/स्लाइडर |
-| `press_key` | की दबाना |
-| `wait_for_condition` | इंतज़ार |
-| `execute_step_plan` | कई स्टेप की योजना एक बार में |
-
-</details>
-
-<details>
-<summary><b>मीडिया, खोज और सिस्टम (6)</b></summary>
-
-| टूल | काम |
-|---|---|
-| `control_media` | वीडियो/ऑडियो चलाना, रोकना, आवाज़ |
-| `find_in_page` | पेज में खोज |
-| `clear_highlights` | हाइलाइट हटाना |
-| `get_clock_and_locale` | समय, टाइमज़ोन, भाषा |
-| `get_bridge_health` | कनेक्शन की ईमानदार स्थिति |
-| `request_human_step` | मालिक से अनुमति माँगना |
-
-</details>
-
-<details>
-<summary><b>ब्राउज़र के अपने बटन (5)</b></summary>
-
-| टूल | काम |
-|---|---|
-| `ui_new_tab` | नया टैब |
-| `ui_open_search` | सर्च |
-| `ui_press_back` | बैक |
-| `ui_focus_address` | एड्रेस बार |
-| `ui_open_menu` | मेन्यू |
-
-</details>
-
-### 👆 AI काम करता दिखता है — छिपता नहीं
-- **चमकता एरो (कर्सर):** जब भी AI जुड़ा और काम कर रहा हो, स्क्रीन पर एक छोटा चमकता एरो हमेशा दिखता है और जहाँ क्लिक होगा वहाँ जाता है।
-- **ऊपर की पतली पट्टी:** 80% फीकी, चमकती हुई पट्टी में साफ़ शब्दों में लिखा आता है कि अभी क्या हो रहा है — "फर्स्ट नाम भर रहा हूँ", "एड्रेस डाल रहा हूँ", "अगला पेज खोल रहा हूँ"।
-- **इंसान जैसा स्क्रॉल:** काम से पहले स्क्रीन खुद स्मूद स्क्रॉल होकर वह जगह दिखाती है।
-
-### 🔒 नो-टच लॉक + पॉज़/रीज़्यूम
-AI के काम करते समय पेज पर टैप/स्क्रॉल बंद रहते हैं, ताकि गलती से कुछ बदले नहीं। रोकना हो तो **Pause** दबाओ — AI रुक जाता है और पेज खुल जाता है; तुम जो चाहो बदलो, फिर **Play** दबाओ। फिर AI का **पहला काम** होता है — देखना कि तुमने क्या बदला, एक लाइन में बताना, और उसी हिसाब से आगे बढ़ना। तुम्हारी डाली हुई वैल्यू अपने आप नहीं बदलती।
-
-### 🫳 पुल-डाउन गोली (★ · ⟳ · ⛶)
-पेज को ऊपर से नीचे खींचो और पकड़े रहो — ऊपर एक छोटी गोली में तीन आइकन आते हैं: **बुकमार्क · रिफ्रेश · फुलस्क्रीन**। उंगली बाएँ-दाएँ सरकाकर चुनो, छोड़ते ही वही काम हो जाता है। हर टैब, इनकॉग्निटो और हर वर्कस्पेस में।
-
-### 🧭 ब्राउज़र जैसा ब्राउज़र
-- **टैब + वर्कस्पेस:** काम, पढ़ाई, निजी — अलग-अलग वर्कस्पेस, हर एक के अपने टैब और रंग।
-- **इनकॉग्निटो** अलग प्रोफ़ाइल के साथ।
-- **हर टैब का अपना ज़ूम और अपना डेस्कटॉप/मोबाइल मोड।**
-- **फेवरेट (बुकमार्क), हिस्ट्री, डाउनलोड** — सब बिल्ट-इन, बिना किसी सर्वर के।
-- **ऐडब्लॉक + ट्रैकर ब्लॉक** डिफ़ॉल्ट रूप से चालू, साइट-वाइज़ छूट के साथ।
-- **फुलस्क्रीन वीडियो**, मिनि-प्लेयर और क्लीन प्लेयर।
-- **मिनिमाइज़ करने पर काम नहीं रुकता** — ऐप रीसेंट में रहे या स्क्रीन बंद हो, AI काम करता रहता है; रीसेंट से हटाने पर ही रुकता है।
-
-### 🎨 रंग और रूप
-- डार्क और लाइट दोनों थीम, वर्कस्पेस के रंग के हिसाब से बदलते रंग।
-- स्टेटस और नेविगेशन बार पेज के रंग के साथ मिलते हैं — डार्क में सफेद पट्टी नहीं।
-- बॉटम शीट, स्मूद एनिमेशन, 48dp के आरामदायक बटन।
+- Press **Pause** → the run stops, the page unlocks, and you can type, scroll or fix anything by hand.
+- Press **Play** → the AI's **first job** is to check what you changed, say it in one line, and adapt.
+- Values you typed are **never overwritten** on their own.
 
 ---
 
-## 📱 कैसे इंस्टॉल करें
+## 🫳 Pull-down pill
 
-1. **Releases** से नया `.apk` डाउनलोड करो।
-2. फ़ाइल खोलो → "इस सोर्स से इंस्टॉल करने दें" की अनुमति दो।
-3. अगर Google Play Protect रोके — **More details → Install anyway** दबाओ। (यह हर उस ऐप पर आता है जो Play Store से नहीं आया; ऐप में कुछ गड़बड़ नहीं है।)
-4. पुराने वर्ज़न के ऊपर अपडेट करते समय **अनइंस्टॉल मत करो** — डेटा बचा रहेगा।
+Drag the page down from the top and hold. A small pill appears with three icons:
 
-> ज़रूरी: Android 8.0 (API 26) या उससे नया। इंटरनेट की ज़रूरत सिर्फ़ वेबसाइट और AI मॉडल के लिए।
+<div align="center">
 
----
+| ★ | ⟳ | ⛶ |
+|---|---|---|
+| **Bookmark** | **Refresh** | **Fullscreen** |
 
-## 🔐 प्राइवेसी — सीधी बात
+</div>
 
-| क्या | NavAI |
-|---|---|
-| खाता / साइन-इन | नहीं |
-| एनालिटिक्स, क्रैश रिपोर्टिंग | नहीं |
-| विज्ञापन, ट्रैकर | नहीं (और ऐडब्लॉक चालू) |
-| डेटा कहीं भेजना | सिर्फ़ तुम्हारे जोड़े हुए AI मॉडल से, तुम्हारे कहे पर |
-| हिस्ट्री/बुकमार्क/टैब | सिर्फ़ तुम्हारे फोन में |
-| बैंकिंग/UPI/UIDAI ऑटोमेशन | जान-बूझकर बंद |
-| फ़ाइल अपलोड, OTP, कैप्चा, भुगतान | कभी अपने आप नहीं |
-
-AI कुछ भी करता है तो वह तुम्हारे कनेक्टेड मॉडल और तुम्हारे फोन के बीच होता है — बीच में कोई तीसरा सर्वर नहीं।
+Slide left or right to pick one, release to run it. Works in every tab, in incognito and in every workspace.
 
 ---
 
-## 🧱 तकनीक
+## 🧭 A real browser
 
 | | |
 |---|---|
-| भाषा | Kotlin 100% |
-| UI | Jetpack Compose + Material 3 |
-| ब्राउज़र इंजन | Android System WebView |
-| डेटाबेस | Room (फोन में ही) |
-| AI | तुम्हारा अपना MCP कनेक्टर (कोई मॉडल बंडल नहीं) |
-| बिल्ड | GitHub Actions, हस्ताक्षरित रिलीज़ APK |
-| कम से कम | Android 8.0 (API 26) |
+| 🗂 **Tabs and workspaces** | Work, study, personal — separate workspaces, each with its own tabs and colour |
+| 🕶 **Incognito** | A separate profile, nothing saved |
+| 🔍 **Per-tab zoom** | Each tab keeps its own zoom and desktop/mobile mode |
+| ⭐ **Favorites, history, downloads** | All built in, no server involved |
+| 🛡 **Ad and tracker blocking** | On by default, with per-site exceptions |
+| 🎥 **Video** | Fullscreen, mini player and a clean player |
+| 🔋 **Runs while minimised** | The AI keeps working in Recents or with the screen off; it stops when the app is swiped away |
 
 ---
 
-## 🚧 सीमाएँ (ईमानदारी से)
+## 🎨 Look and feel
 
-- **एक्सटेंशन नहीं** — Android System WebView में एक्सटेंशन का सिस्टम ही नहीं है (Chrome for Android में भी नहीं)। उसकी जगह **userscripts** और बिल्ट-इन फ़ीचर्स हैं।
-- **Play Protect की चेतावनी** हर गैर-Play ऐप पर आती है — यह हमारे हाथ में नहीं।
-- **कुछ सरकारी पोर्टल** अपना ऐप थोपते हैं या सर्टिफ़िकेट चेन अधूरी रखते हैं — ऐसी जगह साफ़ संदेश दिखता है, चुप्पी नहीं।
-- **AI की गुणवत्ता** तुम्हारे जोड़े हुए मॉडल पर निर्भर है।
-- **कोई क्लाउड सिंक नहीं** — डेटा फोन में; फोन बदला तो मैन्युअल बैकअप।
+- Dark and light themes, with colours that follow the active workspace.
+- Status and navigation bars follow the page colour — **no white bar in dark mode**.
+- Bottom sheets, smooth animation and comfortable 48dp touch targets.
 
 ---
 
-## 🗺️ आगे क्या
+## 📱 Install
 
-- [ ] पेज का **अनुवाद** (फोन में ही, भारतीय भाषाओं में — बिना पेज किसी को भेजे)
-- [ ] **रीडर मोड** (साफ़ पढ़ने वाला व्यू)
-- [ ] **असली पेज ज़ूम** (सिर्फ़ टेक्स्ट नहीं, पूरा पेज — हर साइट का ज़ूम याद)
-- [ ] पेज-एक्शन **बॉटम शीट** (फ़ेवरेट, हिस्ट्री, डाउनलोड, वर्कस्पेस, सेटिंग, साइट पंक्ति, ज़ूम, फाइंड, डेस्कटॉप/मोबाइल)
-- [ ] AI टूल की संख्या और बढ़ाना
+1. Download the latest `.apk` from **Releases**.
+2. Open the file and allow *install from this source*.
+3. If Google Play Protect warns you, tap **More details → Install anyway**. That warning appears for every app that does not come from the Play Store — nothing is wrong with the app.
+4. When updating, install **over** the old version. Do not uninstall, or your data goes with it.
 
----
-
-## 👤 बनाने वाला
-
-**Pravej Ahmad** — भारत
-
-NavAI Browser एक व्यक्तिगत, निजी प्रोजेक्ट है। इसे भारतीय यूज़र के लिए, भारतीय भाषाओं में, ₹0 बजट में बनाया गया है — Play Store, Firebase, किसी paid API के बिना।
+> **Requires:** Android 8.0 (API 26) or newer. Internet is needed only for websites and your AI model.
 
 ---
 
-## ⚖️ लाइसेंस और कॉपीराइट
+## 🔐 Privacy, plainly
+
+<div align="center">
+
+| | NavAI |
+|---|---|
+| Account / sign-in | ❌ None |
+| Analytics, crash reporting | ❌ None |
+| Ads, trackers | ❌ None (and blocking is on) |
+| Data leaving the device | ✅ Only to the AI model you connected, when you ask |
+| History / bookmarks / tabs | 📱 On your phone only |
+| Banking / UPI / UIDAI automation | 🚫 Deliberately refused |
+| File uploads, OTP, CAPTCHA, payments | 🚫 Never automatic |
+
+</div>
+
+Anything the AI does happens between your connected model and your phone. There is no third server in the middle.
+
+---
+
+## 🧱 Under the hood
+
+| | |
+|---|---|
+| **Language** | 100% Kotlin |
+| **UI** | Jetpack Compose + Material 3 |
+| **Engine** | Android System WebView |
+| **Database** | Room, on device |
+| **AI** | Your own MCP connector — no model bundled |
+| **Build** | GitHub Actions, signed release APK |
+| **Minimum** | Android 8.0 (API 26) |
+
+---
+
+## 🚧 Known limitations
+
+- **No browser extensions** — Android System WebView has no extension system at all (neither does Chrome for Android). Userscripts and the built-in features cover much of the same ground.
+- **Play Protect warning** — appears for every app installed outside the Play Store; the app cannot remove it.
+- **Some government portals** push their own app or serve an incomplete certificate chain; you get a clear message there, never silence.
+- **AI quality** depends entirely on the model you connect.
+- **No cloud sync** — data lives on the phone; back it up before changing devices.
+
+---
+
+## 🗺️ Roadmap
+
+- [ ] **Page translation** on device, in Indian languages, without sending the page anywhere
+- [ ] **Reader mode** — a clean, readable view
+- [ ] **True page zoom** — the whole page, remembered per site
+- [ ] A **page-actions bottom sheet** — favorites, history, downloads, workspaces, settings, site row, zoom, find, desktop/mobile
+- [ ] More AI tools
+
+---
+
+<div align="center">
+
+## 👤 Author
+
+**Pravej Ahmad** — India
+
+NavAI Browser is a personal, private project, built for Indian users, in Indian languages, on a ₹0 budget — without Play Store, Firebase or any paid API.
+
+<br/>
+
+## ⚖️ License
 
 **© 2026 Pravej Ahmad (NavAI). All rights reserved.**
 
-यह प्रोजेक्ट proprietary और confidential है। इसका कोड, दस्तावेज़, एसेट या उससे बना कोई भी हिस्सा — कॉपी करना, बदलना, बाँटना, बेचना या किसी और काम में लगाना — कॉपीराइट धारक की **लिखित अनुमति के बिना मना है**। यह रिपॉज़िटरी देखने या क्लोन करने से कोई लाइसेंस नहीं मिलता। विस्तृत शर्तें [LICENSE](LICENSE) में हैं।
+This project is **proprietary and confidential**. No part of it — source code, documentation, assets or any derivative work — may be copied, modified, distributed, sold or reused in any form without the prior written permission of the copyright holder. Viewing or cloning this repository grants no licence.
 
-तीसरे पक्ष के घटक (AndroidX, Kotlin, Jetpack Compose, Android System WebView आदि) अपने-अपने लाइसेंस के अधीन हैं।
+Full terms: **[LICENSE](LICENSE)** · [Contributing](CONTRIBUTING.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Security](SECURITY.md)
 
----
+<br/>
 
-<p align="center">
-  <b>NavAI Browser</b> — भारत के लिए, भारत में बना 🇮🇳<br/>
-  <sub>Hindi-first · AI-native · Zero telemetry · ₹0 forever</sub>
-</p>
+**NavAI Browser** — built for India, built in India 🇮🇳
+
+<sub>Hindi-first · AI-native · Zero telemetry · ₹0 forever</sub>
+
+</div>
+
