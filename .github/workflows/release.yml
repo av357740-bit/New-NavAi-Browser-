@@ -16,19 +16,22 @@ jobs:
 
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v7
+        uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: Set up JDK 23
-        uses: actions/setup-java@v6
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: '23'
+          java-version: '17'
           cache: 'gradle'
 
       - name: Validate Gradle Wrapper
-        uses: gradle/actions/wrapper-validation@v6
+        uses: gradle/actions/wrapper-validation@v3
+
+      - name: Run Guardrails & Room Migration Gate
+        run: bash tools/guardrails.sh
 
       - name: Run Test Suite
         run: bash ./gradlew testDebugUnitTest --no-daemon
@@ -36,78 +39,112 @@ jobs:
       - name: Build Release APK and AAB
         run: bash ./gradlew assembleRelease bundleRelease --no-daemon
 
-      - name: Locate Android apksigner
+      - name: Locate Android Build Tools
         run: |
-          APKSIGNER_BIN=$(find "${ANDROID_HOME}/build-tools" -name apksigner \
-            | sort -V | tail -n 1)
-          if [ -z "$APKSIGNER_BIN" ]; then
-            echo "Error: apksigner not found under ${ANDROID_HOME}/build-tools"
+          BUILD_TOOLS_DIR=$(find "${ANDROID_HOME}/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)
+          if [ -z "$BUILD_TOOLS_DIR" ]; then
+            echo "Error: build-tools not found under ${ANDROID_HOME}/build-tools"
             exit 1
           fi
-          echo "Using apksigner: $APKSIGNER_BIN"
-          echo "APKSIGNER_BIN=${APKSIGNER_BIN}" >> $GITHUB_ENV
+          echo "APKSIGNER_BIN=${BUILD_TOOLS_DIR}/apksigner" >> "$GITHUB_ENV"
+          echo "AAPT_BIN=${BUILD_TOOLS_DIR}/aapt" >> "$GITHUB_ENV"
 
-      - name: Sign Release APK and AAB
+      - name: Sign & Verify Release APK and AAB (v1+v2+v3)
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          EXPECTED_CERT_SHA256: ${{ secrets.EXPECTED_CERT_SHA256 }}
         run: |
-          RAW_APK=$(find app/build/outputs/apk/release -name '*.apk' | head -1)
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::Release signing secrets are required. Refusing to sign with a throwaway key."
+            exit 1
+          fi
+
+          RAW_APK=$(find app/build/outputs/apk/release -name '*universal*.apk' | head -1)
+          if [ -z "$RAW_APK" ]; then
+            RAW_APK=$(find app/build/outputs/apk/release -name '*.apk' | head -1)
+          fi
           if [ -z "$RAW_APK" ]; then
             echo "Error: Release APK not found!"
             exit 1
           fi
-          echo "Found raw APK: $RAW_APK"
+          VERSION_CODE=$(grep -E 'versionCode\s*=\s*[0-9]+' app/build.gradle.kts | head -1 | grep -oE '[0-9]+')
+          RELEASE_APK="navai-browser-${VERSION_CODE}.apk"
+          RELEASE_AAB="navai-browser-${VERSION_CODE}.aab"
 
-          TAG_NAME="${{ github.ref_name }}"
-          RELEASE_APK="prosto.apk"
-
-          if [ -z "$KEYSTORE_BASE64" ]; then
-            echo "::error::KEYSTORE_BASE64 is not configured."
-            echo "::error::Refusing to sign with a throwaway key."
-            echo "::error::Every release must use the same key, otherwise"
-            echo "::error::Android refuses the in-place update."
-            exit 1
-          fi
-
-          echo "Signing with repository secret keystore..."
           echo "$KEYSTORE_BASE64" | base64 -d > release.jks
           "$APKSIGNER_BIN" sign --ks release.jks \
             --ks-key-alias "$KEY_ALIAS" \
             --ks-pass "pass:$KEYSTORE_PASSWORD" \
             --key-pass "pass:$KEY_PASSWORD" \
+            --v1-signing-enabled true \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
             --out "$RELEASE_APK" \
             "$RAW_APK"
 
-          # Google Play takes an app bundle, which is signed as a JAR.
           jarsigner -keystore release.jks \
             -storepass:env KEYSTORE_PASSWORD \
             -keypass:env KEY_PASSWORD \
-            -signedjar prosto.aab \
+            -signedjar "$RELEASE_AAB" \
             app/build/outputs/bundle/release/app-release.aab "$KEY_ALIAS"
           rm -f release.jks
 
-          echo "Verifying APK signature..."
-          "$APKSIGNER_BIN" verify --verbose "$RELEASE_APK"
-          jarsigner -verify prosto.aab | grep "jar verified"
+          VERIFY_OUT=$("$APKSIGNER_BIN" verify --verbose --print-certs "$RELEASE_APK")
+          echo "$VERIFY_OUT"
+          echo "$VERIFY_OUT" | grep -q "Verified using v2 scheme (APK Signature Scheme v2): true"
+          echo "$VERIFY_OUT" | grep -q "Verified using v3 scheme (APK Signature Scheme v3): true"
+          if echo "$VERIFY_OUT" | grep -q "CN=Android Debug"; then
+            echo "::error::Release APK must not be signed with Android Debug key!"
+            exit 1
+          fi
+          if [ -n "${EXPECTED_CERT_SHA256:-}" ]; then
+            NORM_EXPECTED=$(echo "$EXPECTED_CERT_SHA256" | tr -d ':' | tr '[:upper:]' '[:lower:]')
+            ACTUAL_SHA=$(echo "$VERIFY_OUT" | grep -i "Signer #1 certificate SHA-256 digest:" | head -1 | awk '{print tolower($NF)}')
+            if [ "$ACTUAL_SHA" != "$NORM_EXPECTED" ]; then
+              echo "::error::Certificate SHA-256 mismatch! actual=$ACTUAL_SHA expected=$NORM_EXPECTED"
+              exit 1
+            fi
+          fi
 
-          echo "RELEASE_APK=$RELEASE_APK" >> $GITHUB_ENV
+          BADGING=$("$AAPT_BIN" dump badging "$RELEASE_APK")
+          echo "$BADGING" | grep -q "package: name='com.navai.browser'"
+          if echo "$BADGING" | grep -q "application-debuggable"; then
+            echo "::error::Release APK must not be debuggable!"
+            exit 1
+          fi
+          PERMS=$("$AAPT_BIN" dump permissions "$RELEASE_APK")
+          if echo "$PERMS" | grep -qE "RECEIVE_SMS|READ_SMS|BIND_NOTIFICATIONS|BIND_NOTIFICATION_LISTENER_SERVICE|ACCESSIBILITY"; then
+            echo "::error::Restricted Play Protect permission detected!"
+            exit 1
+          fi
+
+          jarsigner -verify "$RELEASE_AAB" | grep "jar verified"
+          echo "RELEASE_APK=$RELEASE_APK" >> "$GITHUB_ENV"
+          echo "RELEASE_AAB=$RELEASE_AAB" >> "$GITHUB_ENV"
 
       - name: Generate SHA-256 Checksum
         run: |
           sha256sum "$RELEASE_APK" > checksums.txt
           cat checksums.txt
 
-      # For the manual upload to Play Console; not a download for users.
-      - name: Upload Play bundle
-        uses: actions/upload-artifact@v7
+      - name: Upload R8 Mapping (private retention)
+        uses: actions/upload-artifact@v4
         with:
-          name: prosto-aab
-          path: prosto.aab
+          name: navai-release-mapping
+          path: app/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: warn
+          retention-days: 90
+
+      - name: Upload Play bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: navai-aab
+          path: ${{ env.RELEASE_AAB }}
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v3
