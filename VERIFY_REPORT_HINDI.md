@@ -95,13 +95,67 @@
 
 ---
 
-## 5. इस सत्यापन राउंड में बदली गईं फ़ाइलें
+## 5. लाइव Cloudflare ब्रिज v1.4.0 वायर प्रोटोकॉल जाँच (2026-12-20T00:41Z)
 
+Node.js (v22 native `WebSocket`) से अस्थायी `navai-e2e-*` डिवाइस पर **असली लाइव ब्रिज** (`https://navai-browser.av357740.workers.dev`) के साथ जांच करने पर **5 असली प्रोटोकॉल बग** पकड़े और ठीक किए गए:
+
+1. **`callId` बनाम `id`:** लाइव ब्रिज `{"type":"tool_call","callId":"...","name":"navai_get_clock_and_locale","arguments":{}}` भेजता है — `AiToolRouter.kt` अब `callId` पढ़ता है।
+2. **`navai_*` टूल नाम:** सभी 32 लाइव नाम `navai_...` snake_case में आते हैं — `AiToolRegistry.lookup` अब `navai_` हटाकर `_` को `-` में बदलता है (32/32 मैच)।
+3. **जवाब फ़ॉर्मैट:** ब्रिज JSON-RPC अनदेखा करता है; केवल **`{"type":"tool_result","callId":"...","result":{...}}`** से `HTTP 200` मिलता है (`AiToolExecutor.kt`)।
+4. **एरर फ़ॉर्मैट:** नेस्टेड `error: {code, message}` पर ब्रिज timeout करता था; केवल स्ट्रिंग `"error": "$code: $message"` स्वीकार होती है (`AiToolExecutor.kt`)।
+5. **Heartbeat से खुद सॉकेट कट रहा था:** ब्रिज `{"type":"heartbeat"}` का जवाब नहीं देता, इसलिए हमारा ही watchdog 45s पर `Stale` और 75s पर `cancel()` कर देता था! अब **`{"type":"ping"}`** भेजा जाता है जिसका ब्रिज **59ms में `{"type":"pong"}`** जवाब देता है (`AiBridgeClient.kt`)। साथ ही `AiBridgeHttp.kt` अब `"status":"ACTIVE"` भी पढ़ता है।
+
+**लाइव वायर प्रमाण (अस्थायी डिवाइस, टेस्ट के बाद `DELETE` किया गया):**
+- `CREATE`: `201 status=ACTIVE`
+- `HANDSHAKE`: `bridge_connected navai-v1.4.0`
+- `PING -> PONG`: `59 ms`
+- `get-clock-and-locale`: **`HTTP 200` in `217 ms`**
+- Error reply: **`HTTP 200` in `215 ms`** (कोई 40s hang नहीं)
+- `HEALTH`: `online: true, socketState: "connected", totalCalls: 2, drops: 0, avgLatencyMs: 100`
+- `REVOKE` + दोबारा इस्तेमाल: `TERMINATED` और **`HTTP 401 authorization_required (terminatedForever: true)`**
+
+**अभी भी जो बाकी है (ईमानदार स्थिति):**
+- ये सुधार **कोड और लाइव वायर प्रोटोकॉल में पास** हो चुके हैं, पर **आपके फ़ोन पर अभी पुराना APK इंस्टॉल है**। GitHub Actions से नया APK बनाकर फ़ोन पर इंस्टॉल करने के बाद ही फ़ोन का असली कनेक्शन व 32 टूल चलेंगे।
+- **बैकग्राउंड में सॉकेट ज़िंदा रखने के लिए Foreground Service** अभी नहीं जोड़ी गई है — इसलिए जब आप दूसरे ऐप (जैसे AI चैट) पर स्विच करते हैं, Android बैटरी सेवर सॉकेट को काट सकता है। अभी NavAI को खुला/recent रखें।
+
+---
+
+## 6. दोबारा पूर्ण सत्यापन + सख़्त Connected AI लिस्ट + असली GIF WebP ग्लो (2026-12-20T00:57Z)
+
+1. **पकड़े और ठीक किए गए 3 और असली बग:**
+   - **`AiToolExecutor.kt` (`"ok": false` मिसिंग था):** लाइव री-वेरिफिकेशन में पाया कि बिना `"ok": false` के Cloudflare Bridge v1.4.0 एरर स्ट्रिंग निगलकर `HTTP 200 {"ok":true}` लौटा रहा था। अब `sendError` में `.put("ok", false)` जुड़ने के बाद लाइव **`502 {"ok":false,"offline":false,"tool":"navai_list_tabs","error":"unsupported_tool: Unknown tool: test"}`** लौटा।
+   - **`AiConnectorStore.kt` (`touchActiveLastUsed`):** पहले किसी भी गैर-टूल फ्रेम पर `touchActiveLastUsed()` कॉल हो जाता था। अब यह केवल तभी चलता है जब `AiToolRouter.handle(frame)` `true` लौटाए।
+   - **सख़्त Connected AI लिस्ट (`AiToolRouter.kt`, `AiConnectorStore.kt`, `AiFormAssistantSheet.kt`, `SettingsAiConnectorCard.kt`, `SettingsAiSection.kt`):** पहले `AiFormAssistantSheet` हर गैर-revoked कनेक्टर दिखा रहा था चाहे वह offline/pending हो। अब **`verifiedConnectorKeys` (RAM-only)** ट्रैक होता है (असली `tool_call` के `connectorId` या सफल `Test connection` से) और **"Connected AI"** लिस्ट व हरा बिंदु **केवल तभी** दिखता है जब कनेक्टर वास्तव में लाइव कनेक्टेड हो और काम कर रहा हो (`ConnectedIdle`/`Working` + `ACTIVE` + `enabled` + verified)। डिस्कनेक्ट/`Stale`/disable/revoke होते ही तुरंत हट जाता है।
+2. **असली GIF से बना बॉटम वर्किंग-टाइम ग्लो (`app/src/main/res/raw/navai_working_glow.webp`, `AiConnectedGlow.kt`):**
+   - यूज़र के भेजे गए GIF (`347×684`, `129 frames`, `5800 ms`) से बिना बेज़ल और बिना काले बैकग्राउंड के केवल नीचे की इलेक्ट्रिक ब्लू प्लाज़्मा वेव क्रॉप कर **`216×65` 8-bit अल्फा Animated WebP (`576 KB`)** तैयार किया गया।
+   - **40% धीमी स्पीड:** सभी 129 `ANMF` फ्रेम delays को सटीक `0.60x` स्पीड पर पैच किया गया (`5800 ms` → **`9667 ms`**, `SPEED_FACTOR = 0.60`)।
+   - **20% फेड:** `WORKING_GLOW_ALPHA = 0.80f` (80% opacity)।
+   - **केवल वर्किंग टाइम:** `AiSessionState.Working` पर ही `navigationBarsPadding()` के ऊपर बॉटम में दिखता है; idle/disconnected/connecting/stale पर बिल्कुल नहीं दिखता।
+   - **ईमानदार सीमा:** Android 9+ (`API 28+`) पर `AnimatedImageDrawable` से असली WebP फ्रेम चलते हैं। Android 8.0–8.1 (`API 26–27`) पर `AnimatedImageDrawable` उपलब्ध नहीं है, इसलिए वहाँ सुरक्षित हल्का cyan बॉटम लाइन फ़ॉलबैक चलता है।
+3. **ताज़ा लाइव व स्टैटिक प्रमाण:**
+   - `CREATE`: `201 status=ACTIVE` | `HANDSHAKE`: `bridge_connected` | `PING->PONG`: `47 ms`
+   - `SUCCESS_CALL`: `200 in 156 ms (connectorIdMatched=true)`
+   - `ERROR_CALL_OK_FALSE`: `502 {"ok":false,"offline":false,"tool":"navai_list_tabs","error":"unsupported_tool: Unknown tool: test"}`
+   - `OPENAPI_MATCH`: `32 / 32` (`EXACT_32_MATCH: true`)
+   - `DELETE`: `200 TERMINATED` | `REUSE_REVOKED`: `401 authorization_required`
+   - `check_invariants.py`: **ALL 23 PASS** | `file_size_ratchet.py`: **PASS** (`AiConnectorStore.kt` = `488` lines)
+
+---
+
+## 7. इस सत्यापन राउंड में बदली / जोड़ी गईं फ़ाइलें
+
+- `app/src/main/res/raw/navai_working_glow.webp` *(नई फ़ाइल)*
+- `app/src/main/java/com/navai/browser/ui/effects/AiConnectedGlow.kt`
+- `app/src/main/java/com/jestk/browser/ai/AiBridgeClient.kt`
 - `app/src/main/java/com/jestk/browser/ai/AiToolExecutor.kt`
-- `app/src/main/java/com/jestk/browser/ai/tools/AiSystemAndPlanTools.kt`
-- `app/src/main/java/com/jestk/browser/ai/tools/AiReadAndExtractTools.kt`
-- `app/src/main/java/com/jestk/browser/ai/tools/AiNavAndTabTools.kt`
+- `app/src/main/java/com/jestk/browser/ai/AiToolRouter.kt`
 - `app/src/main/java/com/jestk/browser/ai/AiConnectorStore.kt`
+- `app/src/main/java/com/jestk/browser/ui/overlays/AiFormAssistantSheet.kt`
+- `app/src/main/java/com/jestk/browser/ui/screens/SettingsAiConnectorCard.kt`
+- `app/src/main/java/com/jestk/browser/ui/screens/SettingsAiSection.kt`
+- `app/src/main/res/values/strings.xml`
+- `app/src/main/res/values-ru/strings.xml`
 - `VERIFY_REPORT_HINDI.md`
 - `MISTAKES_LOG.md`
 - `WORKLOG.md`
+
