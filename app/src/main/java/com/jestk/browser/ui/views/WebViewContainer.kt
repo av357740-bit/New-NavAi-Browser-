@@ -298,6 +298,7 @@ private fun rememberSiteBackgroundBrush(
     val isHomeOrNeutral = uiState.isHome ||
         uiState.isSettingsVisible ||
         uiState.isDownloadsVisible ||
+        uiState.isFavoritesVisible ||
         uiState.shownCertificateError != null
 
     val resolvedColors = DynamicBarColors.resolve(

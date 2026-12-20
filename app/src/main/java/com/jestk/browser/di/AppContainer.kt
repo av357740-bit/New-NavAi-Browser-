@@ -16,6 +16,7 @@ import com.jestk.browser.data.repository.SettingsRepositoryImpl
 import com.jestk.browser.data.repository.SharedPrefsDomainGroupDismissalStore
 import com.jestk.browser.data.repository.SharedPrefsSitePermissionStore
 import com.jestk.browser.data.repository.SiteAllowlistRepositoryImpl
+import com.jestk.browser.data.repository.SiteZoomRepositoryImpl
 import com.jestk.browser.data.repository.UserScriptRepositoryImpl
 import com.jestk.browser.data.repository.TabFolderRepositoryImpl
 import com.jestk.browser.data.repository.TabRepositoryImpl
@@ -26,6 +27,7 @@ import com.jestk.browser.domain.repository.HistoryRepository
 import com.jestk.browser.domain.repository.SearchEngineRepository
 import com.jestk.browser.domain.repository.SettingsRepository
 import com.jestk.browser.domain.repository.SiteAllowlistRepository
+import com.jestk.browser.domain.repository.SiteZoomRepository
 import com.jestk.browser.engine.adblock.FilterListControls
 import com.jestk.browser.domain.repository.TabFolderRepository
 import com.jestk.browser.domain.repository.TabRepository
@@ -46,6 +48,7 @@ interface AppContainer {
     val workspaceRepository: WorkspaceRepository
     val siteAllowlistRepository: SiteAllowlistRepository
     val siteDesktopModeRepository: com.jestk.browser.domain.repository.SiteDesktopModeRepository
+    val siteZoomRepository: SiteZoomRepository
     val userScriptRepository: UserScriptRepository
     val historyRepository: HistoryRepository
     val favoriteRepository: FavoriteRepository
@@ -111,6 +114,10 @@ class DefaultAppContainer(
 
     override val siteDesktopModeRepository: com.jestk.browser.domain.repository.SiteDesktopModeRepository by lazy {
         com.jestk.browser.data.repository.SiteDesktopModeRepositoryImpl(database.siteDesktopModeDao())
+    }
+
+    override val siteZoomRepository: SiteZoomRepository by lazy {
+        SiteZoomRepositoryImpl(database.siteZoomDao())
     }
 
     override val userScriptRepository: UserScriptRepository by lazy {

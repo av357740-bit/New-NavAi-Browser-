@@ -10,8 +10,12 @@ import com.jestk.browser.domain.model.DockLayout
 import com.jestk.browser.domain.model.BrowserSettings
 import com.jestk.browser.domain.model.DockOptions
 import com.jestk.browser.domain.model.SearchEngine
+import com.jestk.browser.domain.model.SiteZoomPolicy
 import com.jestk.browser.domain.model.ThemeMode
 import com.jestk.browser.domain.repository.SettingsRepository
+import com.jestk.browser.engine.reader.ReaderPolicy
+import com.jestk.browser.engine.reader.ReaderTheme
+import com.jestk.browser.engine.translate.TranslateLanguages
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -27,13 +31,17 @@ class SettingsRepositoryImpl(
     override fun getSettings(): Flow<BrowserSettings> =
         settingDao
             .getAllSettingsFlow()
-            .onStart { migrateCleanPlayerOnce() }
+            .onStart {
+                migrateCleanPlayerOnce()
+                migrateDockLayoutDefaultOnce()
+            }
             .map { list -> list.toBrowserSettings() }
             .flowOn(ioDispatcher)
 
     override suspend fun getCurrentSettings(): BrowserSettings =
         withContext(ioDispatcher) {
             migrateCleanPlayerOnce()
+            migrateDockLayoutDefaultOnce()
             settingDao.getAllSettings().toBrowserSettings()
         }
 
@@ -42,6 +50,15 @@ class SettingsRepositoryImpl(
         if (settingDao.getSetting(SettingKeys.CLEAN_PLAYER_FORCED_OFF_V1) == "1") return
         settingDao.setSetting(SettingEntity(SettingKeys.CLEAN_YOUTUBE_PLAYER_ENABLED, "false"))
         settingDao.setSetting(SettingEntity(SettingKeys.CLEAN_PLAYER_FORCED_OFF_V1, "1"))
+    }
+
+    /** One-time default update: new installs without a saved dock layout start at DOCK_TOP. */
+    private suspend fun migrateDockLayoutDefaultOnce() {
+        if (settingDao.getSetting(SettingKeys.DOCK_LAYOUT_DEFAULT_TOP_V1) == "1") return
+        if (settingDao.getSetting(SettingKeys.DOCK_LAYOUT) == null) {
+            settingDao.setSetting(SettingEntity(SettingKeys.DOCK_LAYOUT, DockLayout.DOCK_TOP.name))
+        }
+        settingDao.setSetting(SettingEntity(SettingKeys.DOCK_LAYOUT_DEFAULT_TOP_V1, "1"))
     }
 
     override suspend fun setThemeMode(mode: ThemeMode) =
@@ -161,6 +178,41 @@ class SettingsRepositoryImpl(
     override suspend fun setDockSwipeCount(count: Int) =
         withContext(ioDispatcher) {
             settingDao.setSetting(SettingEntity(SettingKeys.DOCK_SWIPE_COUNT, count.toString()))
+        }
+
+    override suspend fun setTranslateTargetLang(langCode: String) =
+        withContext(ioDispatcher) {
+            val clean = TranslateLanguages.normalizeCode(langCode).ifEmpty { TranslateLanguages.DEFAULT_TARGET }
+            settingDao.setSetting(SettingEntity(SettingKeys.TRANSLATE_TARGET_LANG, clean))
+        }
+
+    override suspend fun setTranslateNeverSites(sites: Set<String>) =
+        withContext(ioDispatcher) {
+            settingDao.setSetting(SettingEntity(SettingKeys.TRANSLATE_NEVER_SITES, serializeSiteSet(sites)))
+        }
+
+    override suspend fun setTranslateNeverLangs(langs: Set<String>) =
+        withContext(ioDispatcher) {
+            settingDao.setSetting(SettingEntity(SettingKeys.TRANSLATE_NEVER_LANGS, serializeSiteSet(langs)))
+        }
+
+    override suspend fun setReaderTheme(theme: ReaderTheme) =
+        withContext(ioDispatcher) {
+            settingDao.setSetting(SettingEntity(SettingKeys.READER_THEME, theme.name))
+        }
+
+    override suspend fun setReaderFontPercent(percent: Int) =
+        withContext(ioDispatcher) {
+            settingDao.setSetting(
+                SettingEntity(SettingKeys.READER_FONT_PERCENT, ReaderPolicy.clampFontPercent(percent).toString()),
+            )
+        }
+
+    override suspend fun setDefaultPageZoomPercent(percent: Int) =
+        withContext(ioDispatcher) {
+            settingDao.setSetting(
+                SettingEntity(SettingKeys.DEFAULT_PAGE_ZOOM_PERCENT, SiteZoomPolicy.clamp(percent).toString()),
+            )
         }
 
     override fun getBlockedAdsCount(): Flow<Long> =

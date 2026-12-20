@@ -13,11 +13,15 @@ import com.jestk.browser.domain.model.DockOptions
 import com.jestk.browser.domain.model.FavoriteItem
 import com.jestk.browser.domain.model.HistoryItem
 import com.jestk.browser.domain.model.SearchEngine
+import com.jestk.browser.domain.model.SiteZoomPolicy
 import com.jestk.browser.domain.model.Tab
 import com.jestk.browser.domain.model.TabFolder
 import com.jestk.browser.domain.model.ThemeMode
 import com.jestk.browser.domain.model.WebPrefs
 import com.jestk.browser.domain.model.Workspace
+import com.jestk.browser.engine.reader.ReaderPolicy
+import com.jestk.browser.engine.reader.ReaderTheme
+import com.jestk.browser.engine.translate.TranslateLanguages
 
 fun TabEntity.toDomain(): Tab =
     Tab(
@@ -211,7 +215,7 @@ fun List<SettingEntity>.toBrowserSettings(): BrowserSettings {
         isBackgroundPlaybackEnabled = isBackgroundPlaybackEnabled,
         isAskBeforeDownloadEnabled = isAskBeforeDownloadEnabled,
         festiveThemeChoice = festiveThemeChoice,
-        dockLayout = DockLayout.entries.firstOrNull { it.name == map[SettingKeys.DOCK_LAYOUT] } ?: DockLayout.TAB_PILL,
+        dockLayout = DockLayout.entries.firstOrNull { it.name == map[SettingKeys.DOCK_LAYOUT] } ?: DockLayout.DOCK_TOP,
         dockOptions =
             DockOptions(
                 showSearchButton = map[SettingKeys.DOCK_SEARCH_BUTTON_ENABLED]?.toBooleanStrictOrNull() ?: true,
@@ -219,6 +223,23 @@ fun List<SettingEntity>.toBrowserSettings(): BrowserSettings {
                 showAddress = map[SettingKeys.DOCK_ADDRESS_ENABLED]?.toBooleanStrictOrNull() ?: false,
             ),
         dockSwipeCount = map[SettingKeys.DOCK_SWIPE_COUNT]?.toIntOrNull() ?: 0,
+        translateTargetLang =
+            TranslateLanguages.normalizeCode(map[SettingKeys.TRANSLATE_TARGET_LANG])
+                .ifEmpty { TranslateLanguages.DEFAULT_TARGET },
+        translateNeverSites = parseSiteSet(map[SettingKeys.TRANSLATE_NEVER_SITES]),
+        translateNeverLangs = parseSiteSet(map[SettingKeys.TRANSLATE_NEVER_LANGS]),
+        readerTheme =
+            map[SettingKeys.READER_THEME]?.let { raw ->
+                runCatching { ReaderTheme.valueOf(raw) }.getOrDefault(ReaderTheme.LIGHT)
+            } ?: ReaderTheme.LIGHT,
+        readerFontPercent =
+            ReaderPolicy.clampFontPercent(
+                map[SettingKeys.READER_FONT_PERCENT]?.toIntOrNull() ?: ReaderPolicy.DEFAULT_FONT_PERCENT,
+            ),
+        defaultPageZoomPercent =
+            SiteZoomPolicy.clamp(
+                map[SettingKeys.DEFAULT_PAGE_ZOOM_PERCENT]?.toIntOrNull() ?: SiteZoomPolicy.DEFAULT_PERCENT,
+            ),
         isLoaded = true,
     )
 }

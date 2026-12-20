@@ -2,7 +2,11 @@ package com.jestk.browser.ui.viewmodel.events
 
 import android.util.Log
 import com.jestk.browser.domain.model.FeedbackPromptState
+import com.jestk.browser.domain.model.SiteZoomPolicy
 import com.jestk.browser.domain.repository.SettingsRepository
+import com.jestk.browser.engine.SiteZoomStore
+import com.jestk.browser.engine.reader.ReaderPolicy
+import com.jestk.browser.engine.translate.TranslateLanguages
 import com.jestk.browser.ui.viewmodel.BackupEvent
 import com.jestk.browser.ui.viewmodel.BrowserUiEvent
 import com.jestk.browser.ui.viewmodel.HomeUiEvent
@@ -11,6 +15,7 @@ import com.jestk.browser.ui.viewmodel.ConfirmDownloadPrompt
 import com.jestk.browser.ui.viewmodel.ConfirmDuplicateDownload
 import com.jestk.browser.ui.viewmodel.DismissDownloadPrompt
 import com.jestk.browser.ui.viewmodel.SetAskBeforeDownloadEnabled
+import com.jestk.browser.ui.viewmodel.SetDefaultPageZoomPercent
 import com.jestk.browser.ui.viewmodel.DismissDownloadFailure
 import com.jestk.browser.ui.viewmodel.DismissDuplicateDownload
 import com.jestk.browser.ui.viewmodel.DismissOpenInAppExclusionPrompt
@@ -24,7 +29,12 @@ import com.jestk.browser.ui.viewmodel.SetDockLayout
 import com.jestk.browser.ui.viewmodel.DockSwipeOpened
 import com.jestk.browser.ui.viewmodel.SetDockOptions
 import com.jestk.browser.ui.viewmodel.SetFestiveThemeEnabled
+import com.jestk.browser.ui.viewmodel.SetReaderFontPercent
+import com.jestk.browser.ui.viewmodel.SetReaderTheme
+import com.jestk.browser.ui.viewmodel.SetTranslateTargetLang
 import com.jestk.browser.ui.viewmodel.SettingsUiEvent
+import com.jestk.browser.ui.viewmodel.ToggleTranslateNeverLang
+import com.jestk.browser.ui.viewmodel.ToggleTranslateNeverSite
 import com.jestk.browser.ui.viewmodel.UserScriptEvent
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -261,6 +271,54 @@ internal class SettingsEventHandler(
 
             is BrowserUiEvent.UpdateDefaultBrowserStatus -> {
                 updateDefaultBrowserStatus(event.isDefault)
+            }
+
+            is SetTranslateTargetLang -> {
+                val clean = TranslateLanguages.normalizeCode(event.langCode).ifEmpty { TranslateLanguages.DEFAULT_TARGET }
+                updateUiState { it.copy(settings = it.settings.copy(translateTargetLang = clean)) }
+                scope.launch(ioDispatcher) { settingsRepository.setTranslateTargetLang(clean) }
+            }
+
+            is ToggleTranslateNeverSite -> {
+                val host = event.host.trim().lowercase().trimEnd('.')
+                if (host.isNotEmpty()) {
+                    var updated = emptySet<String>()
+                    updateUiState {
+                        updated = if (event.never) it.settings.translateNeverSites + host else it.settings.translateNeverSites - host
+                        it.copy(settings = it.settings.copy(translateNeverSites = updated))
+                    }
+                    scope.launch(ioDispatcher) { settingsRepository.setTranslateNeverSites(updated) }
+                }
+            }
+
+            is ToggleTranslateNeverLang -> {
+                val lang = TranslateLanguages.normalizeCode(event.langCode)
+                if (lang.isNotEmpty()) {
+                    var updated = emptySet<String>()
+                    updateUiState {
+                        updated = if (event.never) it.settings.translateNeverLangs + lang else it.settings.translateNeverLangs - lang
+                        it.copy(settings = it.settings.copy(translateNeverLangs = updated))
+                    }
+                    scope.launch(ioDispatcher) { settingsRepository.setTranslateNeverLangs(updated) }
+                }
+            }
+
+            is SetReaderTheme -> {
+                updateUiState { it.copy(settings = it.settings.copy(readerTheme = event.theme)) }
+                scope.launch(ioDispatcher) { settingsRepository.setReaderTheme(event.theme) }
+            }
+
+            is SetReaderFontPercent -> {
+                val clamped = ReaderPolicy.clampFontPercent(event.percent)
+                updateUiState { it.copy(settings = it.settings.copy(readerFontPercent = clamped)) }
+                scope.launch(ioDispatcher) { settingsRepository.setReaderFontPercent(clamped) }
+            }
+
+            is SetDefaultPageZoomPercent -> {
+                val clamped = SiteZoomPolicy.snapToStep(event.percent)
+                SiteZoomStore.shared.setGlobalDefault(clamped)
+                updateUiState { it.copy(settings = it.settings.copy(defaultPageZoomPercent = clamped)) }
+                scope.launch(ioDispatcher) { settingsRepository.setDefaultPageZoomPercent(clamped) }
             }
         }
     }

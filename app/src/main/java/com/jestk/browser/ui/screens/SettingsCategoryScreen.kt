@@ -41,6 +41,8 @@ internal fun SettingsCategoryContent(
             SettingsCategory.APPEARANCE -> SettingsAppearanceSection(uiState = uiState, onEvent = onEvent)
             SettingsCategory.BROWSING ->
                 SettingsBrowsingSection(uiState = uiState, onEvent = onEvent, vibration = vibration)
+            SettingsCategory.TRANSLATE -> SettingsTranslateSection(uiState = uiState, onEvent = onEvent)
+            SettingsCategory.READER -> SettingsReaderSection(uiState = uiState, onEvent = onEvent)
             SettingsCategory.SEARCH -> {
                 Spacer(modifier = Modifier.height(18.dp))
                 SettingsSearchSection(uiState = uiState, onEvent = onEvent)

@@ -4,6 +4,7 @@ import android.util.Log
 import com.jestk.browser.ui.viewmodel.BrowserUiEvent
 import com.jestk.browser.ui.viewmodel.OnAppLinkCancelled
 import com.jestk.browser.ui.viewmodel.BrowserUiState
+import com.jestk.browser.ui.viewmodel.GoBackInTab
 import com.jestk.browser.ui.viewmodel.NavigationCommand
 import com.jestk.browser.ui.viewmodel.PageUiEvent
 import com.jestk.browser.ui.viewmodel.ReloadTab
@@ -57,6 +58,8 @@ internal class PageEventHandler(
 
             is ReloadTab -> emitNavigation(NavigationCommand.ReloadTab(event.tabId))
 
+            is GoBackInTab -> emitNavigation(NavigationCommand.GoBackInTab(event.tabId))
+
             is SetTabWebPrefs -> tabCoordinator.workspaces.setTabWebPrefs(event.tabId, event.prefs)
 
             is SetDomainDesktopMode -> tabCoordinator.workspaces.setDomainDesktopMode(event.domain, event.desktopMode)
@@ -94,6 +97,10 @@ internal class PageEventHandler(
             is OnDocumentStarted -> {
                 tabCoordinator.pageEvents.certificateErrors.clear(event.tabId)
                 tabCoordinator.pageAppearance.handleNewDocument(event.tabId)
+                updateUiState { state ->
+                    if (event.tabId !in state.tabTranslationStates) state
+                    else state.copy(tabTranslationStates = state.tabTranslationStates - event.tabId)
+                }
             }
 
             is OnCertificateError -> {

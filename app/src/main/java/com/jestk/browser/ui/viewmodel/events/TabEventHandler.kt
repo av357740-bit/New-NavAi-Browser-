@@ -90,7 +90,7 @@ internal class TabEventHandler(
 
             is BrowserUiEvent.OpenWorkspacesOverview -> {
                 Log.d(TAG, "Workspace command: open workspaces overview")
-                updateUiState { it.copy(activeOverlay = OverlayType.WORKSPACES) }
+                updateUiState { it.copy(activeOverlay = OverlayType.WORKSPACES, isPageActionsSheetVisible = false) }
             }
 
             is BrowserUiEvent.CloseWorkspacesOverview -> {

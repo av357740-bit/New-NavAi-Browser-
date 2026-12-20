@@ -15,12 +15,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -51,6 +53,8 @@ enum class SettingsCategory(
 ) {
     APPEARANCE(Icons.Default.Palette, R.string.settings_category_appearance, R.string.settings_category_appearance_summary),
     BROWSING(Icons.Default.Language, R.string.settings_category_browsing, R.string.settings_category_browsing_summary),
+    TRANSLATE(Icons.Default.Translate, R.string.settings_category_translate, R.string.settings_category_translate_summary),
+    READER(Icons.AutoMirrored.Outlined.MenuBook, R.string.settings_category_reader, R.string.settings_category_reader_summary),
     SEARCH(Icons.Default.Search, R.string.settings_category_search, R.string.settings_category_search_summary),
     PROTECTION(Icons.Default.Shield, R.string.settings_category_protection, R.string.settings_category_protection_summary),
     AI_AUTOMATION(Icons.Default.AutoAwesome, R.string.settings_category_ai, R.string.settings_category_ai_summary),

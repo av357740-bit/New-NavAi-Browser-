@@ -26,6 +26,7 @@ import com.jestk.browser.ai.AiRunPauseController
 import com.jestk.browser.engine.media.BackgroundPlaybackController
 import com.jestk.browser.domain.model.ThemeMode
 import com.jestk.browser.engine.AdBlockerEngine
+import com.jestk.browser.engine.broadcastSiteZoom
 import com.jestk.browser.ui.viewmodel.BackgroundStamp
 import com.jestk.browser.ui.viewmodel.BrowserUiEvent
 import com.jestk.browser.ui.viewmodel.BrowserViewModel
@@ -357,6 +358,13 @@ class MainActivity : ComponentActivity(), FileChooserHandler, FullscreenViewHost
         captureShownTabThumbnail(state, webViewPool, viewModel::onEvent)
         // The process may be killed while in the background; keep every tab's history.
         webViewPool.saveAllStates()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (::viewModel.isInitialized) {
+            (application as JestkApplication).container.webViewPool.broadcastSiteZoom(viewModel.uiState.value.activeTabId)
+        }
     }
 
     override fun onDestroy() {

@@ -4,12 +4,12 @@ Read before every run. Every recurring mistake carries a **count** that incremen
 
 | ID | Mistake Category | Count | Latest Root Cause & Prevention Rule |
 |---|---|---:|---|
-| M01 | Unused imports left after edits | 5 | Run `python3 tools/check_invariants.py` after every batch and delete unused imports immediately (caught `BrowserUiEvent` in `WebViewContainerHost.kt`). |
+| M01 | Unused imports left after edits | 7 | Run `bash tools/guardrails.sh` after every batch and delete unused imports immediately (removed unused `MaterialTheme` in `ReaderOverlay.kt`, plus cleaned imports after splitting `PageActionsZoomRow.kt` & `PageActionsEngineHost.kt`). |
 | M02 | WebView method called off main thread (`DefaultDispatcher-worker-N`) | 1 | Added `requiresMainThread` flag in `AiToolRegistry` and `withContext(Dispatchers.Main.immediate)` in `AiToolExecutor`. |
-| M03 | File exceeded 500-line limit | 2 | Keep `AiConnectorStore.kt` ≤ 500 lines and split new controllers/overlays into focused files; run `file_size_ratchet.py`. |
+| M03 | File exceeded 500-line limit | 3 | Keep source files ≤ 500 lines; split `PageActionsEngineHost.kt` out of `PageActionsSheet.kt` (522→478) and `PageActionsZoomRow.kt` out of `PageActionsSheetRows.kt` (572→420). |
 | M04 | Giant `@Composable` causing JVM 64KB crash | 2 | Keep composables modular (~200 lines max); split `SettingsAiSection` (363→121 max lines). |
 | M05 | Duplicate or mismatched `strings.xml` / dead keys | 3 | Exactly one `strings.xml` per `values*` folder; removed dead `ai_sheet_title` from EN & RU (`627/627`). |
-| M06 | Missing resource reference (`R.string.*`) | 1 | Cross-check every `R.string.*` reference against `values/strings.xml`. |
+| M06 | Missing resource reference (`R.string.*`) | 2 | Cross-check every `R.string.*` reference against `values/strings.xml` & `values-ru/strings.xml` (caught missing `home_page_title`/`new_tab_title` in `PageActionsSheet.kt`, fixed to `tab_home_title`/`app_name`). |
 | M07 | Hardcoded UI text literal | 1 | Put user-facing Compose text in `values/strings.xml` and `values-ru/strings.xml` (except dynamic `AiStepLabelTable`). |
 | M08 | Stale URL / outdated unit test assertion | 1 | Update corresponding tests whenever constants or URLs change. |
 | M09 | Duplicate mid-file import | 1 | Keep all imports grouped at top of file. |
@@ -39,3 +39,9 @@ Read before every run. Every recurring mistake carries a **count** that incremen
 | M33 | `PageCoverTest` exhaustive `PageLayer` & `BrowserUiState` field sync missed | 1 | Whenever adding a `PageLayer` or `BrowserUiState` field, immediately update `stateShowing()` AND `checked` list in `PageCoverTest.kt` (`MISSING_IN_PAGE_COVER_TEST: []`). |
 | M34 | `isPageFullscreen` leaked across screens/tabs, `FindInPageHost`, and `AppNotificationPills` | 1 | Added computed `BrowserUiState.isPageFullscreenActive`, routed all fullscreen UI consumers through it, and reset `isPageFullscreen = false` on overlays/Home/Search/TabGrid/Settings/Downloads/CertError/Video/TabSwitch/NewTab. |
 | M35 | Bookmark duplicate race & pull-pill resize/multi-touch/tap-through gaps | 1 | Guarded `FavoriteRepositoryImpl.addFavorite` with `Mutex` + case-insensitive `normalizeFavoriteUrl`; hardened `JestkSwipeRefreshLayout` (`onSizeChanged`, `ACTION_POINTER_DOWN`, live `isPullBlocked`, synthesized `ACTION_CANCEL` on `SELECTING` release, `lastObservedRawY`). |
+| M36 | टाइप/फील्ड का नाम बिना grep किए लिखना (missing imports / imagined types) | 7 | Fixed pre-existing compile bug `SiteDesktopMode.kt:59` (`repo.set` → `repo.setDesktopMode`) and added missing `SiteZoomPolicy` import in `BrowserSettings.kt`. |
+| M37 | Injected JS `window.__*` global / Readability block-scope leak | 1 | Caught by `tools/invariants_engine.py` & manual tail check of `Readability.js`: removed `window.__*` globals (`TranslateJsAgent.kt` now uses `Symbol.for('navai.tx.agent')` non-enumerable property; `ReaderEngine.kt` invokes `Readability`/`isProbablyReaderable` locally with `var module = undefined;`). |
+| M38 | `JestkApp.kt` `festiveFade: Float` instead of `State<Float>` (repeat regression) | 4 | Added `import androidx.compose.runtime.State` and changed line 333 to `festiveFade: State<Float>` (matches `FestiveFade.alpha`). |
+| M39 | Missing API-27 `Build.VERSION.SDK_INT` guard on `SafeBrowsingResponse#backToSafety` (minSdk 26) | 1 | Synced user-fixed `JestkWebViewClient.kt` with `import android.os.Build` and `if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1)`. |
+| M40 | `foojay-resolver-convention` plugin left in `settings.gradle.kts` & Prosto text in `CONTRIBUTING.md`/`SECURITY.md` | 1 | Synced user-fixed `settings.gradle.kts` (no foojay), `CODE_OF_CONDUCT.md`, `CONTRIBUTING.md`, `LICENSE`, `README.md`, `SECURITY.md` (all 0 Prosto hits). |
+| M41 | Workflow `find app/build/outputs/apk/release -name '*.apk' | head -1` picks arbitrary ABI split | 1 | Updated `.github/workflows/build.yml` and `release.yml` to prefer `'*universal*.apk'` first with `'*.apk'` fallback. |

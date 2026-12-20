@@ -17,10 +17,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.State
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -77,6 +77,7 @@ import com.jestk.browser.ui.navigation.onPagePress
 import com.jestk.browser.ui.navigation.rememberDockSheetState
 import com.jestk.browser.ui.overlays.AiFormAssistantSheet
 import com.jestk.browser.ui.overlays.FullscreenVideoLayer
+import com.jestk.browser.ui.overlays.PageActionsSheetHost
 import com.jestk.browser.ui.overlays.WORKSPACE_CARD_CORNER_RADIUS_DP
 import com.jestk.browser.ui.overlays.WorkspaceSwitcherState
 import com.jestk.browser.ui.overlays.rememberWorkspaceSwitcherState
@@ -110,6 +111,7 @@ fun JestkApp(
 ) {
     var showIntro by remember { mutableStateOf(!skipIntro) }
     var showExitDialog by remember { mutableStateOf(false) }
+    var exitRequestedFromSheet by remember { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val initialIsDark = isAppDarkTheme(uiState.settings.themeMode)
@@ -150,7 +152,14 @@ fun JestkApp(
             showIntro = showIntro,
             onIntroFinished = { showIntro = false },
             showExitDialog = showExitDialog,
-            onDismissExit = { showExitDialog = false },
+            onExitFromSheet = { exitRequestedFromSheet = true },
+            onDismissExit = {
+                showExitDialog = false
+                if (exitRequestedFromSheet) {
+                    exitRequestedFromSheet = false
+                    viewModel.onEvent(BrowserUiEvent.OpenPageActionsSheet)
+                }
+            },
             modifier = modifier,
         )
     }
@@ -165,6 +174,7 @@ private fun JestkAppContent(
     showIntro: Boolean,
     onIntroFinished: () -> Unit,
     showExitDialog: Boolean,
+    onExitFromSheet: () -> Unit,
     onDismissExit: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -177,7 +187,7 @@ private fun JestkAppContent(
     )
     val festiveClock = rememberFestiveClock(
         festiveState,
-        visible = !uiState.isSettingsVisible && !uiState.isDownloadsVisible,
+        visible = !uiState.isSettingsVisible && !uiState.isDownloadsVisible && !uiState.isFavoritesVisible,
     )
     val homeLayer = rememberGraphicsLayer()
 
@@ -196,6 +206,7 @@ private fun JestkAppContent(
     val handleUiEvent: (BrowserUiEvent) -> Unit = remember(viewModel, dockSheet) {
         { event ->
             if (event is BrowserUiEvent.OpenWorkspacesOverview) workspaceSwitcher.entryPull = dockSheet.pull
+            if (event is BrowserUiEvent.RequestExitApp) onExitFromSheet()
             viewModel.onEvent(event)
         }
     }
@@ -289,6 +300,12 @@ private fun JestkAppContent(
                     AiConnectorStore.closeSheet()
                     viewModel.onEvent(BrowserUiEvent.OpenSettings)
                 },
+            )
+
+            PageActionsSheetHost(
+                uiState = uiState,
+                webViewPool = webViewPool,
+                onEvent = handleUiEvent,
             )
 
             if (showExitDialog) {

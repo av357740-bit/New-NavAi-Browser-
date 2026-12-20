@@ -16,8 +16,8 @@ class DockLayoutSettingTest {
     }
 
     @Test
-    fun `a missing or unknown value gives the address in the tab`() {
-        assertThat(layoutFor(null)).isEqualTo(DockLayout.TAB_PILL)
-        assertThat(layoutFor("SIDEWAYS")).isEqualTo(DockLayout.TAB_PILL)
+    fun `a missing or unknown value gives the top dock`() {
+        assertThat(layoutFor(null)).isEqualTo(DockLayout.DOCK_TOP)
+        assertThat(layoutFor("SIDEWAYS")).isEqualTo(DockLayout.DOCK_TOP)
     }
 }

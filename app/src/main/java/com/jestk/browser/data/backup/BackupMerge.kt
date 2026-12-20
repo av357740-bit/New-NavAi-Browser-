@@ -55,6 +55,7 @@ internal fun mergeBackup(
     val firstFavorite = nextPosition(current.favorites.map { it.position })
     val currentHistory = current.history.mapTo(HashSet()) { it.workspaceId to it.url }
     val currentSites = current.allowedSites.mapTo(HashSet()) { it.host to it.workspaceScope }
+    val currentZoomHosts = current.siteZooms.mapTo(HashSet()) { it.host }
     val currentScripts = current.userScripts.mapTo(HashSet()) { it.id }
 
     return BackupChanges(
@@ -74,6 +75,7 @@ internal fun mergeBackup(
                         val isKnownScope = it.workspaceScope == SiteAllowlistEntity.ALL_WORKSPACES || it.workspaceScope in workspaceIds
                         isKnownScope && (it.host to it.workspaceScope) !in currentSites
                     },
+                siteZooms = file.siteZooms.filter { it.host !in currentZoomHosts },
                 userScripts = file.userScripts.filter { it.id !in currentScripts },
                 settings = file.settings.filter { (key, value) -> key != SettingKeys.SEARCH_ENGINE || value.lowercase() in engineIds },
                 protectionLevel = file.protectionLevel,

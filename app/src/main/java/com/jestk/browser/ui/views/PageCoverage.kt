@@ -19,6 +19,8 @@ fun isPageCoveredByOverlay(uiState: BrowserUiState): Boolean =
         uiState.isHomeContentVisible ||
         uiState.isSettingsVisible ||
         uiState.isDownloadsVisible ||
+        uiState.isFavoritesVisible ||
+        uiState.isReaderVisible ||
         uiState.shownCertificateError != null ||
         uiState.cleanPlayerVideoId != null
 

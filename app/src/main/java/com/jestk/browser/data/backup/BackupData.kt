@@ -5,6 +5,7 @@ import com.jestk.browser.data.local.entity.HistoryEntity
 import com.jestk.browser.data.local.entity.SearchEngineEntity
 import com.jestk.browser.data.local.entity.SettingKeys
 import com.jestk.browser.data.local.entity.SiteAllowlistEntity
+import com.jestk.browser.data.local.entity.SiteZoomEntity
 import com.jestk.browser.data.local.entity.TabEntity
 import com.jestk.browser.data.local.entity.TabFolderEntity
 import com.jestk.browser.data.local.entity.UserScriptEntity
@@ -20,6 +21,7 @@ internal data class BackupData(
     val history: List<HistoryEntity> = emptyList(),
     val searchEngines: List<SearchEngineEntity> = emptyList(),
     val allowedSites: List<SiteAllowlistEntity> = emptyList(),
+    val siteZooms: List<SiteZoomEntity> = emptyList(),
     val userScripts: List<UserScriptEntity> = emptyList(),
     val settings: Map<String, String> = emptyMap(),
     val protectionLevel: ProtectionLevel? = null,
@@ -48,6 +50,12 @@ internal val PORTABLE_SETTINGS =
         SettingKeys.DOCK_SEARCH_BUTTON_ENABLED,
         SettingKeys.DOCK_CLOSE_BUTTON_ENABLED,
         SettingKeys.DOCK_ADDRESS_ENABLED,
+        SettingKeys.TRANSLATE_TARGET_LANG,
+        SettingKeys.TRANSLATE_NEVER_SITES,
+        SettingKeys.TRANSLATE_NEVER_LANGS,
+        SettingKeys.READER_THEME,
+        SettingKeys.READER_FONT_PERCENT,
+        SettingKeys.DEFAULT_PAGE_ZOOM_PERCENT,
     )
 
 /** Counters and "already shown" marks of this install; they stay out of an export. */
@@ -61,6 +69,7 @@ internal val SERVICE_SETTINGS =
         SettingKeys.FEEDBACK_PROMPT_SNOOZED_UNTIL,
         SettingKeys.TUTORIAL_COMPLETED,
         SettingKeys.DOCK_SWIPE_COUNT,
+        SettingKeys.DOCK_LAYOUT_DEFAULT_TOP_V1,
     )
 
 /** Only web pages travel: a Home tab has nothing to restore, and other schemes are unsafe from a foreign file. */

@@ -10,6 +10,7 @@ import com.jestk.browser.data.local.entity.HistoryEntity
 import com.jestk.browser.data.local.entity.SearchEngineEntity
 import com.jestk.browser.data.local.entity.SettingEntity
 import com.jestk.browser.data.local.entity.SiteAllowlistEntity
+import com.jestk.browser.data.local.entity.SiteZoomEntity
 import com.jestk.browser.data.local.entity.TabEntity
 import com.jestk.browser.data.local.entity.TabFolderEntity
 import com.jestk.browser.data.local.entity.UserScriptEntity
@@ -45,6 +46,9 @@ interface BackupDao {
     @Query("SELECT * FROM site_allowlist ORDER BY host, workspace_scope")
     fun allowedSites(): List<SiteAllowlistEntity>
 
+    @Query("SELECT * FROM site_zoom ORDER BY host")
+    fun siteZooms(): List<SiteZoomEntity>
+
     @Query("SELECT * FROM user_scripts ORDER BY createdAt, id")
     fun userScripts(): List<UserScriptEntity>
 
@@ -77,6 +81,9 @@ interface BackupDao {
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     fun addAllowedSites(rows: List<SiteAllowlistEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    fun addSiteZooms(rows: List<SiteZoomEntity>)
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     fun addUserScripts(rows: List<UserScriptEntity>)

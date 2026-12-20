@@ -4,6 +4,7 @@ import com.jestk.browser.data.local.entity.FavoriteEntity
 import com.jestk.browser.data.local.entity.HistoryEntity
 import com.jestk.browser.data.local.entity.SearchEngineEntity
 import com.jestk.browser.data.local.entity.SiteAllowlistEntity
+import com.jestk.browser.data.local.entity.SiteZoomEntity
 import com.jestk.browser.data.local.entity.TabEntity
 import com.jestk.browser.data.local.entity.TabFolderEntity
 import com.jestk.browser.data.local.entity.UserScriptEntity
@@ -11,6 +12,7 @@ import com.jestk.browser.data.local.entity.WorkspaceEntity
 import com.jestk.browser.domain.model.ProtectionLevel
 import com.jestk.browser.domain.model.SearchEngine
 import com.jestk.browser.domain.model.SiteAllowlistHosts
+import com.jestk.browser.domain.model.SiteZoomPolicy
 import com.jestk.browser.domain.model.UserScript
 import org.json.JSONArray
 import org.json.JSONException
@@ -48,6 +50,7 @@ internal object BackupFileCodec {
             .put("history", data.history.toJson { encodeHistory(it) })
             .put("searchEngines", data.searchEngines.toJson { encodeSearchEngine(it) })
             .put("allowedSites", data.allowedSites.toJson { encodeAllowedSite(it) })
+            .put("siteZoom", data.siteZooms.toJson { encodeSiteZoom(it) })
             .put("userScripts", data.userScripts.toJson { encodeUserScript(it) })
             .put("settings", JSONObject(data.settings))
             .putOpt("protectionLevel", data.protectionLevel?.name)
@@ -78,6 +81,7 @@ internal object BackupFileCodec {
             history = root.items("history", ::decodeHistory).sortedByDescending { it.timestamp }.distinctBy { it.workspaceId to it.url },
             searchEngines = root.items("searchEngines", ::decodeSearchEngine).distinctBy { it.id },
             allowedSites = root.items("allowedSites", ::decodeAllowedSite).distinctBy { it.host to it.workspaceScope },
+            siteZooms = root.items("siteZoom", ::decodeSiteZoom).distinctBy { it.host },
             userScripts = root.items("userScripts", ::decodeUserScript).distinctBy { it.id },
             settings = PORTABLE_SETTINGS.filter { settings.has(it) }.associateWith { settings.getString(it) },
             protectionLevel = ProtectionLevel.entries.firstOrNull { it.name == root.text("protectionLevel") },
@@ -227,6 +231,25 @@ internal object BackupFileCodec {
             host = host,
             workspaceScope = json.text("workspace") ?: SiteAllowlistEntity.ALL_WORKSPACES,
             createdAt = json.optLong("createdAt"),
+        )
+    }
+
+    private fun encodeSiteZoom(row: SiteZoomEntity) =
+        JSONObject()
+            .put("host", row.host)
+            .put("zoomPercent", row.zoomPercent)
+            .put("scope", row.scope)
+            .put("updatedAt", row.updatedAt)
+
+    private fun decodeSiteZoom(json: JSONObject, @Suppress("UNUSED_PARAMETER") index: Int): SiteZoomEntity? {
+        val host = SiteZoomPolicy.normalizeHost(json.optString("host")) ?: return null
+        val percent = SiteZoomPolicy.clamp(json.optInt("zoomPercent", SiteZoomPolicy.DEFAULT_PERCENT))
+        val scope = json.optString("scope").ifBlank { SiteZoomPolicy.SCOPE_SITE }
+        return SiteZoomEntity(
+            host = host,
+            zoomPercent = percent,
+            scope = scope,
+            updatedAt = json.optLong("updatedAt"),
         )
     }
 

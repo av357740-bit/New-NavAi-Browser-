@@ -99,6 +99,7 @@ class BackupRepositoryImpl(
             history = dao.history(),
             searchEngines = dao.searchEngines(),
             allowedSites = dao.allowedSites(),
+            siteZooms = dao.siteZooms(),
             userScripts = dao.userScripts(),
             settings = dao.settings().associate { it.key to it.value },
         )
@@ -113,6 +114,7 @@ class BackupRepositoryImpl(
         dao.addSearchEngines(changes.added.searchEngines)
         dao.updateSearchEngines(changes.updatedSearchEngines)
         dao.addAllowedSites(changes.added.allowedSites)
+        dao.addSiteZooms(changes.added.siteZooms)
         dao.addUserScripts(changes.added.userScripts)
         dao.setSettings(changes.added.settings.map { SettingEntity(it.key, it.value) })
     }

@@ -62,6 +62,14 @@ sealed interface BrowserUiEvent {
 
     data object OpenDownloads : OverlayUiEvent
 
+    data object OpenFavorites : OverlayUiEvent
+
+    data object OpenPageActionsSheet : OverlayUiEvent
+
+    data object ClosePageActionsSheet : OverlayUiEvent
+
+    data object RequestExitApp : OverlayUiEvent
+
     data class DeleteDownload(
         val id: Long,
         val deleteFile: Boolean = true,

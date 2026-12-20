@@ -324,6 +324,7 @@ class WebViewPool(
 
         currentIsDark?.let { applyThemeMode(webView, it) }
         webPrefs?.let { applyWebPrefs(webView, it) }
+        syncSiteZoomScript(webView, IncognitoProfile.isIncognito(profileName))
         webView.tag = tabId
         pool[tabId] = webView
         markAwaitingFirstPaint(tabId)

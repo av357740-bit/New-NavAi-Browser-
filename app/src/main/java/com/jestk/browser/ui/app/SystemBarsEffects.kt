@@ -32,10 +32,10 @@ internal fun rememberSystemBarsEffects(
     val context = LocalContext.current
     val showHomeScreen = uiState.isHomeContentVisible
     val currentTab = uiState.tabs.find { it.id == uiState.activeTabId }
-    val siteTopColor = uiState.activeTopThemeColor ?: currentTab?.topThemeColor
+    val siteTopColor = uiState.activeTopThemeColor ?: currentTab?.themeColor
     val siteBottomColor = uiState.activeBottomThemeColor ?: currentTab?.bottomThemeColor
     val isHomeOrNeutral = showHomeScreen || uiState.isSettingsVisible || uiState.isDownloadsVisible ||
-        uiState.shownCertificateError != null
+        uiState.isFavoritesVisible || uiState.shownCertificateError != null
 
     val resolvedColors = DynamicBarColors.resolve(
         isDark = isDark,

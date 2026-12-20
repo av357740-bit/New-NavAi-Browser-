@@ -53,3 +53,35 @@
 | 47 | `values/strings.xml` और `values-ru/strings.xml` में अप्रयुक्त dead कुंजी `ai_sheet_title` बची थी | V4 रिफ़ैक्टर के बाद dead string cleanup अधूरा था | दोनों फ़ाइलों से `ai_sheet_title` हटाई (`627/627` exact parity, `MISSING_APP_R_STRING_REFS: []`) | 1 |
 | 48 | `SettingsAiSection.kt` में एकल `SettingsAiSection` `@Composable` 363 लाइनों का था | V6 फ़ीचर्स एक ही composable में जुड़ते गए (M04 रिस्क) | उसी फ़ाइल में 4 छोटे sub-composables में बाँटा (अधिकतम 121 लाइनें, कुल 461 लाइनें) | 1 |
 
+
+## 2026-12-20 — Plan v10 Part 1 Self-Caught & Fixed Mistakes
+- **M01 (+1 → 6)**: After splitting `PageActionsBottomToolbar.kt` out of `PageActionsSheetRows.kt` (602 → 470 lines), unused import `androidx.compose.ui.graphics.Color` remained in `PageActionsSheetRows.kt:52`. Caught by `tools/guardrails.sh` (`check_invariants.py`), removed immediately.
+- **M06 (+1 → 2)**: `PageActionsSheet.kt` referenced `R.string.home_page_title` and `R.string.new_tab_title` which do not exist. Caught by Python `R.string`/`R.plurals` cross-check; replaced with existing `R.string.tab_home_title` and `R.string.app_name` (matching `TabPill.kt`).
+- **M36 (+1 → 5)**: `PageActionsSheetLogicTest.kt` used `AiSessionState.Idle` and `AiSessionState.Working("s1", "Running")` instead of actual `data object`s (`Disconnected`, `ConnectedIdle`, `Working`) in `AiModels.kt`. Also `tools/guardrails.sh` caught stale `currentTab?.topThemeColor` in `SystemBarsEffects.kt:35` (replaced with `currentTab?.themeColor`).
+- **Pre-existing observation (NOT changed in this scoped round)**: `JestkApp.kt` lines 66 & 315 import/reference `com.jestk.browser.ui.festive.FestiveClock`, while `FestiveClock.kt` defines `FestiveClockState` and `rememberFestiveClock`. Flagged honestly in final report for user review before APK build.
+
+## 2026-12-20 — Verify v10 Part 1 Independent QA Fixes
+- **M36 (+1 → 6)**: `JestkApp.kt:66,321` imported/used non-existent `FestiveClock` instead of `FestiveClockState` (would have broken Kotlin compile on CI). Fixed to `FestiveClockState`.
+- **Exit dialog Stay flow**: Wired `exitRequestedFromSheet` in `JestkApp.kt` so dismissing `JestkExitConfirmDialog` launched from `PageActionsSheet` re-opens the sheet instead of dropping back to the page.
+- **Toolbar spacing**: Changed `PageActionsBottomToolbar.kt` row from `Arrangement.SpaceEvenly` to explicit `Arrangement.spacedBy(8.dp)`.
+- **Gear buttons & testTags**: Wired Translate/Reader gear buttons in `PageActionsSheet.kt`/`PageActionsSheetRows.kt` to open Settings cleanly (`OpenSettings`) and added `page_actions_translate_gear` / `page_actions_reader_gear` `testTag`s.
+- **README strict grep**: Replaced `"This is not open source;"` with `"Proprietary software;"` so strict grep for `open source` returns empty.
+
+
+## 2026-12-20 — Plan v11 Part 2 Self-Caught & Fixed Mistakes
+- **M01 (+1 → 7)**: Removed unused `MaterialTheme` import in `ReaderOverlay.kt` and cleaned imports after splitting `PageActionsSheet.kt` / `PageActionsSheetRows.kt`.
+- **M03 (+1 → 3)**: `tools/guardrails.sh` flagged `PageActionsSheetRows.kt` (509 non-blank / 572 total lines); `PageActionsSheet.kt` was also 523 lines. Split into `PageActionsEngineHost.kt` (49 lines) and `PageActionsZoomRow.kt` (173 lines) → `PageActionsSheet.kt` 478, `PageActionsSheetRows.kt` 420.
+- **M36 (+1 → 7)**: Fixed pre-existing compile bug `SiteDesktopMode.kt:59` (`repo.set` → `repo.setDesktopMode`) and missing `SiteZoomPolicy` import in `BrowserSettings.kt`.
+- **M37 (1)**: `tools/guardrails.sh` caught `window.__*` globals in `TranslateJsAgent.kt` and `ReaderEngine.kt`; also caught Readability `function` declarations inside `if (...) { ... }` block scope not binding onto `window` and CommonJS `module` shim risk. Fixed `TranslateJsAgent.kt` with `Symbol.for('navai.tx.agent')` non-enumerable property and `ReaderEngine.kt` with direct local closure call + `var module = undefined;`.
+- **Format arg hygiene**: Fixed `PageTranslateDialog.kt:145-160` so `translate_error_reader_active` and `translate_error_generic` do not receive an unused `%1$s` format argument.
+
+
+## 2026-12-20 — Verify v11 Part 2 Independent QA Fixes
+- **Combined 200% zoom cap gap**: `SiteZoomEngine.broadcastSiteZoom` and `onZoomPageCommitVisible` updated CSS `zoom` without recomputing `settings.textZoom`. Added `refreshEffectiveTextZoom(...)` in `WorkspaceWebPrefs.kt` and wired both paths.
+- **Infinite-scroll / >1200-node translate drain gap**: `TranslateJsAgent` queued `MutationObserver` nodes, but `TranslateEngine` stopped after initial `repeat(6)`. Added `buildPendingCountScript()` (returns `-1` when unloaded) + `WeakReference<WebView>` drain loop in `TranslateEngine.kt`.
+- **Stale translation badge across navigation**: `PageEventHandler.kt` now clears `tabTranslationStates[event.tabId]` on `OnDocumentStarted`.
+- **`fontScale` live update gap**: Added `onConfigurationChanged` in `MainActivity.kt` calling `webViewPool.broadcastSiteZoom(activeTabId)`.
+- **Reader overlay cross-tab leak**: Scoped `isReaderVisible`, `AppOverlays.kt`, and `BackAction.kt` to `readerOverlayState.tabId == activeTabId`.
+- **String lint hygiene**: Added `formatted="false"` on EN & RU `page_actions_zoom_cap_note`.
+
+- **2026-12-20 (Combined Re-Audit — Workflow ABI Split Selection)**: After enabling `splits { abi { isEnable = true; isUniversalApk = true } }`, `.github/workflows/build.yml` and `release.yml` still used `find app/build/outputs/apk/release -name '*.apk' | head -1` (non-deterministic split APK instead of universal). **Fix:** Prefer `'*universal*.apk'` first in both workflows with fallback. Count: 1.

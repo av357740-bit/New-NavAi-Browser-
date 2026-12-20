@@ -6,4 +6,6 @@
     <item name="web_prefs" type="id" />
     <!-- Tag of a pooled WebView: the user scripts it runs (UserScriptInjector). -->
     <item name="user_scripts" type="id" />
+    <!-- Tag of a pooled WebView: the document-start CSS zoom script handler (SiteZoomEngine). -->
+    <item name="site_zoom_script" type="id" />
 </resources>

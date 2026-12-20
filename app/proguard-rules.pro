@@ -1,5 +1,7 @@
 # Room Database keep rules
 -keep class * extends androidx.room.RoomDatabase
+-keep @androidx.room.Entity class * { *; }
+-keep @androidx.room.Dao interface * { *; }
 -dontwarn androidx.room.paging.**
 
 # Kotlin Coroutines
@@ -27,3 +29,7 @@
 # AI Form Automation engine
 -keep class com.jestk.browser.ai.** { *; }
 
+# Optional Readability / ML Kit hooks (Part 2 safe)
+-dontwarn com.google.mlkit.**
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile

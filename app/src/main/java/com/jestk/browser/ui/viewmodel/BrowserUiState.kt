@@ -17,6 +17,9 @@ import com.jestk.browser.domain.model.TabFolder
 import com.jestk.browser.domain.model.UserScript
 import com.jestk.browser.domain.model.Workspace
 import com.jestk.browser.engine.download.DownloadProgressInfo
+import com.jestk.browser.engine.reader.ReaderOverlayState
+import com.jestk.browser.engine.translate.TabTranslationState
+import com.jestk.browser.ui.screens.SettingsCategory
 
 data class BrowserUiState(
     // Workspaces
@@ -100,6 +103,7 @@ data class BrowserUiState(
     val activeThemeColor: Int? = null,
     val activeBottomThemeColor: Int? = null,
     val isMenuExpanded: Boolean = false,
+    val isPageActionsSheetVisible: Boolean = false,
     // Media & Fullscreen
     val isVideoPlaying: Boolean = false,
     /** Hidden tabs that keep playing audible media (Background playback on): the dock marks them. */
@@ -150,6 +154,12 @@ data class BrowserUiState(
     val siteBlockingPromptHost: String? = null,
     /** The workspace of the tab that opened the prompt: a "this workspace" switch-off is scoped to it. */
     val siteBlockingPromptWorkspaceId: String? = null,
+    /** Category pre-selected when Settings opens from a feature gear button. */
+    val settingsInitialCategory: SettingsCategory? = null,
+    /** Per-tab ML Kit translation status so badges and restore stay synced per tab. */
+    val tabTranslationStates: Map<String, TabTranslationState> = emptyMap(),
+    /** Active Show Reader overlay state; null when viewing the live WebView page. */
+    val readerOverlayState: ReaderOverlayState? = null,
 ) {
     val visibleSearchPageEngines: List<SearchEngine>
         get() = searchEngines.filter { it.id !in settings.hiddenSearchPageEngineIds }
@@ -196,9 +206,14 @@ data class BrowserUiState(
             !isHomeContentVisible &&
             !isSettingsVisible &&
             !isDownloadsVisible &&
+            !isFavoritesVisible &&
+            !isReaderVisible &&
             activeOverlay == OverlayType.NONE &&
             shownCertificateError == null &&
             cleanPlayerVideoId == null
+
+    val isReaderVisible: Boolean
+        get() = readerOverlayState != null && readerOverlayState.tabId == activeTabId
 
     /** The active tab's load has had no answer from the network yet: the pill's fill runs back and forth. */
     val isAwaitingResponse: Boolean
@@ -234,6 +249,9 @@ data class BrowserUiState(
 
     val isDownloadsVisible: Boolean
         get() = activeScreen == ScreenType.DOWNLOADS || activeOverlay == OverlayType.DOWNLOADS
+
+    val isFavoritesVisible: Boolean
+        get() = activeScreen == ScreenType.FAVORITES
 
     val isWorkspacesOverviewVisible: Boolean
         get() = activeOverlay == OverlayType.WORKSPACES

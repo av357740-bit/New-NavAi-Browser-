@@ -167,8 +167,8 @@ internal fun DockMenuRow(
         DockMenuButton(
             icon = Icons.Default.Settings,
             label = stringResource(R.string.settings),
-            isActive = uiState.activeScreen == ScreenType.SETTINGS,
-            onClick = { choose(BrowserUiEvent.OpenSettings) },
+            isActive = uiState.activeScreen == ScreenType.SETTINGS || uiState.isPageActionsSheetVisible,
+            onClick = { choose(BrowserUiEvent.OpenPageActionsSheet) },
         )
     }
 }

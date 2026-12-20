@@ -37,7 +37,7 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
     initialCategory: SettingsCategory? = null,
 ) {
-    var selected by rememberSaveable { mutableStateOf(initialCategory) }
+    var selected by rememberSaveable(initialCategory) { mutableStateOf(initialCategory) }
 
     BackHandler(enabled = selected != null) { selected = null }
 

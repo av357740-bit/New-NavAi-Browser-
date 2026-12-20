@@ -1,14 +1,20 @@
 package com.jestk.browser.ui.viewmodel.events
 
 import androidx.compose.ui.geometry.Offset
+import com.jestk.browser.ai.AiConnectorStore
+import com.jestk.browser.ai.AiRunPauseController
+import com.jestk.browser.ai.AiSessionState
 import com.jestk.browser.domain.model.OverlayType
 import com.jestk.browser.domain.model.ScreenType
 import com.jestk.browser.ui.viewmodel.BrowserUiEvent
 import com.jestk.browser.ui.viewmodel.AddToHomeScreen
 import com.jestk.browser.ui.viewmodel.BrowserUiState
 import com.jestk.browser.ui.viewmodel.CloseFindInPage
+import com.jestk.browser.ui.viewmodel.CloseReaderOverlay
 import com.jestk.browser.ui.viewmodel.NavigationCommand
 import com.jestk.browser.ui.viewmodel.OpenFindInPage
+import com.jestk.browser.ui.viewmodel.OpenReaderOverlay
+import com.jestk.browser.ui.viewmodel.OpenSettingsCategory
 import com.jestk.browser.ui.viewmodel.webPageUrl
 import com.jestk.browser.ui.viewmodel.OpenHistory
 import com.jestk.browser.ui.viewmodel.OverlayUiEvent
@@ -17,6 +23,8 @@ import com.jestk.browser.ui.viewmodel.SetPageFullscreen
 import com.jestk.browser.ui.viewmodel.SetPullPillVisible
 import com.jestk.browser.ui.viewmodel.TabCoordinator
 import com.jestk.browser.ui.viewmodel.TogglePageFullscreen
+import com.jestk.browser.ui.viewmodel.UpdateReaderOverlay
+import com.jestk.browser.ui.viewmodel.UpdateTabTranslationState
 
 internal class OverlayEventHandler(
     private val tabCoordinator: TabCoordinator,
@@ -32,7 +40,12 @@ internal class OverlayEventHandler(
             is OpenFindInPage -> {
                 if (event.tabId != getCurrentState().activeTabId) tabCoordinator.activation.selectTab(event.tabId)
                 updateUiState {
-                    it.copy(findInPageTabId = event.tabId, activeOverlay = OverlayType.NONE, isMenuExpanded = false)
+                    it.copy(
+                        findInPageTabId = event.tabId,
+                        activeOverlay = OverlayType.NONE,
+                        isMenuExpanded = false,
+                        isPageActionsSheetVisible = false,
+                    )
                 }
             }
 
@@ -51,6 +64,7 @@ internal class OverlayEventHandler(
                     it.copy(
                         activeOverlay = event.overlay,
                         isPageFullscreen = if (event.overlay != OverlayType.NONE) false else it.isPageFullscreen,
+                        isPageActionsSheetVisible = if (event.overlay != OverlayType.NONE) false else it.isPageActionsSheetVisible,
                     )
                 }
             }
@@ -58,7 +72,7 @@ internal class OverlayEventHandler(
             is BrowserUiEvent.DismissOverlay -> {
                 updateUiState {
                     if (it.activeScreen != ScreenType.NONE) {
-                        it.copy(activeScreen = ScreenType.NONE)
+                        it.copy(activeScreen = ScreenType.NONE, settingsInitialCategory = null)
                     } else {
                         it.copy(activeOverlay = OverlayType.NONE, isSearchHistoryExpanded = false)
                     }
@@ -66,7 +80,7 @@ internal class OverlayEventHandler(
             }
 
             is BrowserUiEvent.OpenHome -> {
-                updateUiState { it.copy(activeOverlay = OverlayType.HOME, isPageFullscreen = false) }
+                updateUiState { it.copy(activeOverlay = OverlayType.HOME, isPageFullscreen = false, isPageActionsSheetVisible = false) }
             }
 
             is OpenHistory -> {
@@ -75,6 +89,7 @@ internal class OverlayEventHandler(
                         activeScreen = ScreenType.NONE,
                         activeOverlay = OverlayType.SEARCH,
                         isPageFullscreen = false,
+                        isPageActionsSheetVisible = false,
                         searchQuery = "",
                         // The overlay starts empty, so a filtered list from before cannot page.
                         searchHistorySuggestions = emptyList(),
@@ -105,6 +120,7 @@ internal class OverlayEventHandler(
                             it.copy(
                                 activeOverlay = OverlayType.SEARCH,
                                 isPageFullscreen = false,
+                                isPageActionsSheetVisible = false,
                                 searchQuery = prefill,
                                 isSearchHistoryExpanded = false,
                                 isLoadingMoreHistory = false,
@@ -121,6 +137,7 @@ internal class OverlayEventHandler(
                         it.copy(
                             activeOverlay = OverlayType.SEARCH,
                             isPageFullscreen = false,
+                            isPageActionsSheetVisible = false,
                             searchQuery = prefill,
                             isSearchHistoryExpanded = false,
                             isLoadingMoreHistory = false,
@@ -132,19 +149,100 @@ internal class OverlayEventHandler(
             }
 
             is BrowserUiEvent.OpenTabGrid -> {
-                updateUiState { it.copy(activeOverlay = OverlayType.TAB_GRID, isPageFullscreen = false) }
+                updateUiState { it.copy(activeOverlay = OverlayType.TAB_GRID, isPageFullscreen = false, isPageActionsSheetVisible = false) }
             }
 
             is BrowserUiEvent.OpenSettings -> {
                 updateUiState {
-                    it.copy(activeScreen = ScreenType.SETTINGS, activeOverlay = OverlayType.NONE, isPageFullscreen = false)
+                    it.copy(
+                        activeScreen = ScreenType.SETTINGS,
+                        activeOverlay = OverlayType.NONE,
+                        settingsInitialCategory = null,
+                        isPageFullscreen = false,
+                        isPageActionsSheetVisible = false,
+                    )
                 }
+            }
+
+            is OpenSettingsCategory -> {
+                updateUiState {
+                    it.copy(
+                        activeScreen = ScreenType.SETTINGS,
+                        activeOverlay = OverlayType.NONE,
+                        settingsInitialCategory = event.category,
+                        isPageFullscreen = false,
+                        isPageActionsSheetVisible = false,
+                    )
+                }
+            }
+
+            is UpdateTabTranslationState -> {
+                updateUiState {
+                    val next = it.tabTranslationStates.toMutableMap()
+                    next[event.tabId] = event.state
+                    it.copy(tabTranslationStates = next)
+                }
+            }
+
+            is OpenReaderOverlay -> {
+                updateUiState {
+                    it.copy(
+                        readerOverlayState = event.state,
+                        isPageActionsSheetVisible = false,
+                        isPageFullscreen = false,
+                    )
+                }
+            }
+
+            is UpdateReaderOverlay -> {
+                updateUiState {
+                    val cur = it.readerOverlayState ?: return@updateUiState it
+                    it.copy(readerOverlayState = cur.copy(theme = event.theme, fontPercent = event.fontPercent))
+                }
+            }
+
+            is CloseReaderOverlay -> {
+                updateUiState { it.copy(readerOverlayState = null) }
             }
 
             is BrowserUiEvent.OpenDownloads -> {
                 updateUiState {
-                    it.copy(activeScreen = ScreenType.DOWNLOADS, activeOverlay = OverlayType.NONE, isPageFullscreen = false)
+                    it.copy(
+                        activeScreen = ScreenType.DOWNLOADS,
+                        activeOverlay = OverlayType.NONE,
+                        isPageFullscreen = false,
+                        isPageActionsSheetVisible = false,
+                    )
                 }
+            }
+
+            is BrowserUiEvent.OpenFavorites -> {
+                updateUiState {
+                    it.copy(
+                        activeScreen = ScreenType.FAVORITES,
+                        activeOverlay = OverlayType.NONE,
+                        isPageFullscreen = false,
+                        isPageActionsSheetVisible = false,
+                        isMenuExpanded = false,
+                    )
+                }
+            }
+
+            is BrowserUiEvent.OpenPageActionsSheet -> {
+                val aiRunning = AiConnectorStore.sessionState.value is AiSessionState.Working &&
+                    !AiRunPauseController.state.value.isPaused
+                if (!aiRunning) {
+                    updateUiState { it.copy(isPageActionsSheetVisible = true, isMenuExpanded = false) }
+                }
+            }
+
+            is BrowserUiEvent.ClosePageActionsSheet -> {
+                updateUiState { it.copy(isPageActionsSheetVisible = false) }
+            }
+
+            is BrowserUiEvent.RequestExitApp -> {
+                updateUiState { it.copy(isPageActionsSheetVisible = false, isMenuExpanded = false) }
+                emitNavigation(NavigationCommand.ExitApp)
             }
 
             is BrowserUiEvent.OnWebScroll -> {

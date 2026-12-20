@@ -52,13 +52,38 @@ private fun WebViewPool.applyUserAgentMetadata(webView: WebView, state: WebPrefs
     }.onFailure { Log.w(TAG, "Failed to apply user agent metadata", it) }
 }
 
+/**
+ * Recomputes and applies WebView `settings.textZoom` from system `fontScale * userTextZoom`,
+ * capped so `pageZoomPercent * effectiveTextZoom <= 200%`. Main thread only.
+ */
+internal fun refreshEffectiveTextZoom(webView: WebView, pageZoomPercent: Int) {
+    val state = webView.getTag(R.id.web_prefs) as? WebPrefsState ?: return
+    val fontScale = webView.resources?.configuration?.fontScale ?: 1f
+    val effectiveTextZoom = com.jestk.browser.domain.model.SiteZoomPolicy.effectiveTextZoom(
+        systemFontScale = fontScale,
+        userTextZoomPercent = state.prefs.textZoom,
+        pageZoomPercent = pageZoomPercent,
+    )
+    if (webView.settings.textZoom != effectiveTextZoom) {
+        webView.settings.textZoom = effectiveTextZoom
+    }
+}
+
 /** Gives [webView] the values [prefs]; true when it had others, so a page it holds must reload. */
 @SuppressLint("SetJavaScriptEnabled")
 internal fun WebViewPool.applyWebPrefs(webView: WebView, prefs: WebPrefs): Boolean {
     val state = webView.getTag(R.id.web_prefs) as? WebPrefsState ?: return false
-    val zoomChanged = webView.settings.textZoom != prefs.textZoom
-    if (zoomChanged) {
-        webView.settings.textZoom = prefs.textZoom
+    val isIncognito = (webView as? NestedWebView)?.isIncognito == true
+    val fontScale = webView.resources?.configuration?.fontScale ?: 1f
+    val pageUrl = (webView as? NestedWebView)?.loadedUrl ?: webView.url
+    val pageZoom = SiteZoomStore.shared.resolveForUrl(pageUrl, isIncognito)
+    val effectiveTextZoom = com.jestk.browser.domain.model.SiteZoomPolicy.effectiveTextZoom(
+        systemFontScale = fontScale,
+        userTextZoomPercent = prefs.textZoom,
+        pageZoomPercent = pageZoom,
+    )
+    if (webView.settings.textZoom != effectiveTextZoom) {
+        webView.settings.textZoom = effectiveTextZoom
     }
     if (state.prefs == prefs) return false
     val needsReload = state.prefs.javaScript != prefs.javaScript || state.prefs.desktopUa != prefs.desktopUa

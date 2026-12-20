@@ -14,8 +14,10 @@ import com.jestk.browser.data.local.dao.HistoryDao
 import com.jestk.browser.data.local.dao.SettingDao
 import com.jestk.browser.data.local.dao.SiteAllowlistDao
 import com.jestk.browser.data.local.dao.SiteDesktopModeDao
+import com.jestk.browser.data.local.dao.SiteZoomDao
 import com.jestk.browser.data.local.entity.SiteAllowlistEntity
 import com.jestk.browser.data.local.entity.SiteDesktopModeEntity
+import com.jestk.browser.data.local.entity.SiteZoomEntity
 import com.jestk.browser.data.local.dao.TabDao
 import com.jestk.browser.data.local.entity.DownloadEntity
 import com.jestk.browser.data.local.entity.FavoriteEntity
@@ -44,6 +46,7 @@ import com.jestk.browser.domain.model.Workspace
         WorkspaceEntity::class,
         SiteAllowlistEntity::class, UserScriptEntity::class,
         SiteDesktopModeEntity::class,
+        SiteZoomEntity::class,
     ],
     version = AppDatabase.VERSION,
     exportSchema = true
@@ -61,6 +64,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun workspaceDao(): WorkspaceDao
     abstract fun siteAllowlistDao(): SiteAllowlistDao
     abstract fun siteDesktopModeDao(): SiteDesktopModeDao
+    abstract fun siteZoomDao(): SiteZoomDao
     abstract fun userScriptDao(): UserScriptDao
     abstract fun backupDao(): BackupDao
 
@@ -68,7 +72,7 @@ abstract class AppDatabase : RoomDatabase() {
         private const val DATABASE_NAME = "jestk_browser.db"
 
         /** Current schema version; `@Database(version = ...)` and the migration-chain test both read it. */
-        const val VERSION = 21
+        const val VERSION = 22
 
         val MIGRATION_7_8 = object : Migration(7, 8) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -266,12 +270,29 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** Plan v11 Part 2: persistent per-host CSS page zoom table. */
+        val MIGRATION_21_22 = object : Migration(21, 22) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `site_zoom` (
+                        `host` TEXT NOT NULL,
+                        `zoomPercent` INTEGER NOT NULL,
+                        `scope` TEXT NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`host`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         /** Every migration in order; add a new one here (the migration-chain test picks it up). */
         val ALL_MIGRATIONS: Array<Migration> = arrayOf(
             MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11,
             MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15,
             MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20,
-            MIGRATION_20_21,
+            MIGRATION_20_21, MIGRATION_21_22,
         )
 
         fun seedDefaultWorkspaces(db: SupportSQLiteDatabase, personalColor: Int = Workspace.DEFAULT_PERSONAL.color) {

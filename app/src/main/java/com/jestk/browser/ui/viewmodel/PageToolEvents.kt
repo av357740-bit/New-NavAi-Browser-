@@ -7,3 +7,6 @@ data object CloseFindInPage : OverlayUiEvent
 
 /** "Add to Home screen": a launcher shortcut to the page of [tabId]. */
 data class AddToHomeScreen(val tabId: String) : OverlayUiEvent
+
+/** Steps back inside the WebView history of [tabId] without dismissing menus or closing the tab. */
+data class GoBackInTab(val tabId: String) : PageUiEvent

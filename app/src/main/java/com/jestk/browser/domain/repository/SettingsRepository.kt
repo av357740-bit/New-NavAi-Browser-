@@ -5,6 +5,7 @@ import com.jestk.browser.domain.model.DockLayout
 import com.jestk.browser.domain.model.DockOptions
 import com.jestk.browser.domain.model.SearchEngine
 import com.jestk.browser.domain.model.ThemeMode
+import com.jestk.browser.engine.reader.ReaderTheme
 import kotlinx.coroutines.flow.Flow
 
 interface SettingsRepository {
@@ -59,6 +60,18 @@ interface SettingsRepository {
     suspend fun setDockOptions(options: DockOptions) {}
 
     suspend fun setDockSwipeCount(count: Int) {}
+
+    suspend fun setTranslateTargetLang(langCode: String) {}
+
+    suspend fun setTranslateNeverSites(sites: Set<String>) {}
+
+    suspend fun setTranslateNeverLangs(langs: Set<String>) {}
+
+    suspend fun setReaderTheme(theme: ReaderTheme) {}
+
+    suspend fun setReaderFontPercent(percent: Int) {}
+
+    suspend fun setDefaultPageZoomPercent(percent: Int) {}
 
     fun getBlockedAdsCount(): Flow<Long>
 

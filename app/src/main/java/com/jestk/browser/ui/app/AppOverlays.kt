@@ -15,14 +15,20 @@ import androidx.compose.ui.Modifier
 import com.jestk.browser.domain.model.OverlayType
 import com.jestk.browser.engine.profileNameFor
 import com.jestk.browser.ui.overlays.CleanVideoPlayerOverlay
+import com.jestk.browser.ui.overlays.ReaderOverlay
 import com.jestk.browser.ui.overlays.SearchOverlay
 import com.jestk.browser.ui.overlays.TabOverviewGrid
 import com.jestk.browser.ui.overlays.WorkspaceSwitcherState
 import com.jestk.browser.ui.overlays.WorkspacesOverviewScreen
 import com.jestk.browser.ui.screens.DownloadsScreen
+import com.jestk.browser.ui.screens.FavoritesScreen
 import com.jestk.browser.ui.screens.SettingsScreen
 import com.jestk.browser.ui.viewmodel.BrowserUiEvent
 import com.jestk.browser.ui.viewmodel.BrowserUiState
+import com.jestk.browser.ui.viewmodel.CloseReaderOverlay
+import com.jestk.browser.ui.viewmodel.SetReaderFontPercent
+import com.jestk.browser.ui.viewmodel.SetReaderTheme
+import com.jestk.browser.ui.viewmodel.UpdateReaderOverlay
 import com.jestk.browser.util.YouTubeUrlHelper
 
 @Composable
@@ -92,6 +98,7 @@ internal fun AppOverlays(
         SettingsScreen(
             uiState = uiState,
             onEvent = onEvent,
+            initialCategory = uiState.settingsInitialCategory,
             modifier = Modifier.fillMaxSize(),
         )
     }
@@ -112,6 +119,22 @@ internal fun AppOverlays(
         )
     }
 
+    AnimatedVisibility(
+        visible = uiState.isFavoritesVisible,
+        enter =
+            fadeIn(tween(220, easing = FastOutSlowInEasing)) +
+                slideInVertically(tween(250, easing = FastOutSlowInEasing)) { it / 4 },
+        exit =
+            fadeOut(tween(180, easing = FastOutSlowInEasing)) +
+                slideOutVertically(tween(220, easing = FastOutSlowInEasing)) { it / 4 },
+    ) {
+        FavoritesScreen(
+            uiState = uiState,
+            onEvent = onEvent,
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
+
     val cleanVideoId = uiState.cleanPlayerVideoId
     if (cleanVideoId != null) {
         CleanVideoPlayerOverlay(
@@ -123,6 +146,20 @@ internal fun AppOverlays(
             modifier = Modifier.fillMaxSize(),
             keepPlayingInBackground = uiState.settings.isBackgroundPlaybackEnabled,
             profileName = profileNameFor(uiState.activeTab, uiState.workspaces, uiState.activeWorkspaceId),
+        )
+    }
+
+    val readerState = uiState.readerOverlayState
+    if (readerState != null && readerState.tabId == uiState.activeTabId) {
+        ReaderOverlay(
+            state = readerState,
+            onClose = { onEvent(CloseReaderOverlay) },
+            onUpdateAppearance = { theme, fontPercent ->
+                onEvent(UpdateReaderOverlay(theme, fontPercent))
+                onEvent(SetReaderTheme(theme))
+                onEvent(SetReaderFontPercent(fontPercent))
+            },
+            modifier = Modifier.fillMaxSize(),
         )
     }
 }

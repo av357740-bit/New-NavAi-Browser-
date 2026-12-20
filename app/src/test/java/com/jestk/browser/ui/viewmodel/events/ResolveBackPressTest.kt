@@ -214,6 +214,11 @@ class ResolveBackPressTest {
             onWebsite.copy(certificateErrorsByTab = mapOf("b" to overPage.getValue("a")), canGoBack = true),
             BackAction.GoBack,
         ),
+        Case(
+            "page actions sheet closes before dock menu and web history",
+            onWebsite.copy(isPageActionsSheetVisible = true, isMenuExpanded = true, canGoBack = true),
+            BackAction.Dispatch(BrowserUiEvent.ClosePageActionsSheet),
+        ),
     )
 
     @Test
@@ -221,5 +226,11 @@ class ResolveBackPressTest {
         for (case in cases) {
             assertWithMessage(case.name).that(resolveBackPress(case.state)).isEqualTo(case.expected)
         }
+    }
+
+    @Test
+    fun resolveBackAction_matchesResolveBackPress() {
+        val state = onWebsite.copy(isPageActionsSheetVisible = true, canGoBack = true)
+        assertWithMessage("resolveBackAction delegates").that(resolveBackAction(state)).isEqualTo(resolveBackPress(state))
     }
 }

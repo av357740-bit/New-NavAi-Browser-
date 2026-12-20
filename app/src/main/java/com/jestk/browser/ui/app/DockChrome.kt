@@ -39,4 +39,4 @@ internal fun noticeBottom(bottomChrome: Dp, isDockShown: Boolean): Dp =
 /** The dock and the address bar hide and return together: on scroll, for video and full screens. */
 internal fun BrowserUiState.isDockShown(): Boolean =
     isBottomBarVisible && !isFullscreenCustomView && !isPageFullscreenActive && !isSettingsVisible &&
-        !isDownloadsVisible && findInPageTabId == null
+        !isDownloadsVisible && !isFavoritesVisible && findInPageTabId == null
