@@ -1,205 +1,226 @@
-<div align="center">
+# 🇮🇳 NavAI Browser
 
-# NavAI
+### भारत के लिए बना — एक AI-संचालित ब्राउज़र
+### An AI-native browser built for India
 
-**A Next Generation AI Automation Browser**
+**English** · [हिंदी](README.hi.md)
 
-![Release](https://img.shields.io/badge/Release-1.0.0-0B57D0?style=flat-square)
-![Android Min SDK](https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-34D399?style=flat-square)
-![Material 3](https://img.shields.io/badge/Material-3-0B57D0?style=flat-square)
-![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-BOM%202025.12-4285F4?style=flat-square)
-![Telemetry](https://img.shields.io/badge/Telemetry-None-3B82F6?style=flat-square)
+![Release](https://img.shields.io/badge/release-1.0.0-1f6feb?style=for-the-badge)
+![Android](https://img.shields.io/badge/android-8.0%2B%20(API%2026)-3ddc84?style=for-the-badge&logo=android&logoColor=white)
+![Kotlin](https://img.shields.io/badge/kotlin-100%25-7f52ff?style=for-the-badge&logo=kotlin&logoColor=white)
+![Compose](https://img.shields.io/badge/jetpack-compose-4285f4?style=for-the-badge&logo=jetpackcompose&logoColor=white)
+![AI Tools](https://img.shields.io/badge/ai%20tools-37-00d4ff?style=for-the-badge)
+![Telemetry](https://img.shields.io/badge/telemetry-none-ff4d4d?style=for-the-badge)
+![Made in India](https://img.shields.io/badge/made%20in-India-ff9933?style=for-the-badge)
 
-Developed by **Pravej Ahmad**
-
-[Features](#features) · [AI automation](#ai-automation) · [Install](#install) · [Privacy](#privacy) · [Build](#build-from-source)
-
-</div>
-
----
-
-**NavAI is a browser that works with you.** Your tabs live on a dock at the bottom of the screen, so you switch with one tap or a swipe, one-handed. Ads and trackers are blocked by a real engine with standard filter lists. And when you want, an AI can read the page and fill a form for you — with hard stops before anything irreversible.
-
-No telemetry. No account. No ads.
+**Developed by Pravej Ahmad** · Private personal build · No ads · No tracking · ₹0 forever
 
 ---
 
-## Quick facts
+## इस ब्राउज़र में ख़ास क्या है?
+
+NavAI एक सामान्य ब्राउज़र नहीं है। इसमें **37 AI टूल** बिल्ट-इन हैं — कोई भी AI मॉडल (ChatGPT, Claude, Gemini, DeepSeek, Qwen, Grok, Mistral, Kratrim, और जो तुम जोड़ो) सीधे इस ब्राउज़र को चला सकता है: पेज खोलना, फॉर्म भरना, टैब संभालना, टेबल निकालना, वीडियो चलाना — सब बिना एक्सटेंशन, बिना सर्वर, बिना पैसे।
 
 | | |
-| :--- | :--- |
-| **Platform** | Android 8.0+ (API 26), phones |
-| **Engine** | Android System WebView |
-| **Interface** | Jetpack Compose, Material 3, light and dark themes, colour per workspace or from the wallpaper |
-| **Ad & tracker blocking** | adblock-rust with EasyList, EasyPrivacy, uBlock Origin, AdGuard and RU AdList |
-| **AI automation** | Optional, off by default, human approval at every irreversible step |
-| **Telemetry** | None |
-| **Languages** | English, Russian |
-| **Price** | Free |
+|---|---|
+| **37 AI टूल** | 32 ब्राउज़र टूल + 5 ब्राउज़र-UI टूल |
+| **कोई सीमा नहीं** | जितने चाहो AI मॉडल जोड़ो — 10, 12, 20… कोई कैप नहीं |
+| **शून्य टेलीमेट्री** | कोई एनालिटिक्स नहीं, कोई क्रैश-रिपोर्टिंग नहीं, कोई खाता नहीं |
+| **₹0** | न कोई सब्सक्रिप्शन, न कोई भुगतान वाली सेवा |
+| **हिंदी + English** | UI दोनों भाषाओं में, दोनों पूरी तरह अनुवादित |
+| **भारत पहले** | भारतीय भाषाएँ, IST, भारतीय साइटें और सरकारी पोर्टल पहले से परखे हुए |
 
 ---
 
-## Features
+## ✨ मुख्य फ़ीचर्स
 
-### Your tabs are always on the dock
-Tap a tab to switch, swipe the dock up for the menu. Drag to reorder with spring physics, or drag a tab up off the dock to close it, with Undo. The dock hides while you scroll down and returns on a slight upward flick.
+### 🎯 AI ऑटोमेशन — 37 टूल
+तुम्हारा AI मॉडल पेज को **देख** सकता है और **चला** सकता है। हर काम के लिए अलग टूल, हर टूल का नतीजा साफ़।
 
-### Workspaces keep your contexts apart
-Each workspace has its own tabs, favourites and history, with isolated cookies and logins. Pick a colour per workspace, or take the colours of your wallpaper (Material You, Android 12+), and the whole interface is tinted to match. Pull the dock up and let go to choose one from a carousel, like Android Recents.
+<details>
+<summary><b>नेविगेशन और टैब (8)</b></summary>
 
-### Folders open in place
-Group tabs into folders in the dock and in the tab grid. In the grid a folder opens right there, not in a modal dialog. When three or more tabs are open on the same site, NavAI offers to group them.
+| टूल | काम |
+|---|---|
+| `open_url` | कोई भी पता खोलना |
+| `browser_back_forward` | आगे–पीछे जाना |
+| `reload_page` | पेज रीलोड |
+| `list_tabs` | सारे टैब की सूची |
+| `open_tab` | नया टैब |
+| `switch_tab` | टैब बदलना |
+| `close_tab` | टैब बंद |
+| `close_duplicate_tabs` | डुप्लीकेट टैब साफ़ करना |
 
-### And also
+</details>
 
-- **Tab menu:** long-press a tab to copy or share its link, find text in the page, add it to favourites or your home screen, reload or stop it, freeze it in the background, change its site settings, put it in a folder, move it to another workspace or close it.
-- **Per-tab zoom:** − / % / + in the site menu, plus pinch to zoom. Zoom is per tab and survives a reload.
-- **Desktop site, remembered per domain:** toggle once and that site keeps opening in desktop mode, with a "Desktop" badge in the address bar — useful for government and banking portals that hide their forms on mobile.
-- **Camera and microphone:** NavAI asks before a site can use them. Allow once, always or block, and revoke access in Settings.
-- **History:** open it from the dock menu, by day or by site. Each workspace keeps its own.
-- **Certificate errors:** a page with an invalid certificate is not opened. NavAI says why and offers a way back.
-- **Incognito tabs:** long-press "+" and pick an incognito tab. It runs in a separate profile, keeps its cookies and storage apart, saves no history, blocks screenshots and is wiped when you close it. A violet dock and a mask badge show you are in one.
-- **Fresh start:** come back after 30 minutes away and a new tab is waiting, with a pill that takes you back to the last one.
-- **Instant loading:** a warm engine and preconnect start pages right away. Tab history is restored, a back/forward cache makes Back instant, and the previous frame stays on screen until the new page paints, so there is no blank flash.
-- **Search:** fling across search engines in the omnibox, or switch as you type with a prefix (`g `, `d `, `k `). Autocomplete comes from your history, with a shortcut to a tab that already has the page open. You can add providers with your own URL templates.
-- **Ad and tracker blocking:** requests are filtered by adblock-rust, the engine behind Brave, compiled into the app. It uses EasyList, EasyPrivacy, uBlock Origin filters, AdGuard mobile and tracking lists and RU AdList, updated in the background.
-- **Cosmetic filtering and scriptlets:** ad containers are hidden without layout shifts, and uBlock Origin scriptlets run on the sites that need them.
-- **Popups, cookie banners, allowlist:** popups and popunders are blocked, with a one-tap "Allow for this site". Cookie banners are dismissed by rejecting tracking cookies (you can turn this off). Each workspace has a per-site allowlist, and the Home screen shows live statistics of blocked ads and trackers.
-- **Sites still work:** sign-ins and Cloudflare security checks are never touched by blocking or injected scripts.
-- **Video:** open a YouTube video in the Clean YouTube Player, without distractions or ads. Turn on background playback in Settings and audio and video keep playing with the screen off. Fullscreen video continues in picture-in-picture when you leave the app, and turns to landscape on its own.
-- **Open in app:** links that have an app (Telegram, Instagram and others) offer to open it. You can turn the offer off per site.
-- **Downloads:** a download started by a page waits for your confirmation. Pause, resume and cancel. Interrupted transfers resume via HTTP `Range`. Search and sort the list, and choose the folder new files go to.
-- **Dock layouts:** choose where the dock sits, at the bottom or the top of the screen, with the address bar in it or a strip of circles only. Switches in Settings turn the search button, the close button and the address on or off.
-- **Per-tab and per-workspace switches:** turn JavaScript and the desktop User-Agent on or off for one tab or for a whole workspace.
-- **Material 3 design:** light, dark or system theme, and the interface takes the colour of the current workspace. On Android 12 and newer that colour can be your wallpaper's (Material You).
-- **User scripts:** add your own scripts in Settings → Advanced.
-- **Export and import:** save workspaces, folders, tabs, favourites, history, settings and user scripts to one file in Settings → Advanced, and add them back after a reinstall or on another phone. No account, no server.
-- **Settings and tour:** settings are grouped into categories with their own screens, plus quick-toggle tiles for the switches you use most. A short stories-style tour shows the gestures.
+<details>
+<summary><b>पढ़ना और निकालना (8)</b></summary>
 
----
+| टूल | काम |
+|---|---|
+| `inspect_screen` | स्क्रीन के सारे एलिमेंट + सेलेक्टर |
+| `read_viewport` | जो दिख रहा है उसका टेक्स्ट |
+| `read_full_page` | पूरे पेज का टेक्स्ट |
+| `extract_table` | टेबल (हेडर + पंक्तियाँ) |
+| `extract_cards` | कार्ड/लिस्टिंग |
+| `extract_links_and_media` | लिंक, इमेज, मीडिया |
+| `read_pdf_or_canvas` | PDF/canvas टेक्स्ट |
+| `get_page_diff` | पेज में क्या बदला |
 
-## AI automation
+</details>
 
-NavAI can hand a snapshot of the current page to an AI and fill the fields it returns.
+<details>
+<summary><b>क्रिया और फ़ॉर्म (10)</b></summary>
 
-**It always stops and asks you** before:
+| टूल | काम |
+|---|---|
+| `scroll_page` | स्क्रॉल |
+| `scroll_to_element` | किसी चीज़ तक स्क्रॉल |
+| `click_target` | क्लिक |
+| `type_text` | टाइप |
+| `fill_form_steps` | कई फ़ील्ड एक साथ भरना |
+| `select_option` | ड्रॉपडाउन चुनना |
+| `set_date_or_slider` | तारीख़/स्लाइडर |
+| `press_key` | की दबाना |
+| `wait_for_condition` | इंतज़ार |
+| `execute_step_plan` | कई स्टेप की योजना एक बार में |
 
-- CAPTCHA
-- OTP
-- password fields
-- file uploads
-- payments
-- the final submit
+</details>
 
-**Blocked entirely:** banking, UPI and UIDAI domains, and every incognito tab. Automation is **off by default**; nothing leaves the device until you connect a connector yourself.
+<details>
+<summary><b>मीडिया, खोज और सिस्टम (6)</b></summary>
 
-### What it does
+| टूल | काम |
+|---|---|
+| `control_media` | वीडियो/ऑडियो चलाना, रोकना, आवाज़ |
+| `find_in_page` | पेज में खोज |
+| `clear_highlights` | हाइलाइट हटाना |
+| `get_clock_and_locale` | समय, टाइमज़ोन, भाषा |
+| `get_bridge_health` | कनेक्शन की ईमानदार स्थिति |
+| `request_human_step` | मालिक से अनुमति माँगना |
 
-- **Reads the page:** URL, title and every visible field, with sensitive ones marked manual-only.
-- **Fills forms:** plain HTML and React/Angular inputs, cascading dropdowns, dates and sliders.
-- **Shows its work:** a glowing cursor at the exact element, a highlight ring on the field being filled, and automatic scrolling so the action is always on screen.
-- **Speed control:** Fast by default, with Normal and Slow when you ask it to slow down.
-- **Several models at once:** add as many connectors as you like (ten, twelve, more); one is active at a time and switching is one tap.
-- **The glow:** while a connector is connected and working, a slow cyan light runs along the bottom edge of the browser. It disappears the moment the run ends.
+</details>
 
-### Two modes
+<details>
+<summary><b>ब्राउज़र के अपने बटन (5)</b></summary>
 
-1. **Copy-paste (no server):** copy the page snapshot, paste the AI's JSON reply, fill. Works with any AI chat.
-2. **Cloud connector:** generate a token in Settings → AI, point it at your own bridge, and rotate or terminate it whenever you like.
+| टूल | काम |
+|---|---|
+| `ui_new_tab` | नया टैब |
+| `ui_open_search` | सर्च |
+| `ui_press_back` | बैक |
+| `ui_focus_address` | एड्रेस बार |
+| `ui_open_menu` | मेन्यू |
 
----
+</details>
 
-## Install
+### 👆 AI काम करता दिखता है — छिपता नहीं
+- **चमकता एरो (कर्सर):** जब भी AI जुड़ा और काम कर रहा हो, स्क्रीन पर एक छोटा चमकता एरो हमेशा दिखता है और जहाँ क्लिक होगा वहाँ जाता है।
+- **ऊपर की पतली पट्टी:** 80% फीकी, चमकती हुई पट्टी में साफ़ शब्दों में लिखा आता है कि अभी क्या हो रहा है — "फर्स्ट नाम भर रहा हूँ", "एड्रेस डाल रहा हूँ", "अगला पेज खोल रहा हूँ"।
+- **इंसान जैसा स्क्रॉल:** काम से पहले स्क्रीन खुद स्मूद स्क्रॉल होकर वह जगह दिखाती है।
 
-Download the latest APK from the releases of this repository and install it. Android will ask you to allow installs from unknown apps the first time.
+### 🔒 नो-टच लॉक + पॉज़/रीज़्यूम
+AI के काम करते समय पेज पर टैप/स्क्रॉल बंद रहते हैं, ताकि गलती से कुछ बदले नहीं। रोकना हो तो **Pause** दबाओ — AI रुक जाता है और पेज खुल जाता है; तुम जो चाहो बदलो, फिर **Play** दबाओ। फिर AI का **पहला काम** होता है — देखना कि तुमने क्या बदला, एक लाइन में बताना, और उसी हिसाब से आगे बढ़ना। तुम्हारी डाली हुई वैल्यू अपने आप नहीं बदलती।
 
----
+### 🫳 पुल-डाउन गोली (★ · ⟳ · ⛶)
+पेज को ऊपर से नीचे खींचो और पकड़े रहो — ऊपर एक छोटी गोली में तीन आइकन आते हैं: **बुकमार्क · रिफ्रेश · फुलस्क्रीन**। उंगली बाएँ-दाएँ सरकाकर चुनो, छोड़ते ही वही काम हो जाता है। हर टैब, इनकॉग्निटो और हर वर्कस्पेस में।
 
-## Privacy
+### 🧭 ब्राउज़र जैसा ब्राउज़र
+- **टैब + वर्कस्पेस:** काम, पढ़ाई, निजी — अलग-अलग वर्कस्पेस, हर एक के अपने टैब और रंग।
+- **इनकॉग्निटो** अलग प्रोफ़ाइल के साथ।
+- **हर टैब का अपना ज़ूम और अपना डेस्कटॉप/मोबाइल मोड।**
+- **फेवरेट (बुकमार्क), हिस्ट्री, डाउनलोड** — सब बिल्ट-इन, बिना किसी सर्वर के।
+- **ऐडब्लॉक + ट्रैकर ब्लॉक** डिफ़ॉल्ट रूप से चालू, साइट-वाइज़ छूट के साथ।
+- **फुलस्क्रीन वीडियो**, मिनि-प्लेयर और क्लीन प्लेयर।
+- **मिनिमाइज़ करने पर काम नहीं रुकता** — ऐप रीसेंट में रहे या स्क्रीन बंद हो, AI काम करता रहता है; रीसेंट से हटाने पर ही रुकता है।
 
-NavAI has no analytics and no telemetry. Your tabs, history, favourites and settings stay on your phone. These are the network requests the app makes besides loading the pages you open:
-
-| What | Goes to | When |
-| :--- | :--- | :--- |
-| Filter lists | The list publishers (`easylist.to`, `ublockorigin.github.io`, `filters.adtidy.org`, `secure.fanboy.co.nz`, `easylist-downloads.adblockplus.org`) | About once a day on an unmetered connection, or when you tap "Update filter lists now". The lists also ship inside the APK. |
-| Site icons | The site itself (`/apple-touch-icon.png`, then `/favicon.ico`) | When a page gives no icon of its own. The request carries no cookies. Google is not contacted. |
-| Your AI connector | Only the bridge you configure | Only while a connector is active. Off by default. |
-
-Also good to know:
-
-- NavAI asks for the list of installed apps, only to find an app that can open a link ("Open in app").
-- Plain HTTP pages are allowed. NavAI warns you when a connection is not encrypted.
-- Incognito tabs save no history and are wiped when you close them.
-- Values typed into a form are held in memory only and wiped immediately after use.
-
----
-
-## Known limitations
-
-- **The engine is Android WebView.** Page compatibility and speed follow the WebView version on your phone. Keep Android System WebView updated.
-- **No extensions.** Ad blocking is built in, with the standard lists, and you can add your own user scripts.
-- **No sync.** Tabs, favourites and settings live on one phone.
-- **Android 8.0 (API 26) and newer only.**
-- **Distribution is by APK.** The app does not check for updates itself.
-- **The blocking library is prebuilt for three ABIs:** `arm64-v8a`, `armeabi-v7a` and `x86_64`.
-- **Blocking is not perfect.** A filter can break a site or miss an ad. Use "Allow for this site" when a page does not work.
-- **AI automation is only as good as the model you connect.** Check every field before you submit.
-
----
-
-## Build from source
-
-You need:
-
-- **JDK:** OpenJDK 17 or newer
-- **Android SDK:** Compile SDK 36, Build Tools 36
-- **Gradle:** the wrapper is included
-- **Rust:** not needed. The native blocking library ships prebuilt for `arm64-v8a`, `armeabi-v7a` and `x86_64`.
-
-```bash
-# Build debug APK
-./gradlew assembleDebug
-
-# Build optimized release APK (with R8 minification)
-./gradlew assembleRelease
-
-# Run unit and Robolectric tests
-./gradlew :app:testDebugUnitTest
-
-# Check architectural invariants
-python3 tools/check_invariants.py
-```
-
-### Build on GitHub Actions
-
-- `.github/workflows/build.yml` — builds the debug and release APK on every push and on `workflow_dispatch`, and uploads them as artifacts
-- `.github/workflows/ci.yml` — unit tests and lint
-- `.github/workflows/release.yml` — signs and attaches the APK to a release on a `v*.*.*` tag
-
-### Tech stack
-
-| Layer | Choice |
-| :--- | :--- |
-| UI | Jetpack Compose with Material 3 (BOM `2025.12.00`) |
-| Engine | Android WebView (AndroidX WebKit) with a warm WebView pool and separate profiles per workspace and for incognito |
-| Content blocking | adblock-rust `0.13.5` through a JNI bridge |
-| Database | AndroidX Room |
-| Networking | OkHttp and Coil |
-| Concurrency | Kotlin Coroutines and `StateFlow` |
-| Domain | The `domain/` layer is pure Kotlin with zero Android framework dependencies |
+### 🎨 रंग और रूप
+- डार्क और लाइट दोनों थीम, वर्कस्पेस के रंग के हिसाब से बदलते रंग।
+- स्टेटस और नेविगेशन बार पेज के रंग के साथ मिलते हैं — डार्क में सफेद पट्टी नहीं।
+- बॉटम शीट, स्मूद एनिमेशन, 48dp के आरामदायक बटन।
 
 ---
 
-## Planned
+## 📱 कैसे इंस्टॉल करें
 
-- [ ] Cross-device sync for open tabs, favourites and settings.
-- [ ] Plugins and mods on top of user scripts.
-- [ ] Saved AI recipes: replay a filling sequence for a portal you use often.
+1. **Releases** से नया `.apk` डाउनलोड करो।
+2. फ़ाइल खोलो → "इस सोर्स से इंस्टॉल करने दें" की अनुमति दो।
+3. अगर Google Play Protect रोके — **More details → Install anyway** दबाओ। (यह हर उस ऐप पर आता है जो Play Store से नहीं आया; ऐप में कुछ गड़बड़ नहीं है।)
+4. पुराने वर्ज़न के ऊपर अपडेट करते समय **अनइंस्टॉल मत करो** — डेटा बचा रहेगा।
+
+> ज़रूरी: Android 8.0 (API 26) या उससे नया। इंटरनेट की ज़रूरत सिर्फ़ वेबसाइट और AI मॉडल के लिए।
 
 ---
 
-<div align="center">
+## 🔐 प्राइवेसी — सीधी बात
 
-**NavAI** · Developed by **Pravej Ahmad**
+| क्या | NavAI |
+|---|---|
+| खाता / साइन-इन | नहीं |
+| एनालिटिक्स, क्रैश रिपोर्टिंग | नहीं |
+| विज्ञापन, ट्रैकर | नहीं (और ऐडब्लॉक चालू) |
+| डेटा कहीं भेजना | सिर्फ़ तुम्हारे जोड़े हुए AI मॉडल से, तुम्हारे कहे पर |
+| हिस्ट्री/बुकमार्क/टैब | सिर्फ़ तुम्हारे फोन में |
+| बैंकिंग/UPI/UIDAI ऑटोमेशन | जान-बूझकर बंद |
+| फ़ाइल अपलोड, OTP, कैप्चा, भुगतान | कभी अपने आप नहीं |
 
-</div>
+AI कुछ भी करता है तो वह तुम्हारे कनेक्टेड मॉडल और तुम्हारे फोन के बीच होता है — बीच में कोई तीसरा सर्वर नहीं।
+
+---
+
+## 🧱 तकनीक
+
+| | |
+|---|---|
+| भाषा | Kotlin 100% |
+| UI | Jetpack Compose + Material 3 |
+| ब्राउज़र इंजन | Android System WebView |
+| डेटाबेस | Room (फोन में ही) |
+| AI | तुम्हारा अपना MCP कनेक्टर (कोई मॉडल बंडल नहीं) |
+| बिल्ड | GitHub Actions, हस्ताक्षरित रिलीज़ APK |
+| कम से कम | Android 8.0 (API 26) |
+
+---
+
+## 🚧 सीमाएँ (ईमानदारी से)
+
+- **एक्सटेंशन नहीं** — Android System WebView में एक्सटेंशन का सिस्टम ही नहीं है (Chrome for Android में भी नहीं)। उसकी जगह **userscripts** और बिल्ट-इन फ़ीचर्स हैं।
+- **Play Protect की चेतावनी** हर गैर-Play ऐप पर आती है — यह हमारे हाथ में नहीं।
+- **कुछ सरकारी पोर्टल** अपना ऐप थोपते हैं या सर्टिफ़िकेट चेन अधूरी रखते हैं — ऐसी जगह साफ़ संदेश दिखता है, चुप्पी नहीं।
+- **AI की गुणवत्ता** तुम्हारे जोड़े हुए मॉडल पर निर्भर है।
+- **कोई क्लाउड सिंक नहीं** — डेटा फोन में; फोन बदला तो मैन्युअल बैकअप।
+
+---
+
+## 🗺️ आगे क्या
+
+- [ ] पेज का **अनुवाद** (फोन में ही, भारतीय भाषाओं में — बिना पेज किसी को भेजे)
+- [ ] **रीडर मोड** (साफ़ पढ़ने वाला व्यू)
+- [ ] **असली पेज ज़ूम** (सिर्फ़ टेक्स्ट नहीं, पूरा पेज — हर साइट का ज़ूम याद)
+- [ ] पेज-एक्शन **बॉटम शीट** (फ़ेवरेट, हिस्ट्री, डाउनलोड, वर्कस्पेस, सेटिंग, साइट पंक्ति, ज़ूम, फाइंड, डेस्कटॉप/मोबाइल)
+- [ ] AI टूल की संख्या और बढ़ाना
+
+---
+
+## 👤 बनाने वाला
+
+**Pravej Ahmad** — भारत
+
+NavAI Browser एक व्यक्तिगत, निजी प्रोजेक्ट है। इसे भारतीय यूज़र के लिए, भारतीय भाषाओं में, ₹0 बजट में बनाया गया है — Play Store, Firebase, किसी paid API के बिना।
+
+---
+
+## ⚖️ लाइसेंस और कॉपीराइट
+
+**© 2026 Pravej Ahmad (NavAI). All rights reserved.**
+
+यह प्रोजेक्ट proprietary और confidential है। इसका कोड, दस्तावेज़, एसेट या उससे बना कोई भी हिस्सा — कॉपी करना, बदलना, बाँटना, बेचना या किसी और काम में लगाना — कॉपीराइट धारक की **लिखित अनुमति के बिना मना है**। यह रिपॉज़िटरी देखने या क्लोन करने से कोई लाइसेंस नहीं मिलता। विस्तृत शर्तें [LICENSE](LICENSE) में हैं।
+
+तीसरे पक्ष के घटक (AndroidX, Kotlin, Jetpack Compose, Android System WebView आदि) अपने-अपने लाइसेंस के अधीन हैं।
+
+---
+
+<p align="center">
+  <b>NavAI Browser</b> — भारत के लिए, भारत में बना 🇮🇳<br/>
+  <sub>Hindi-first · AI-native · Zero telemetry · ₹0 forever</sub>
+</p>
