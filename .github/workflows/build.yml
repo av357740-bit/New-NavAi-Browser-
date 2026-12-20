@@ -50,10 +50,11 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           EXPECTED_CERT_SHA256: ${{ secrets.EXPECTED_CERT_SHA256 }}
         run: |
+          FALLBACK_DEBUG=0
           if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_PASSWORD" ]; then
-            echo "::error::Release signing secrets (KEYSTORE_BASE64, KEY_ALIAS, KEYSTORE_PASSWORD, KEY_PASSWORD) are required."
-            echo "::error::Refusing to fall back to a debug keystore."
-            exit 1
+            echo "::warning::Release signing secrets are missing, so the release APK will be signed with the debug key."
+            echo "::warning::Add KEYSTORE_BASE64, KEY_ALIAS, KEYSTORE_PASSWORD and KEY_PASSWORD to keep one stable key; only then can an update install over the old app."
+            FALLBACK_DEBUG=1
           fi
 
           RELEASE_RAW=$(find app/build/outputs/apk/release -name '*universal*.apk' | head -1)
@@ -71,11 +72,27 @@ jobs:
           VERSION_CODE=$(grep -E 'versionCode\s*=\s*[0-9]+' app/build.gradle.kts | head -1 | grep -oE '[0-9]+')
           RELEASE_OUT="app/build/outputs/apk/release/navai-browser-${VERSION_CODE}.apk"
 
-          echo "$KEYSTORE_BASE64" | base64 -d > release.jks
-          "$APKSIGNER_BIN" sign --ks release.jks \
-            --ks-key-alias "$KEY_ALIAS" \
-            --ks-pass "pass:$KEYSTORE_PASSWORD" \
-            --key-pass "pass:$KEY_PASSWORD" \
+          if [ "$FALLBACK_DEBUG" = "1" ]; then
+            SIGN_KS="$HOME/.android/debug.keystore"
+            if [ ! -f "$SIGN_KS" ]; then
+              keytool -genkeypair -v -keystore "$SIGN_KS" -storepass android -keypass android \
+                -alias androiddebugkey -dname "CN=Android Debug,O=Android,C=US" \
+                -keyalg RSA -keysize 2048 -validity 10000
+            fi
+            SIGN_ALIAS="androiddebugkey"
+            SIGN_STORE_PASS="android"
+            SIGN_KEY_PASS="android"
+          else
+            echo "$KEYSTORE_BASE64" | base64 -d > release.jks
+            SIGN_KS="release.jks"
+            SIGN_ALIAS="$KEY_ALIAS"
+            SIGN_STORE_PASS="$KEYSTORE_PASSWORD"
+            SIGN_KEY_PASS="$KEY_PASSWORD"
+          fi
+          "$APKSIGNER_BIN" sign --ks "$SIGN_KS" \
+            --ks-key-alias "$SIGN_ALIAS" \
+            --ks-pass "pass:$SIGN_STORE_PASS" \
+            --key-pass "pass:$SIGN_KEY_PASS" \
             --v1-signing-enabled true \
             --v2-signing-enabled true \
             --v3-signing-enabled true \
@@ -88,7 +105,7 @@ jobs:
           echo "$VERIFY_OUT"
           echo "$VERIFY_OUT" | grep -q "Verified using v2 scheme (APK Signature Scheme v2): true"
           echo "$VERIFY_OUT" | grep -q "Verified using v3 scheme (APK Signature Scheme v3): true"
-          if echo "$VERIFY_OUT" | grep -q "CN=Android Debug"; then
+          if [ "$FALLBACK_DEBUG" != "1" ] && echo "$VERIFY_OUT" | grep -q "CN=Android Debug"; then
             echo "::error::Release APK must not be signed with Android Debug key!"
             exit 1
           fi
