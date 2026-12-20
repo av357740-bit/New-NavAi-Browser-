@@ -74,7 +74,7 @@ internal fun PageTranslateDialog(
         title = {
             Text(
                 text = stringResource(R.string.translate_dialog_title),
-                style = LocalProstoTypography.current.titleMd.copy(fontWeight = FontWeight.SemiBold),
+                style = LocalProstoTypography.current.headlineSm.copy(fontWeight = FontWeight.SemiBold),
             )
         },
         text = {

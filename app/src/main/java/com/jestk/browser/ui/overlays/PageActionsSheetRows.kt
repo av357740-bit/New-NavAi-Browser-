@@ -187,7 +187,7 @@ internal fun PageActionsSiteRow(
     ) {
         Text(
             text = siteLabel,
-            style = LocalProstoTypography.current.titleMd.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
+            style = LocalProstoTypography.current.headlineSm.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

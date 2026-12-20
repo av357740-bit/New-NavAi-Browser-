@@ -154,7 +154,7 @@ private fun ReaderTopBar(
                     }
                     Text(
                         text = title.ifBlank { stringResource(R.string.page_actions_reader) },
-                        style = LocalProstoTypography.current.titleMd.copy(fontWeight = FontWeight.SemiBold),
+                        style = LocalProstoTypography.current.headlineSm.copy(fontWeight = FontWeight.SemiBold),
                         color = fg,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
