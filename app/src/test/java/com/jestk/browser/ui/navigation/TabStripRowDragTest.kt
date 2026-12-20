@@ -82,7 +82,7 @@ class TabStripRowDragTest {
                 pageTitle = tabs.first { it.id == activeTabId }.title,
                 // The remove zone sits opposite the dock, so pin the dock to the bottom here;
                 // the app default is DOCK_TOP and that would flip the drag direction.
-                settings = BrowserSettings(isLoaded = true, dockLayout = DockLayout.DOCK_BOTTOM),
+                settings = BrowserSettings(isLoaded = true, dockLayout = DockLayout.TAB_PILL),
             )
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {

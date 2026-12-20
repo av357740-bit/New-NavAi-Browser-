@@ -31,7 +31,7 @@ class SwipeHintWithGroupChipTest {
         tabs = listOf(Tab(id = "1", url = "https://youtube.com", title = "YouTube", isActive = true)),
         activeTabId = "1",
         activeOverlay = OverlayType.HOME,
-        settings = BrowserSettings(isLoaded = true, dockLayout = DockLayout.DOCK_BOTTOM),
+        settings = BrowserSettings(isLoaded = true, dockLayout = DockLayout.TAB_PILL),
     )
 
     private val suggestion = DomainGroupSuggestion(
