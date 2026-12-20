@@ -643,7 +643,7 @@
     <string name="ai_connector_reconnect">Reconnect</string>
     <string name="ai_menu_title">Connected AI</string>
     <string name="ai_menu_empty_title">No AI connected</string>
-    <string name="ai_menu_empty_desc">Pair an AI connector in Settings to automate browsing safely.</string>
+    <string name="ai_menu_empty_desc">An AI connector appears here only after it connects and starts working. Manage connectors in AI Settings.</string>
     <string name="ai_menu_open_settings">Open AI settings</string>
     <string name="ai_menu_show_all_format">Show all (%1$d)</string>
     <string name="ai_menu_show_less">Show less</string>

@@ -657,7 +657,7 @@
     <string name="ai_connector_reconnect">Переподключить</string>
     <string name="ai_menu_title">Подключённые ИИ</string>
     <string name="ai_menu_empty_title">ИИ не подключён</string>
-    <string name="ai_menu_empty_desc">Подключите ИИ-коннектор в настройках для безопасной автоматизации.</string>
+    <string name="ai_menu_empty_desc">ИИ-коннектор появится здесь только после реального подключения и начала работы. Управление доступно в настройках ИИ.</string>
     <string name="ai_menu_open_settings">Открыть настройки ИИ</string>
     <string name="ai_menu_show_all_format">Показать все (%1$d)</string>
     <string name="ai_menu_show_less">Свернуть</string>
