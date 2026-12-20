@@ -155,3 +155,12 @@ jobs:
           name: navai-browser-debug-apk
           path: app/build/outputs/apk/debug/navai-debug.apk
           retention-days: 7
+
+      - name: Upload Release APK
+        uses: actions/upload-artifact@v4
+        with:
+          # The signed release APK was never uploaded, so only the debug build was downloadable.
+          name: navai-browser-release-apk
+          path: app/build/outputs/apk/release/navai-browser-*.apk
+          if-no-files-found: warn
+          retention-days: 7
