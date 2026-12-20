@@ -10,7 +10,7 @@ import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import com.jestk.browser.ai.AiConnectorStore
 import com.jestk.browser.ai.AiRunPauseController
 import com.jestk.browser.ai.AiSessionState
-import com.jestk.browser.domain.model.BrowserTab
+import com.jestk.browser.domain.model.Tab
 import com.jestk.browser.engine.JestkWebViewClient
 import com.jestk.browser.engine.NestedWebView
 import com.jestk.browser.engine.WebViewPool
@@ -38,7 +38,7 @@ internal fun createSwipeRefreshHost(
     ctx: Context,
     tabId: String,
     targetUrl: String,
-    currentTab: BrowserTab?,
+    currentTab: Tab?,
     webViewPool: WebViewPool,
     isHome: Boolean,
     primaryColor: Int,
