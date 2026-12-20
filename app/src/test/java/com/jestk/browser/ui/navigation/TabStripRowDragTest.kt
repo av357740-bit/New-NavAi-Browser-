@@ -24,6 +24,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import com.google.common.truth.Truth.assertThat
 import com.jestk.browser.domain.model.OverlayType
+import com.jestk.browser.domain.model.BrowserSettings
+import com.jestk.browser.domain.model.DockLayout
 import com.jestk.browser.domain.model.Tab
 import com.jestk.browser.domain.model.ThemeMode
 import com.jestk.browser.ui.theme.JestkBrowserTheme
@@ -78,6 +80,9 @@ class TabStripRowDragTest {
                 activeTabId = activeTabId,
                 currentUrl = tabs.first { it.id == activeTabId }.url,
                 pageTitle = tabs.first { it.id == activeTabId }.title,
+                // The remove zone sits opposite the dock, so pin the dock to the bottom here;
+                // the app default is DOCK_TOP and that would flip the drag direction.
+                settings = BrowserSettings(isLoaded = true, dockLayout = DockLayout.DOCK_BOTTOM),
             )
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
