@@ -17,6 +17,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -63,7 +64,7 @@ import com.jestk.browser.ui.components.AiTouchBlockOverlay
 import com.jestk.browser.ui.components.HumanPauseBanner
 import com.jestk.browser.ui.components.JsDialogHost
 import com.jestk.browser.ui.components.LocalDockBottomChrome
-import com.jestk.browser.ui.festive.FestiveClock
+import com.jestk.browser.ui.festive.FestiveClockState
 import com.jestk.browser.ui.festive.FestiveState
 import com.jestk.browser.ui.festive.LocalFestiveClock
 import com.jestk.browser.ui.festive.LocalFestiveFade
@@ -312,8 +313,8 @@ private fun JestkMainViewport(
     appBackgroundBrush: Brush,
     homeLayer: GraphicsLayer,
     festiveState: FestiveState,
-    festiveClock: FestiveClock,
-    festiveFade: Float,
+    festiveClock: FestiveClockState,
+    festiveFade: State<Float>,
     animatedStatusBarBg: Color,
     animatedBottomBarBg: Color,
     onPagePress: () -> Unit,
