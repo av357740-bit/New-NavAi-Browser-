@@ -3,6 +3,7 @@ package com.jestk.browser.engine
 import android.graphics.Bitmap
 import android.net.Uri
 import android.util.Log
+import android.os.Build
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.SafeBrowsingResponse
 import android.webkit.WebResourceRequest
@@ -260,7 +261,12 @@ class JestkWebViewClient(
         threatType: Int,
         callback: SafeBrowsingResponse?,
     ) {
-        callback?.backToSafety(true)
+        // backToSafety is API 27+; below that the platform shows its own interstitial.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            callback?.backToSafety(true)
+        } else {
+            // API 26 has no SafeBrowsingResponse API; the platform shows its own warning.
+        }
     }
 
     /** Where the current navigation is; see [onProgressComplete]. */
