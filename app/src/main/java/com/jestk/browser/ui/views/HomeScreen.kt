@@ -84,8 +84,18 @@ fun HomeScreen(
                     .then(if (isPreview) Modifier.wrapContentHeight(Alignment.Top, unbounded = true) else Modifier.verticalScroll(scrollState))
                     // Room for the dock and the swipe hint next to it, on whichever edge the dock is.
                     .padding(
-                        top = if (settings.dockLayout.isDockAtTop) DockTopAboveNavBar + 40.dp else 16.dp,
-                        bottom = if (settings.dockLayout.isDockAtTop) 24.dp else DockTopAboveNavBar + 64.dp,
+                        // A preview card has no dock or swipe hint of its own, so it must not
+                        // reserve that space: doing so pushed the workspace title out of the slot.
+                        top = when {
+                            isPreview -> 8.dp
+                            settings.dockLayout.isDockAtTop -> DockTopAboveNavBar + 40.dp
+                            else -> 16.dp
+                        },
+                        bottom = when {
+                            isPreview -> 8.dp
+                            settings.dockLayout.isDockAtTop -> 24.dp
+                            else -> DockTopAboveNavBar + 64.dp
+                        },
                     ),
         ) {
             val workspaceTitle = activeWorkspace?.let { workspaceDisplayName(it) } ?: stringResource(R.string.home_greeting)
@@ -96,30 +106,30 @@ fun HomeScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = ScreenGutter, vertical = 10.dp),
+                    .padding(horizontal = ScreenGutter, vertical = if (isPreview) 4.dp else 10.dp),
             ) {
                 Image(
                     painter = painterResource(id = R.drawable.navai_logo),
                     contentDescription = stringResource(R.string.app_name),
                     modifier = Modifier
-                        .size(60.dp)
+                        .size(if (isPreview) 32.dp else 60.dp)
                         .clip(CircleShape),
                 )
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(if (isPreview) 4.dp else 8.dp))
                 Text(
                     text = stringResource(R.string.home_hero_wordmark),
                     style = LocalProstoTypography.current.headlineXl.copy(
-                        fontSize = 30.sp,
-                        lineHeight = 36.sp,
+                        fontSize = if (isPreview) 18.sp else 30.sp,
+                        lineHeight = if (isPreview) 22.sp else 36.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = 6.sp,
+                        letterSpacing = if (isPreview) 2.sp else 6.sp,
                     ),
                     color = accentColor,
                     textAlign = TextAlign.Center,
                     maxLines = 1,
                 )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
+                if (!isPreview) Spacer(modifier = Modifier.height(2.dp))
+                if (!isPreview) Text(
                     text = stringResource(R.string.home_hero_subtitle),
                     style = LocalProstoTypography.current.labelSm,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
