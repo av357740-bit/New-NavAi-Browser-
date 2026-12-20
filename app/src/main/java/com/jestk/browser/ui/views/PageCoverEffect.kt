@@ -43,6 +43,7 @@ internal enum class PageLayer(val cover: PageCover, val isShown: (BrowserUiState
     PopupBlockedPill(PageCover.Pills, { it.popupBlocked != null }),
     BlockedAdPill(PageCover.Pills, { it.blockedAdNavigation != null }),
     LastTabPill(PageCover.Pills, { it.lastTabPrompt != null }),
+    PullActionPill(PageCover.Pills, { it.isPullPillVisible }),
     DomainGroupChip(PageCover.Pills, { it.shouldShowDomainGroupChip(it.isBottomBarVisible) }),
 }
 

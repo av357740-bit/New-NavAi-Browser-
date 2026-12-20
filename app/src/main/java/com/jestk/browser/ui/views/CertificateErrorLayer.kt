@@ -26,6 +26,7 @@ internal fun CertificateErrorLayer(
         host = UrlSecurityUtils.extractHost(error.failedUrl).ifEmpty { error.failedUrl },
         onGoBack = { onEvent(BrowserUiEvent.HandleBackPress) },
         isDark = LocalIsDarkTheme.current,
+        primaryError = error.primaryError,
         modifier = modifier.pointerInput(Unit) { detectTapGestures {} },
         contentModifier = pageViewportModifier(viewportPadding),
     )

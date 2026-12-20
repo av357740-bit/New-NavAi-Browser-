@@ -60,6 +60,7 @@ internal class TabOpening(
                         activeThemeColor = null,
                         activeBottomThemeColor = null,
                         activeOverlay = OverlayType.SEARCH,
+                        isPageFullscreen = false,
                         searchQuery = "",
                         isSearchHistoryExpanded = false,
                         canGoBack = false,
@@ -172,6 +173,7 @@ internal class TabOpening(
                 linkContextMenuUrl = null,
                 selectedImageUrl = null,
                 isBottomBarVisible = true,
+                isPageFullscreen = false,
             )
         }
     }

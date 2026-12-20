@@ -9,7 +9,11 @@ import com.jestk.browser.domain.model.Tab
  */
 internal fun normalizeFavoriteUrl(url: String): String {
     val trimmed = url.trim()
-    return if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) trimmed else "https://$trimmed"
+    return if (trimmed.startsWith("http://", ignoreCase = true) || trimmed.startsWith("https://", ignoreCase = true)) {
+        trimmed
+    } else {
+        "https://$trimmed"
+    }
 }
 
 /** The tab with [tabId] among all tabs, or null. */

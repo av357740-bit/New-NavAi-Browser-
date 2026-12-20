@@ -38,7 +38,7 @@ abstract class LoadFailureWebViewClient : WebViewClient() {
      * The main frame's certificate was rejected; [PageUnderneath] is null when nothing is committed,
      * [FailedBackStep] unless the refused navigation was a Back step.
      */
-    var onCertificateError: ((failedUrl: String, pageUnderneath: PageUnderneath?, backStep: FailedBackStep?) -> Unit)? = null
+    var onCertificateError: ((failedUrl: String, pageUnderneath: PageUnderneath?, backStep: FailedBackStep?, primaryError: Int?) -> Unit)? = null
 
     /** A new document started loading. A same-document history update does not come here. */
     var onDocumentStarted: (() -> Unit)? = null
@@ -46,8 +46,8 @@ abstract class LoadFailureWebViewClient : WebViewClient() {
     private var failedUrl: String? = null
     private var hasFailedLoadFinished = false
 
-    /** URLs with a rejected certificate since the last page start, without fragments. */
-    private val sslErrorUrls = mutableSetOf<String>()
+    /** URLs with a rejected certificate since the last page start, without fragments, mapped to SslError.primaryError. */
+    private val sslErrorCodes = mutableMapOf<String, Int>()
     private var certificateFailureUrl: String? = null
 
     /**
@@ -83,14 +83,15 @@ abstract class LoadFailureWebViewClient : WebViewClient() {
     /** A rejected certificate comes here, not to [onReceivedError]. Never proceeds. */
     override fun onReceivedSslError(view: WebView?, handler: SslErrorHandler?, error: SslError?) {
         val redacted = error?.url?.let { UrlForLog.redact(it) }.orEmpty()
-        Log.w("LoadFailureClient", "SSL error primary=${error?.primaryError} url=$redacted (cancelled)")
+        val primary = error?.primaryError ?: SslError.SSL_INVALID
+        Log.w("LoadFailureClient", "SSL error primary=$primary url=$redacted (cancelled)")
         super.onReceivedSslError(view, handler, error) // the default cancels the load
-        error?.url?.let { sslErrorUrls.add(it.substringBefore('#')) }
+        error?.url?.let { sslErrorCodes[it.substringBefore('#')] = primary }
     }
 
     override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
         super.onPageStarted(view, url, favicon)
-        sslErrorUrls.clear()
+        sslErrorCodes.clear()
         certificateFailureUrl = null
         (view as? NestedWebView)?.startedBackStep = null
         // A sample still pending is of the old page and must not count for this load.
@@ -104,8 +105,9 @@ abstract class LoadFailureWebViewClient : WebViewClient() {
 
     override fun onPageFinished(view: WebView?, url: String?) {
         super.onPageFinished(view, url)
-        certificateFailureUrl = url?.takeIf { sslErrorUrls.remove(it.substringBefore('#')) }
-        certificateFailureUrl?.let { failCertificate(view, it) }
+        val primaryError = url?.let { sslErrorCodes.remove(it.substringBefore('#')) }
+        certificateFailureUrl = if (primaryError != null) url else null
+        certificateFailureUrl?.let { failCertificate(view, it, primaryError) }
         // The restored load itself can finish without reporting a visible commit (a detached WebView).
         val nested = view as? NestedWebView
         if (certificateFailureUrl == null && url != null && url == nested?.unshownRestoredUrl && url == nested.loadedUrl) {
@@ -114,7 +116,7 @@ abstract class LoadFailureWebViewClient : WebViewClient() {
         if (url != null && url == failedUrl) hasFailedLoadFinished = true
     }
 
-    private fun failCertificate(view: WebView?, url: String) {
+    private fun failCertificate(view: WebView?, url: String, primaryError: Int?) {
         fail(url, errorCode = null)
         // view.url does not identify the main frame here; the history's current entry does.
         val page = view?.pageUnderneath()
@@ -124,7 +126,7 @@ abstract class LoadFailureWebViewClient : WebViewClient() {
             it.loadedUrl = page?.url ?: url
             it.hasOpenerUserGesture = false
         }
-        onCertificateError?.invoke(url, page, nested?.takeFailedBackStep(url))
+        onCertificateError?.invoke(url, page, nested?.takeFailedBackStep(url), primaryError)
     }
 
     private fun fail(url: String, errorCode: Int?) {

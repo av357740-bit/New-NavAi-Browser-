@@ -13,7 +13,10 @@ import com.jestk.browser.ui.viewmodel.webPageUrl
 import com.jestk.browser.ui.viewmodel.OpenHistory
 import com.jestk.browser.ui.viewmodel.OverlayUiEvent
 import com.jestk.browser.ui.viewmodel.SearchCoordinator
+import com.jestk.browser.ui.viewmodel.SetPageFullscreen
+import com.jestk.browser.ui.viewmodel.SetPullPillVisible
 import com.jestk.browser.ui.viewmodel.TabCoordinator
+import com.jestk.browser.ui.viewmodel.TogglePageFullscreen
 
 internal class OverlayEventHandler(
     private val tabCoordinator: TabCoordinator,
@@ -44,7 +47,12 @@ internal class OverlayEventHandler(
             }
 
             is BrowserUiEvent.OpenOverlay -> {
-                updateUiState { it.copy(activeOverlay = event.overlay) }
+                updateUiState {
+                    it.copy(
+                        activeOverlay = event.overlay,
+                        isPageFullscreen = if (event.overlay != OverlayType.NONE) false else it.isPageFullscreen,
+                    )
+                }
             }
 
             is BrowserUiEvent.DismissOverlay -> {
@@ -58,7 +66,7 @@ internal class OverlayEventHandler(
             }
 
             is BrowserUiEvent.OpenHome -> {
-                updateUiState { it.copy(activeOverlay = OverlayType.HOME) }
+                updateUiState { it.copy(activeOverlay = OverlayType.HOME, isPageFullscreen = false) }
             }
 
             is OpenHistory -> {
@@ -66,6 +74,7 @@ internal class OverlayEventHandler(
                     it.copy(
                         activeScreen = ScreenType.NONE,
                         activeOverlay = OverlayType.SEARCH,
+                        isPageFullscreen = false,
                         searchQuery = "",
                         // The overlay starts empty, so a filtered list from before cannot page.
                         searchHistorySuggestions = emptyList(),
@@ -95,6 +104,7 @@ internal class OverlayEventHandler(
                         updateUiState {
                             it.copy(
                                 activeOverlay = OverlayType.SEARCH,
+                                isPageFullscreen = false,
                                 searchQuery = prefill,
                                 isSearchHistoryExpanded = false,
                                 isLoadingMoreHistory = false,
@@ -110,6 +120,7 @@ internal class OverlayEventHandler(
                     updateUiState {
                         it.copy(
                             activeOverlay = OverlayType.SEARCH,
+                            isPageFullscreen = false,
                             searchQuery = prefill,
                             isSearchHistoryExpanded = false,
                             isLoadingMoreHistory = false,
@@ -121,18 +132,18 @@ internal class OverlayEventHandler(
             }
 
             is BrowserUiEvent.OpenTabGrid -> {
-                updateUiState { it.copy(activeOverlay = OverlayType.TAB_GRID) }
+                updateUiState { it.copy(activeOverlay = OverlayType.TAB_GRID, isPageFullscreen = false) }
             }
 
             is BrowserUiEvent.OpenSettings -> {
                 updateUiState {
-                    it.copy(activeScreen = ScreenType.SETTINGS, activeOverlay = OverlayType.NONE)
+                    it.copy(activeScreen = ScreenType.SETTINGS, activeOverlay = OverlayType.NONE, isPageFullscreen = false)
                 }
             }
 
             is BrowserUiEvent.OpenDownloads -> {
                 updateUiState {
-                    it.copy(activeScreen = ScreenType.DOWNLOADS, activeOverlay = OverlayType.NONE)
+                    it.copy(activeScreen = ScreenType.DOWNLOADS, activeOverlay = OverlayType.NONE, isPageFullscreen = false)
                 }
             }
 
@@ -152,6 +163,33 @@ internal class OverlayEventHandler(
 
             is BrowserUiEvent.SetMenuExpanded -> {
                 updateUiState { it.copy(isMenuExpanded = event.expanded) }
+            }
+
+            is TogglePageFullscreen -> {
+                updateUiState {
+                    val next = !it.isPageFullscreen
+                    it.copy(
+                        isPageFullscreen = next,
+                        findInPageTabId = if (next) null else it.findInPageTabId,
+                        isMenuExpanded = if (next) false else it.isMenuExpanded,
+                    )
+                }
+            }
+
+            is SetPageFullscreen -> {
+                updateUiState {
+                    it.copy(
+                        isPageFullscreen = event.enabled,
+                        findInPageTabId = if (event.enabled) null else it.findInPageTabId,
+                        isMenuExpanded = if (event.enabled) false else it.isMenuExpanded,
+                    )
+                }
+            }
+
+            is SetPullPillVisible -> {
+                if (getCurrentState().isPullPillVisible != event.visible) {
+                    updateUiState { it.copy(isPullPillVisible = event.visible) }
+                }
             }
 
             is BrowserUiEvent.ShowLinkContextMenu -> {

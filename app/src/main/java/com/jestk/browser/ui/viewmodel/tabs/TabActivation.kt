@@ -136,6 +136,7 @@ internal class TabActivation(
                 externalAppPrompt = pendingExternalAppPrompts[tabId],
                 activeOverlay = targetOverlay,
                 isBottomBarVisible = true,
+                isPageFullscreen = false,
                 recentlyClosedTab = recentlyClosedTab ?: state.recentlyClosedTab,
                 showUndoTabCloseSnackbar = if (recentlyClosedTab != null) true else state.showUndoTabCloseSnackbar,
             )

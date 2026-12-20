@@ -60,7 +60,8 @@ internal fun rememberSystemBarsEffects(
     val isLightStatus = animatedStatusBarBg.luminance() > 0.5f
     val isLightNav = animatedBottomBarBg.luminance() > 0.5f
     if (!view.isInEditMode) {
-        val isFullscreen = uiState.isFullscreenCustomView
+        val isFullscreen = uiState.isFullscreenCustomView || uiState.isPageFullscreenActive
+        val isVideoFullscreen = uiState.isFullscreenCustomView
         SideEffect {
             val activity = view.context.findActivity()
             val window = activity?.window
@@ -78,7 +79,7 @@ internal fun rememberSystemBarsEffects(
             }
         }
 
-        LaunchedEffect(isFullscreen) {
+        LaunchedEffect(isFullscreen, isVideoFullscreen) {
             val activity = view.context.findActivity() ?: return@LaunchedEffect
             val window = activity.window ?: return@LaunchedEffect
             val insetsController = WindowCompat.getInsetsController(window, window.decorView)
@@ -86,11 +87,14 @@ internal fun rememberSystemBarsEffects(
                 insetsController.hide(WindowInsetsCompat.Type.systemBars())
                 insetsController.systemBarsBehavior =
                     WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             } else {
                 insetsController.show(WindowInsetsCompat.Type.systemBars())
                 insetsController.systemBarsBehavior =
                     WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
+            }
+            if (isVideoFullscreen) {
+                window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            } else {
                 window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             }
         }

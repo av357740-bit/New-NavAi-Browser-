@@ -5,6 +5,7 @@ import com.jestk.browser.domain.model.ScreenType
 import com.jestk.browser.ui.viewmodel.BrowserUiEvent
 import com.jestk.browser.ui.viewmodel.HomeUiEvent
 import com.jestk.browser.ui.viewmodel.BrowserUiState
+import com.jestk.browser.ui.viewmodel.SetPageFullscreen
 
 /** What a system Back press does in a given [BrowserUiState]; see [resolveBackPress]. */
 internal sealed interface BackAction {
@@ -70,6 +71,7 @@ internal fun resolveBackPress(state: BrowserUiState): BackAction {
         state.activeScreen != ScreenType.NONE -> return BackAction.CloseScreen
         state.linkContextMenuUrl != null -> return BackAction.CloseLinkContextMenu
         state.isFullscreenCustomView -> return BackAction.Dispatch(BrowserUiEvent.ExitFullscreen)
+        state.isPageFullscreenActive -> return BackAction.Dispatch(SetPageFullscreen(false))
         state.isMenuExpanded -> return BackAction.CollapseMenu
         state.isSearchHistoryExpanded && !state.isHistoryFromMenu -> return BackAction.CollapseSearchHistory
         state.activeOverlay != OverlayType.NONE && state.activeOverlay != OverlayType.HOME ->

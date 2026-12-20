@@ -11,23 +11,35 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
-import com.jestk.browser.domain.model.Tab
+import com.jestk.browser.ai.AiConnectorStore
+import com.jestk.browser.ai.AiRunPauseController
+import com.jestk.browser.ai.AiSessionState
+import com.jestk.browser.domain.model.BrowserTab
 import com.jestk.browser.engine.NestedWebView
 import com.jestk.browser.engine.WebViewPool
 import com.jestk.browser.engine.profileNameFor
@@ -38,6 +50,12 @@ import com.jestk.browser.ui.theme.LocalIsDarkTheme
 import com.jestk.browser.ui.viewmodel.BrowserUiEvent
 import com.jestk.browser.ui.viewmodel.BrowserUiState
 import com.jestk.browser.ui.viewmodel.FirstPaintPlaceholder
+import com.jestk.browser.ui.viewmodel.ReloadTab
+import com.jestk.browser.ui.viewmodel.SetPullPillVisible
+import com.jestk.browser.ui.viewmodel.TogglePageFullscreen
+import com.jestk.browser.ui.viewmodel.ToggleTabFavorite
+import com.jestk.browser.ui.viewmodel.favoritablePageUrl
+import com.jestk.browser.ui.viewmodel.favoriteOf
 import com.jestk.browser.util.LocalVibrationFeedback
 import com.jestk.browser.util.VibrationFeedback
 import com.jestk.browser.util.findActivity
@@ -63,6 +81,60 @@ fun WebViewContainer(
         uiState.tabs.find { it.id == tabId }
     }
     val targetUrl = currentTab?.url ?: (if (uiState.activeTabId == tabId) uiState.currentUrl else "")
+
+    val sessionState by AiConnectorStore.sessionState.collectAsStateWithLifecycle()
+    val pauseState by AiRunPauseController.state.collectAsStateWithLifecycle()
+    val isAiLocked = sessionState is AiSessionState.Working && !pauseState.isPaused
+
+    var pillState by remember { mutableStateOf(PullPillState.IDLE) }
+    var pillSelectedIndex by remember { mutableIntStateOf(PullPillAction.REFRESH.index) }
+
+    val canBookmark = currentTab != null && uiState.favoritablePageUrl(currentTab) != null
+    val isBookmarked = currentTab != null && canBookmark && uiState.favoriteOf(currentTab) != null
+    val isPullAllowed = !uiState.isHome &&
+        !uiState.isVideoPlaying &&
+        uiState.cleanPlayerVideoId == null &&
+        !uiState.isFullscreenCustomView &&
+        uiState.fullscreenCustomView == null &&
+        uiState.shownCertificateError == null &&
+        !isPageCoveredByOverlay(uiState) &&
+        !isAiLocked
+
+    LaunchedEffect(tabId, isPullAllowed) {
+        if (!isPullAllowed || pillState != PullPillState.IDLE) {
+            pillState = PullPillState.IDLE
+            pillSelectedIndex = PullPillAction.REFRESH.index
+        }
+    }
+
+    LaunchedEffect(pillState) {
+        currentOnEvent.value(SetPullPillVisible(pillState != PullPillState.IDLE))
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            currentOnEvent.value(SetPullPillVisible(false))
+        }
+    }
+
+    val onPillStateChanged = rememberUpdatedState<(PullPillState, Int) -> Unit> { nextState, nextIndex ->
+        pillState = nextState
+        pillSelectedIndex = nextIndex
+    }
+    val onPillAction = rememberUpdatedState<(PullPillAction) -> Unit> { action ->
+        val activeId = currentActiveTabId.value
+        val state = currentUiState.value
+        val tab = state.tabs.find { it.id == activeId }
+        when (action) {
+            PullPillAction.BOOKMARK -> {
+                if (tab != null && state.favoritablePageUrl(tab) != null) {
+                    currentOnEvent.value(ToggleTabFavorite(activeId))
+                }
+            }
+            PullPillAction.REFRESH -> currentOnEvent.value(ReloadTab(activeId))
+            PullPillAction.FULLSCREEN -> currentOnEvent.value(TogglePageFullscreen)
+        }
+    }
 
     val primaryColor = MaterialTheme.colorScheme.primary.toArgb()
     val surfaceColor = MaterialTheme.colorScheme.surfaceContainerHigh.toArgb()
@@ -111,12 +183,13 @@ fun WebViewContainer(
                 webViewPool = webViewPool,
                 uiState = uiState,
                 isHome = isHome,
+                isAiLocked = isAiLocked,
                 primaryColor = primaryColor,
                 surfaceColor = surfaceColor,
                 vibration = vibration,
                 currentUiState = currentUiState,
-                currentOnEvent = currentOnEvent,
-                currentActiveTabId = currentActiveTabId,
+                currentOnPillStateChanged = onPillStateChanged,
+                currentOnPillAction = onPillAction,
                 configureWebView = configureWebView,
             )
             WebViewSnapshotOverlay(
@@ -125,17 +198,28 @@ fun WebViewContainer(
                 snapshotPath = currentTab?.snapshotPath,
             )
         }
+        PullActionPill(
+            state = if (isPullAllowed) pillState else PullPillState.IDLE,
+            selectedIndex = pillSelectedIndex,
+            canBookmark = canBookmark,
+            isBookmarked = isBookmarked,
+            isPageFullscreen = uiState.isPageFullscreenActive,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(top = viewportPadding.top + 28.dp, start = 24.dp, end = 24.dp),
+        )
     }
 }
 
 @Composable
 private fun WarmUpWebViewEffect(
-    currentTab: Tab?,
+    currentTab: BrowserTab?,
     currentUiState: State<BrowserUiState>,
     webViewPool: WebViewPool,
 ) {
     val context = LocalContext.current
-    // After the first frame: spawn the renderer and prepare a spare WebView for the next tab.
     LaunchedEffect(Unit) {
         withFrameNanos { }
         val activity = context.findActivity() ?: return@LaunchedEffect
@@ -159,9 +243,6 @@ private fun rememberWebViewClientDeps(
     return remember(webViewPool) {
         WebViewClientDeps(
             webViewPool = webViewPool,
-            // WebView callbacks run on other threads right after an event: they must read the
-            // ViewModel's live state, not the last composed one (Proceed on a block page updates
-            // the allowance and loads the URL in the same call).
             uiState = { liveUiState?.invoke() ?: currentUiState.value },
             onEvent = { currentOnEvent.value(it) },
             isDark = { currentIsDark.value },
@@ -209,7 +290,7 @@ private fun rememberWebViewConfigurer(
 @Composable
 private fun rememberSiteBackgroundBrush(
     uiState: BrowserUiState,
-    currentTab: Tab?,
+    currentTab: BrowserTab?,
     isDark: Boolean,
 ): Brush {
     val resolvedTopColor = uiState.activeTopThemeColor ?: currentTab?.topThemeColor
@@ -252,16 +333,17 @@ private fun rememberSiteBackgroundBrush(
 private fun WebViewHostContent(
     tabId: String,
     targetUrl: String,
-    currentTab: Tab?,
+    currentTab: BrowserTab?,
     webViewPool: WebViewPool,
     uiState: BrowserUiState,
     isHome: Boolean,
+    isAiLocked: Boolean,
     primaryColor: Int,
     surfaceColor: Int,
     vibration: VibrationFeedback,
     currentUiState: State<BrowserUiState>,
-    currentOnEvent: State<(BrowserUiEvent) -> Unit>,
-    currentActiveTabId: State<String>,
+    currentOnPillStateChanged: State<(PullPillState, Int) -> Unit>,
+    currentOnPillAction: State<(PullPillAction) -> Unit>,
     configureWebView: (WebView, String, Context) -> Unit,
 ) {
     AndroidView<SwipeRefreshLayout>(
@@ -277,8 +359,8 @@ private fun WebViewHostContent(
                 surfaceColor = surfaceColor,
                 vibration = vibration,
                 currentUiState = currentUiState,
-                currentOnEvent = currentOnEvent,
-                currentActiveTabId = currentActiveTabId,
+                currentOnPillStateChanged = currentOnPillStateChanged,
+                currentOnPillAction = currentOnPillAction,
                 configureWebView = configureWebView,
             )
         },
@@ -293,11 +375,21 @@ private fun WebViewHostContent(
                 primaryColor = primaryColor,
                 surfaceColor = surfaceColor,
                 vibration = vibration,
+                isAiLocked = isAiLocked,
+                onPillStateChanged = { state, index -> currentOnPillStateChanged.value(state, index) },
+                onPillAction = { action -> currentOnPillAction.value(action) },
                 configureWebView = configureWebView,
             )
         },
         onReset = { swipeRefresh ->
-            (swipeRefresh as? JestkSwipeRefreshLayout)?.onRefreshTriggerReached = null
+            (swipeRefresh as? JestkSwipeRefreshLayout)?.apply {
+                resetPullPill()
+                onRefreshTriggerReached = null
+                onPillStateChanged = null
+                onPillAction = null
+                isPullBlocked = null
+            }
+            currentOnPillStateChanged.value(PullPillState.IDLE, PullPillAction.REFRESH.index)
         },
         modifier = Modifier.fillMaxSize(),
     )
@@ -308,8 +400,6 @@ private fun WebViewSnapshotOverlay(
     visible: Boolean,
     snapshotPath: String?,
 ) {
-    // Paint holding for a recreated WebView: the last snapshot covers the empty viewport
-    // until Chromium commits the first frame, then fades out.
     AnimatedVisibility(
         visible = visible,
         enter = EnterTransition.None,

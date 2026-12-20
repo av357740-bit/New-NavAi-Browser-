@@ -28,6 +28,15 @@
   - `JsDialogController` parks `JsResult`/`JsPromptResult` with single-resolve UI guard and 60 s watchdog.
   - `AiQuestionController` + `AiQuestionDialog` present 2–3 suggestions + manual input while pausing AI until answered.
   - `gradle.properties`: `org.gradle.jvmargs=-Xmx3072m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8`, `kotlin.daemon.jvmargs=-Xmx4g`, `org.gradle.parallel=false`.
+- **V7 Pull-Down 3-Action Pill & Page Fullscreen**:
+  - `JestkSwipeRefreshLayout` hosts `PullPillState` (`IDLE`/`ARMED`/`SELECTING`) and `PullPillAction` (`BOOKMARK`/`REFRESH`/`FULLSCREEN`). Latches `SELECTING` at threshold, tracks `dx = rawX - latchedRawX` (±56 dp zones) and `lastObservedRawY` via read-only `dispatchTouchEvent` observer, cancels cleanly on `onSizeChanged` / `ACTION_POINTER_DOWN` / live `isPullBlocked`, synthesizes `ACTION_CANCEL` on `SELECTING` release (zero tap-through), suppresses native spinner via `hideNativeSpinner()`, and checks `isPullBlocked` directly in `canChildScrollUp()` (dead `setOnChildScrollUpCallback` removed).
+  - `PullActionPill` mirrors `NoticePill` styling (`CircleShape`, `surfaceContainerHigh`, `FloatingMenuElevation`, 48 dp min height), non-interactive to touch, reduced-motion static fallback, registered in `PageCoverEffect` (`PullActionPill`) AND synced in `PageCoverTest` (`stateShowing` + `checked` fields).
+  - Browser-level `isPageFullscreen` is separate from HTML5 video `isFullscreenCustomView`, gated everywhere through `BrowserUiState.isPageFullscreenActive` (`DockChrome`, `DockHost`, `PageViewportInsets`, `SystemBarsEffects`, `BackAction`, `FindInPageHost`, `AppNotificationPills`, `PullActionPill`), and cleared on overlays/Home/Search/TabGrid/Settings/Downloads/CertError/Video/TabSwitch/NewTab.
+  - `FavoriteRepositoryImpl.addFavorite` is serialized with a `Mutex` and compares case-insensitive `normalizeFavoriteUrl(...)` to prevent duplicate rows on rapid double pulls.
+  - `CleanVideoPlayerOverlay.kt` bare WebView is intentionally excluded.
+- **Bihar RTPS (`serviceonline.bihar.gov.in`) Finding**:
+  - Android WebView does NOT perform AIA intermediate certificate fetching; `SSL_UNTRUSTED` triggers `CertificateErrorScreen` (never bypassed with `handler.proceed()`). `LoadFailureWebViewClient` now forwards `SslError.primaryError` so the error screen distinguishes untrusted chain / domain mismatch / expired cert.
+  - Narrow `ActiveTabPill` domain row uses `BoxWithConstraints` to swap the `Desktop` text pill to a compact `Icons.Default.Computer` badge below 120 dp.
 
 ## Invariants That Must Always Pass
 - `python3 tools/check_invariants.py` (all 23 checks, exit 0)

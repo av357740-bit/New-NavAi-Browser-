@@ -105,6 +105,10 @@ data class BrowserUiState(
     /** Hidden tabs that keep playing audible media (Background playback on): the dock marks them. */
     val playingTabIds: Set<String> = emptySet(),
     val isFullscreenCustomView: Boolean = false,
+    /** Browser-level page fullscreen (separate from HTML5 video fullscreen). */
+    val isPageFullscreen: Boolean = false,
+    /** True while the pull-down 3-action pill is shown, so PageCoverEffect hides it from captures. */
+    val isPullPillVisible: Boolean = false,
     val fullscreenCustomView: android.view.View? = null,
     val fullscreenRequestedOrientation: Int = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,
     val linkContextMenuUrl: String? = null,
@@ -185,6 +189,16 @@ data class BrowserUiState(
     /** The certificate error screen on show: the active tab has one and Home is not drawn instead. */
     val shownCertificateError: CertificateError?
         get() = activeTabId?.let { certificateErrorsByTab[it] }?.takeUnless { isHomeContentVisible }
+
+    /** Page fullscreen applies only while an active web page is unobstructed by Home, screens, overlays, cert errors, or video player. */
+    val isPageFullscreenActive: Boolean
+        get() = isPageFullscreen &&
+            !isHomeContentVisible &&
+            !isSettingsVisible &&
+            !isDownloadsVisible &&
+            activeOverlay == OverlayType.NONE &&
+            shownCertificateError == null &&
+            cleanPlayerVideoId == null
 
     /** The active tab's load has had no answer from the network yet: the pill's fill runs back and forth. */
     val isAwaitingResponse: Boolean

@@ -25,20 +25,31 @@ internal class CertificateErrors(
      * The tab takes the failed address; the WebView keeps the page underneath. A tab that is not in
      * the state yet keeps the failure for [showAfterPublish].
      */
-    fun show(tabId: String, failedUrl: String, pageUnderneath: PageUnderneath?, failedBackStep: FailedBackStep? = null) {
+    fun show(
+        tabId: String,
+        failedUrl: String,
+        pageUnderneath: PageUnderneath?,
+        failedBackStep: FailedBackStep? = null,
+        primaryError: Int? = null,
+    ) {
         val state = ctx.getCurrentState()
         val tab = state.tabs.find { it.id == tabId } ?: state.allTabs.find { it.id == tabId }
         // Try again fails under the screen that is already up: it stays the one a Back step opened.
         val backStep = failedBackStep
             ?: state.certificateErrorsByTab[tabId]?.takeIf { it.failedUrl == failedUrl }?.failedBackStep
-        val error = CertificateError(failedUrl, pageUnderneath, backStep)
+        val error = CertificateError(failedUrl, pageUnderneath, backStep, primaryError)
         if (tab == null) {
             ctx.unpublishedCertificateErrors[tabId] = error
             return
         }
         ctx.tabLoadingProgress[tabId] = 100
         ctx.endFirstPaintHold(tabId)
-        ctx.updateUiState { it.copy(certificateErrorsByTab = it.certificateErrorsByTab + (tabId to error)) }
+        ctx.updateUiState {
+            it.copy(
+                certificateErrorsByTab = it.certificateErrorsByTab + (tabId to error),
+                isPageFullscreen = if (it.activeTabId == tabId) false else it.isPageFullscreen,
+            )
+        }
         showAddress(tabId, failedUrl, failedUrl, faviconFor(failedUrl, tab.url, tab.faviconUrl))
     }
 
@@ -51,7 +62,7 @@ internal class CertificateErrors(
         val error = ctx.unpublishedCertificateErrors.remove(tabId)
             ?: ctx.getCurrentState().certificateErrorsByTab[tabId]
             ?: return
-        show(tabId, error.failedUrl, error.pageUnderneath, error.failedBackStep)
+        show(tabId, error.failedUrl, error.pageUnderneath, error.failedBackStep, error.primaryError)
     }
 
     /**

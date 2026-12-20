@@ -14,6 +14,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,6 +28,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Language
@@ -253,29 +255,52 @@ fun ActiveTabPill(
                         color = titleColor,
                     )
                     if (domain.isNotEmpty()) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            FadingSingleLineText(
-                                text = domain,
-                                style =
-                                    typography.bodySm.copy(
-                                        fontSize = ActiveTabPillDefaults.DomainFontSize,
-                                        fontWeight = FontWeight.Normal,
-                                    ),
-                                color = domainColor,
-                                modifier = Modifier.weight(1f, fill = false),
-                            )
-                            if (isDesktopMode) {
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = stringResource(R.string.desktop_badge),
-                                    style = typography.labelSm.copy(fontSize = 9.sp, fontWeight = FontWeight.SemiBold),
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier =
-                                        Modifier
-                                            .clip(RoundedCornerShape(3.dp))
-                                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
-                                            .padding(horizontal = 4.dp, vertical = 0.5.dp),
+                        BoxWithConstraints {
+                            val showFullDesktopLabel = maxWidth >= 120.dp
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                FadingSingleLineText(
+                                    text = domain,
+                                    style =
+                                        typography.bodySm.copy(
+                                            fontSize = ActiveTabPillDefaults.DomainFontSize,
+                                            fontWeight = FontWeight.Normal,
+                                        ),
+                                    color = domainColor,
+                                    modifier = Modifier.weight(1f, fill = false),
                                 )
+                                if (isDesktopMode) {
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    if (showFullDesktopLabel) {
+                                        Text(
+                                            text = stringResource(R.string.desktop_badge),
+                                            style = typography.labelSm.copy(fontSize = 9.sp, fontWeight = FontWeight.SemiBold),
+                                            color = MaterialTheme.colorScheme.primary,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            modifier =
+                                                Modifier
+                                                    .clip(RoundedCornerShape(3.dp))
+                                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+                                                    .padding(horizontal = 4.dp, vertical = 0.5.dp),
+                                        )
+                                    } else {
+                                        Box(
+                                            modifier =
+                                                Modifier
+                                                    .clip(RoundedCornerShape(3.dp))
+                                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+                                                    .padding(horizontal = 3.dp, vertical = 1.dp),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Computer,
+                                                contentDescription = stringResource(R.string.desktop_badge),
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(10.dp),
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

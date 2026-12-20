@@ -6,17 +6,21 @@ import com.jestk.browser.data.mapper.toDomain
 import com.jestk.browser.data.mapper.toEntity
 import com.jestk.browser.domain.model.FavoriteItem
 import com.jestk.browser.domain.repository.FavoriteRepository
+import com.jestk.browser.ui.viewmodel.normalizeFavoriteUrl
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 class FavoriteRepositoryImpl(
     private val favoriteDao: FavoriteDao,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) : FavoriteRepository {
+    private val writeMutex = Mutex()
 
     override fun getFavorites(workspaceId: String): Flow<List<FavoriteItem>> =
         favoriteDao.getAllFavoritesFlow(workspaceId)
@@ -34,20 +38,26 @@ class FavoriteRepositoryImpl(
         iconUrl: String?,
         workspaceId: String,
     ): Long = withContext(ioDispatcher) {
-        val existing = favoriteDao.getFavoriteByUrl(url, workspaceId)
-        if (existing != null) {
-            existing.id
-        } else {
-            val count = favoriteDao.getFavoritesCount(workspaceId)
-            val entity = FavoriteEntity(
-                title = title.ifEmpty { url },
-                url = url,
-                position = count,
-                iconUrl = iconUrl,
-                createdAt = System.currentTimeMillis(),
-                workspaceId = workspaceId,
-            )
-            favoriteDao.insertFavorite(entity)
+        writeMutex.withLock {
+            val normalizedUrl = normalizeFavoriteUrl(url)
+            val existing = favoriteDao.getFavoriteByUrl(normalizedUrl, workspaceId)
+                ?: favoriteDao.getAllFavorites(workspaceId).firstOrNull {
+                    normalizeFavoriteUrl(it.url) == normalizedUrl
+                }
+            if (existing != null) {
+                existing.id
+            } else {
+                val count = favoriteDao.getFavoritesCount(workspaceId)
+                val entity = FavoriteEntity(
+                    title = title.ifEmpty { normalizedUrl },
+                    url = normalizedUrl,
+                    position = count,
+                    iconUrl = iconUrl,
+                    createdAt = System.currentTimeMillis(),
+                    workspaceId = workspaceId,
+                )
+                favoriteDao.insertFavorite(entity)
+            }
         }
     }
 

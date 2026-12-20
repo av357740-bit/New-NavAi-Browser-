@@ -35,6 +35,7 @@ internal class MediaEventHandler(
                     it.copy(
                         fullscreenCustomView = event.view,
                         isFullscreenCustomView = event.isFullscreen,
+                        isPageFullscreen = if (event.isFullscreen) false else it.isPageFullscreen,
                         fullscreenRequestedOrientation = event.requestedOrientation,
                     )
                 }
@@ -67,6 +68,7 @@ internal class MediaEventHandler(
                         cleanPlayerVideoId = event.videoId,
                         cleanPlayerOriginalUrl = event.originalUrl,
                         cleanPlayerStartSeconds = event.startSeconds,
+                        isPageFullscreen = false,
                     )
                 }
             }

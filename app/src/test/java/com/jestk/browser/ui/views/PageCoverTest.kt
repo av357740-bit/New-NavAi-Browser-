@@ -71,6 +71,7 @@ class PageCoverTest {
         PageLayer.PopupBlockedPill -> page.copy(popupBlocked = PopupBlockedPrompt("https://a.com/"))
         PageLayer.BlockedAdPill -> page.copy(blockedAdNavigation = BlockedAdNavigationPrompt("https://ad.com/", "tab"))
         PageLayer.LastTabPill -> page.copy(lastTabPrompt = LastTabPrompt("old", "tab"))
+        PageLayer.PullActionPill -> page.copy(isPullPillVisible = true)
         PageLayer.DomainGroupChip -> page.copy(
             domainGroupSuggestion = DomainGroupSuggestion("work", "example.com", "Example", listOf("tab")),
         )
@@ -133,7 +134,7 @@ class PageCoverTest {
             favorites workspaceHomeData isFavoritesExpanded favoriteNotice downloads lastDownloadNotification
             showDownloadSnackbar downloadFailure duplicateDownloadPrompt downloadConfirmPrompt activeDownloadIds
             downloadProgressMap settings isBottomBarVisible activeThemeColor activeBottomThemeColor
-            isMenuExpanded isVideoPlaying playingTabIds isFullscreenCustomView fullscreenCustomView fullscreenRequestedOrientation
+            isMenuExpanded isVideoPlaying playingTabIds isFullscreenCustomView isPageFullscreen isPullPillVisible fullscreenCustomView fullscreenRequestedOrientation
             linkContextMenuUrl selectedImageUrl imageContextMenuLinkUrl contextMenuAnchor isDefaultBrowser
             isFeedbackCardVisible isFeedbackSheetVisible isTutorialVisible isFolderSheetVisible folderSheetTargetTabId
             folderSheetEditingFolderId showAddFavoritePrompt showClearHistoryPrompt searchEngines

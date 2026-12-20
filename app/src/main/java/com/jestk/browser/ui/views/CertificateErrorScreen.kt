@@ -1,5 +1,6 @@
 package com.jestk.browser.ui.views
 
+import android.net.http.SslError
 import com.jestk.browser.ui.theme.rememberWorkspaceColorScheme
 import com.jestk.browser.ui.theme.LocalWorkspaceColorValue
 import androidx.compose.foundation.background
@@ -41,9 +42,15 @@ fun CertificateErrorScreen(
     isDark: Boolean,
     modifier: Modifier = Modifier,
     contentModifier: Modifier = Modifier,
+    primaryError: Int? = null,
 ) {
     val typography = LocalProstoTypography.current
     val colors = rememberWorkspaceColorScheme(LocalWorkspaceColorValue.current, isDark)
+    val bodyRes = when (primaryError) {
+        SslError.SSL_UNTRUSTED -> R.string.certificate_error_body_untrusted
+        SslError.SSL_IDMISMATCH -> R.string.certificate_error_body_mismatch
+        else -> R.string.certificate_error_body
+    }
     Column(
         modifier =
             modifier
@@ -68,7 +75,7 @@ fun CertificateErrorScreen(
             )
             Spacer(Modifier.height(12.dp))
             Text(
-                text = stringResource(R.string.certificate_error_body),
+                text = stringResource(bodyRes),
                 style = typography.bodyLg,
                 color = colors.onBackground,
                 textAlign = TextAlign.Center,

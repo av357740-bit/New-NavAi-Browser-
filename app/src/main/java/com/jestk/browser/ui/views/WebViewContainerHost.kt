@@ -7,31 +7,46 @@ import android.webkit.WebView
 import android.widget.FrameLayout
 import androidx.compose.runtime.State
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
-import com.jestk.browser.domain.model.Tab
+import com.jestk.browser.ai.AiConnectorStore
+import com.jestk.browser.ai.AiRunPauseController
+import com.jestk.browser.ai.AiSessionState
+import com.jestk.browser.domain.model.BrowserTab
 import com.jestk.browser.engine.JestkWebViewClient
 import com.jestk.browser.engine.NestedWebView
 import com.jestk.browser.engine.WebViewPool
 import com.jestk.browser.engine.profileNameFor
 import com.jestk.browser.engine.webPrefsFor
-import com.jestk.browser.ui.viewmodel.BrowserUiEvent
 import com.jestk.browser.ui.viewmodel.BrowserUiState
-import com.jestk.browser.ui.viewmodel.ReloadTab
 import com.jestk.browser.util.VibrationFeedback
 import com.jestk.browser.util.findActivity
+
+internal fun isAiTouchLockActive(): Boolean =
+    AiConnectorStore.sessionState.value is AiSessionState.Working &&
+        !AiRunPauseController.state.value.isPaused
+
+private fun isPullPillBlockedFor(uiState: BrowserUiState, isHome: Boolean): Boolean =
+    isHome ||
+        uiState.isVideoPlaying ||
+        uiState.cleanPlayerVideoId != null ||
+        uiState.isFullscreenCustomView ||
+        uiState.fullscreenCustomView != null ||
+        uiState.shownCertificateError != null ||
+        isPageCoveredByOverlay(uiState) ||
+        isAiTouchLockActive()
 
 internal fun createSwipeRefreshHost(
     ctx: Context,
     tabId: String,
     targetUrl: String,
-    currentTab: Tab?,
+    currentTab: BrowserTab?,
     webViewPool: WebViewPool,
     isHome: Boolean,
     primaryColor: Int,
     surfaceColor: Int,
     vibration: VibrationFeedback,
     currentUiState: State<BrowserUiState>,
-    currentOnEvent: State<(BrowserUiEvent) -> Unit>,
-    currentActiveTabId: State<String>,
+    currentOnPillStateChanged: State<(PullPillState, Int) -> Unit>,
+    currentOnPillAction: State<(PullPillAction) -> Unit>,
     configureWebView: (WebView, String, Context) -> Unit,
 ): SwipeRefreshLayout {
     webViewPool.isAdBlockerEnabled = { currentUiState.value.settings.isAdBlockerEnabled }
@@ -51,28 +66,12 @@ internal fun createSwipeRefreshHost(
         setColorSchemeColors(primaryColor)
         setProgressBackgroundColorSchemeColor(surfaceColor)
         descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
-        setOnPullRefreshListener {
-            currentOnEvent.value(ReloadTab(currentActiveTabId.value))
-        }
-        onRefreshTriggerReached = {
-            vibration.confirm()
-        }
-        setOnChildScrollUpCallback { _, _ ->
-            val state = currentUiState.value
-            val activeWv = webViewPool.getWebView(currentActiveTabId.value)
-                ?: (tabsContainer.getChildAt(tabsContainer.childCount - 1) as? WebView)
-            val nested = activeWv as? NestedWebView
-            val isBlocked = state.isLoading ||
-                state.isVideoPlaying ||
-                state.isFullscreenCustomView ||
-                state.fullscreenCustomView != null
-
-            when {
-                isBlocked -> true
-                nested != null && !nested.isPullToRefreshEligible() -> true
-                else -> activeWv?.canScrollVertically(-1) == true || (activeWv?.scrollY ?: 0) > 0
-            }
-        }
+        installPullPillCallbacks(
+            vibration = vibration,
+            isBlocked = { isPullPillBlockedFor(currentUiState.value, currentUiState.value.isHome) },
+            onStateChanged = { state, index -> currentOnPillStateChanged.value(state, index) },
+            onAction = { action -> currentOnPillAction.value(action) },
+        )
         addView(
             tabsContainer,
             ViewGroup.LayoutParams(
@@ -120,22 +119,31 @@ internal fun updateSwipeRefreshHost(
     primaryColor: Int,
     surfaceColor: Int,
     vibration: VibrationFeedback,
+    isAiLocked: Boolean,
+    onPillStateChanged: (PullPillState, Int) -> Unit,
+    onPillAction: (PullPillAction) -> Unit,
     configureWebView: (WebView, String, Context) -> Unit,
 ) {
     webViewPool.isAdBlockerEnabled = { uiState.settings.isAdBlockerEnabled }
     webViewPool.isTrackingProtectionEnabled = { uiState.settings.isTrackingProtectionEnabled }
     webViewPool.isCleanPlayerEnabled = { uiState.settings.isCleanYouTubePlayerEnabled }
     webViewPool.hiddenMedia.isEnabled = { uiState.settings.isBackgroundPlaybackEnabled }
-    val isBlocked = uiState.isVideoPlaying ||
-        uiState.isFullscreenCustomView ||
-        uiState.fullscreenCustomView != null
+    val blocked = isPullPillBlockedFor(uiState, isHome) || isAiLocked
 
-    (swipeRefresh as? JestkSwipeRefreshLayout)?.syncWithPageLoading(uiState.isLoading)
-    swipeRefresh.isEnabled = !isBlocked && !isHome && uiState.shownCertificateError == null
+    (swipeRefresh as? JestkSwipeRefreshLayout)?.apply {
+        syncWithPageLoading(uiState.isLoading)
+        installPullPillCallbacks(
+            vibration = vibration,
+            isBlocked = { blocked || isAiTouchLockActive() },
+            onStateChanged = onPillStateChanged,
+            onAction = onPillAction,
+        )
+        if (blocked) resetPullPill()
+    }
+    swipeRefresh.isEnabled = !blocked
 
     swipeRefresh.setColorSchemeColors(primaryColor)
     swipeRefresh.setProgressBackgroundColorSchemeColor(surfaceColor)
-    (swipeRefresh as? JestkSwipeRefreshLayout)?.onRefreshTriggerReached = { vibration.confirm() }
 
     swipeRefresh.applyPageCoverage(isPageCoveredByOverlay(uiState))
     val tabsContainer = (swipeRefresh as? JestkSwipeRefreshLayout)?.tabsContainer ?: return
@@ -187,6 +195,19 @@ internal fun updateSwipeRefreshHost(
         webViewPool = webViewPool,
         extractThemeIfMissing = false,
     )
+}
+
+private fun JestkSwipeRefreshLayout.installPullPillCallbacks(
+    vibration: VibrationFeedback,
+    isBlocked: () -> Boolean,
+    onStateChanged: (PullPillState, Int) -> Unit,
+    onAction: (PullPillAction) -> Unit,
+) {
+    setOnPullRefreshListener { }
+    isPullBlocked = isBlocked
+    onRefreshTriggerReached = { vibration.confirm() }
+    onPillStateChanged = onStateChanged
+    onPillAction = onAction
 }
 
 internal fun loadTabUrlIfUnloaded(

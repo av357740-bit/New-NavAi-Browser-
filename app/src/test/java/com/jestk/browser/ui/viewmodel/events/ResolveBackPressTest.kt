@@ -10,6 +10,7 @@ import com.jestk.browser.ui.viewmodel.BrowserUiEvent
 import com.jestk.browser.ui.viewmodel.HomeUiEvent
 import com.jestk.browser.ui.viewmodel.BrowserUiState
 import com.jestk.browser.ui.viewmodel.CertificateError
+import com.jestk.browser.ui.viewmodel.SetPageFullscreen
 import org.junit.Test
 
 class ResolveBackPressTest {
@@ -87,6 +88,21 @@ class ResolveBackPressTest {
             "fullscreen video wins over the menu",
             onWebsite.copy(isFullscreenCustomView = true, isMenuExpanded = true),
             BackAction.Dispatch(BrowserUiEvent.ExitFullscreen),
+        ),
+        Case(
+            "page fullscreen exits before menu and web history",
+            onWebsite.copy(isPageFullscreen = true, isMenuExpanded = true, canGoBack = true),
+            BackAction.Dispatch(SetPageFullscreen(false)),
+        ),
+        Case(
+            "stale page fullscreen on Home does not swallow Back",
+            onWebsite.copy(isPageFullscreen = true, activeOverlay = OverlayType.HOME),
+            BackAction.ExitApp,
+        ),
+        Case(
+            "stale page fullscreen under tab grid closes the overlay",
+            onWebsite.copy(isPageFullscreen = true, activeOverlay = OverlayType.TAB_GRID),
+            BackAction.CloseOverlay,
         ),
         Case(
             "expanded dock menu",

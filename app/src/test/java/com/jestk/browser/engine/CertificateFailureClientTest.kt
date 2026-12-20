@@ -34,7 +34,7 @@ class CertificateFailureClientTest {
             onSnapshotReady = { _, _ -> },
         ),
     ).apply {
-        onCertificateError = { url, page, backStep ->
+        onCertificateError = { url, page, backStep, _ ->
             failures.add(url to page)
             backSteps.add(backStep)
         }

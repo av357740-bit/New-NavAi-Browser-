@@ -53,17 +53,18 @@ internal fun BoxScope.AppNotificationPills(
     isBottomBarVisible: Boolean,
 ) {
     val context = LocalContext.current
+    val effectiveBottomBarVisible = isBottomBarVisible && !uiState.isPageFullscreenActive
     val snackbarBaseBottomOffset by animateDpAsState(
-        targetValue = noticeBottom(uiState.drawnChrome().bottom, isBottomBarVisible),
+        targetValue = noticeBottom(uiState.drawnChrome().bottom, effectiveBottomBarVisible),
         animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
         label = "SnackbarBaseBottomOffset",
     )
 
-    DomainGroupSuggestionHost(uiState, onEvent, isBottomBarVisible, snackbarBaseBottomOffset)
+    DomainGroupSuggestionHost(uiState, onEvent, effectiveBottomBarVisible, snackbarBaseBottomOffset)
     LastTabPillHost(
         uiState = uiState,
         onEvent = onEvent,
-        isBottomBarVisible = isBottomBarVisible,
+        isBottomBarVisible = effectiveBottomBarVisible,
         bottomOffset = snackbarBaseBottomOffset +
             (if (uiState.showUndoTabCloseSnackbar && uiState.recentlyClosedTab != null) 56.dp else 0.dp) +
             (if (uiState.showDownloadSnackbar && uiState.lastDownloadNotification != null) 56.dp else 0.dp),

@@ -583,7 +583,6 @@
     <string name="ai_pause_submit">Отправка формы: проверьте данные перед отправкой</string>
     <string name="ai_pause_allow">Разрешить шаг</string>
     <string name="ai_pause_stop">Остановить</string>
-    <string name="ai_sheet_title">NavAI Помощник форм</string>
     <string name="ai_sheet_sensitive_blocked">Автоматизация отключена на банковских сайтах и в приватных вкладках для безопасности.</string>
     <string name="a11y_ai_assistant">ИИ-помощник форм</string>
 
@@ -677,4 +676,13 @@
     <string name="domain_identity_hint">Пример: serviceonline.bihar.gov.in</string>
     <string name="domain_identity_add">Добавить домен</string>
     <string name="domain_identity_remove">Удалить</string>
+    <string name="certificate_error_body_untrusted">Цепочка сертификата сайта не доверяется Android WebView. Некоторые порталы не отправляют промежуточный сертификат, который Chrome загружает сам.</string>
+    <string name="certificate_error_body_mismatch">Сертификат сайта не совпадает с этим доменом, поэтому страница не открыта.</string>
+    <string name="pull_pill_bookmark">Закладка</string>
+    <string name="pull_pill_refresh">Обновить</string>
+    <string name="pull_pill_fullscreen">Полный экран</string>
+    <string name="pull_pill_a11y_bookmark">Добавить или убрать закладку</string>
+    <string name="pull_pill_a11y_refresh">Обновить страницу</string>
+    <string name="pull_pill_a11y_fullscreen">Полноэкранный режим</string>
+    <string name="page_fullscreen_entered">Полный экран включён. Нажмите «Назад», чтобы выйти.</string>
 </resources>

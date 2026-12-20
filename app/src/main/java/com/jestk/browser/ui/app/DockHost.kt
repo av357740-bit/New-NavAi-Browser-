@@ -99,7 +99,7 @@ internal fun BoxScope.DockHost(
     pagePressCount: () -> Int,
     sheet: DockSheetState = rememberDockSheetState(),
 ) {
-    val slide = rememberChromeSlide(isShown, uiState.isFullscreenCustomView)
+    val slide = rememberChromeSlide(isShown, uiState.isFullscreenCustomView || uiState.isPageFullscreenActive)
     val dockAtTop = uiState.settings.dockLayout.isDockAtTop
     // An incognito tab gets the dark violet dock whatever the app theme is.
     DockTheme(isIncognito = uiState.activeTab?.isIncognito == true) {

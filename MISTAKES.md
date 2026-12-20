@@ -4,11 +4,11 @@ Read before every run. Every recurring mistake carries a **count** that incremen
 
 | ID | Mistake Category | Count | Latest Root Cause & Prevention Rule |
 |---|---|---:|---|
-| M01 | Unused imports left after edits | 4 | Run `python3 tools/check_invariants.py` after every batch and delete unused imports immediately. |
+| M01 | Unused imports left after edits | 5 | Run `python3 tools/check_invariants.py` after every batch and delete unused imports immediately (caught `BrowserUiEvent` in `WebViewContainerHost.kt`). |
 | M02 | WebView method called off main thread (`DefaultDispatcher-worker-N`) | 1 | Added `requiresMainThread` flag in `AiToolRegistry` and `withContext(Dispatchers.Main.immediate)` in `AiToolExecutor`. |
 | M03 | File exceeded 500-line limit | 2 | Keep `AiConnectorStore.kt` ≤ 500 lines and split new controllers/overlays into focused files; run `file_size_ratchet.py`. |
-| M04 | Giant `@Composable` causing JVM 64KB crash | 1 | Keep composables modular (~200 lines max). |
-| M05 | Duplicate or mismatched `strings.xml` / dead keys | 2 | Exactly one `strings.xml` per `values*` folder; verify exact EN↔RU key parity and `R.*` refs. |
+| M04 | Giant `@Composable` causing JVM 64KB crash | 2 | Keep composables modular (~200 lines max); split `SettingsAiSection` (363→121 max lines). |
+| M05 | Duplicate or mismatched `strings.xml` / dead keys | 3 | Exactly one `strings.xml` per `values*` folder; removed dead `ai_sheet_title` from EN & RU (`627/627`). |
 | M06 | Missing resource reference (`R.string.*`) | 1 | Cross-check every `R.string.*` reference against `values/strings.xml`. |
 | M07 | Hardcoded UI text literal | 1 | Put user-facing Compose text in `values/strings.xml` and `values-ru/strings.xml` (except dynamic `AiStepLabelTable`). |
 | M08 | Stale URL / outdated unit test assertion | 1 | Update corresponding tests whenever constants or URLs change. |
@@ -35,3 +35,7 @@ Read before every run. Every recurring mistake carries a **count** that incremen
 | M29 | Missing `alert`/`confirm`/`prompt` JS dialog support | 1 | Added `JsDialogController` + `JsDialogHost` with single-resolve UI guard and 60 s watchdog. |
 | M30 | Missing `F10` touch lock, resume change check, or unwired question popup | 2 | Added `AiTouchBlockOverlay` + `AiResumeChangeChecker`, AND caught/wired `AiQuestionController.ask(...)` when URL changes during Pause. |
 | M31 | `type-text` acted without smooth scroll into view (F3) | 1 | Added `scrollIntoView({behavior:'smooth',block:'center'})` + `delay(300L)` before typing in `AiActionTools.typeText`. |
+| M32 | Callback signature / `progressViewEndOffset` broke unit tests | 1 | Grep `app/src/test/` before finishing: fixed 4-arg `onCertificateError` in `CertificateFailureClientTest.kt` and hid native spinner view directly instead of `-10_000` offset in `JestkSwipeRefreshLayout.kt`. |
+| M33 | `PageCoverTest` exhaustive `PageLayer` & `BrowserUiState` field sync missed | 1 | Whenever adding a `PageLayer` or `BrowserUiState` field, immediately update `stateShowing()` AND `checked` list in `PageCoverTest.kt` (`MISSING_IN_PAGE_COVER_TEST: []`). |
+| M34 | `isPageFullscreen` leaked across screens/tabs, `FindInPageHost`, and `AppNotificationPills` | 1 | Added computed `BrowserUiState.isPageFullscreenActive`, routed all fullscreen UI consumers through it, and reset `isPageFullscreen = false` on overlays/Home/Search/TabGrid/Settings/Downloads/CertError/Video/TabSwitch/NewTab. |
+| M35 | Bookmark duplicate race & pull-pill resize/multi-touch/tap-through gaps | 1 | Guarded `FavoriteRepositoryImpl.addFavorite` with `Mutex` + case-insensitive `normalizeFavoriteUrl`; hardened `JestkSwipeRefreshLayout` (`onSizeChanged`, `ACTION_POINTER_DOWN`, live `isPullBlocked`, synthesized `ACTION_CANCEL` on `SELECTING` release, `lastObservedRawY`). |

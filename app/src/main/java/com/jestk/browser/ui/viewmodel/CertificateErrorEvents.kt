@@ -10,6 +10,8 @@ data class CertificateError(
     val pageUnderneath: PageUnderneath?,
     /** Set when a Back step opened the screen: Back then skips the failed entry. */
     val failedBackStep: FailedBackStep? = null,
+    /** Optional `android.net.http.SslError.primaryError` value for accurate diagnostics. */
+    val primaryError: Int? = null,
 )
 
 /**
@@ -23,4 +25,5 @@ data class OnCertificateError(
     val failedUrl: String,
     val pageUnderneath: PageUnderneath?,
     val failedBackStep: FailedBackStep? = null,
+    val primaryError: Int? = null,
 ) : PageUiEvent

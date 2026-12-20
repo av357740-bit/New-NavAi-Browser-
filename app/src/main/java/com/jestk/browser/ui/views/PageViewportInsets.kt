@@ -33,7 +33,7 @@ private const val DOCK_RETURN_MS = 260
  */
 @Composable
 internal fun rememberPageViewportPadding(uiState: BrowserUiState): DockChrome {
-    val isFullscreen = uiState.isFullscreenCustomView
+    val isFullscreen = uiState.isFullscreenCustomView || uiState.isPageFullscreenActive
     val isFinding = uiState.findInPageTabId != null
     val target = when {
         isFullscreen -> DockChrome.None

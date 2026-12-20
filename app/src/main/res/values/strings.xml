@@ -569,7 +569,6 @@
     <string name="ai_pause_submit">Final submission: Review before submitting</string>
     <string name="ai_pause_allow">Allow Step</string>
     <string name="ai_pause_stop">STOP Automation</string>
-    <string name="ai_sheet_title">NavAI Form Assistant</string>
     <string name="ai_sheet_sensitive_blocked">Automation is disabled on sensitive/banking sites and incognito tabs for your security.</string>
     <string name="a11y_ai_assistant">AI Form Assistant</string>
 
@@ -663,4 +662,13 @@
     <string name="domain_identity_hint">Example: serviceonline.bihar.gov.in</string>
     <string name="domain_identity_add">Add domain</string>
     <string name="domain_identity_remove">Remove</string>
+    <string name="certificate_error_body_untrusted">The site\'s certificate chain is not trusted by Android WebView. Government portals sometimes omit an intermediate certificate that Chrome fetches automatically.</string>
+    <string name="certificate_error_body_mismatch">The site\'s certificate does not match this domain, so the page was not opened.</string>
+    <string name="pull_pill_bookmark">Bookmark</string>
+    <string name="pull_pill_refresh">Refresh</string>
+    <string name="pull_pill_fullscreen">Fullscreen</string>
+    <string name="pull_pill_a11y_bookmark">Toggle bookmark</string>
+    <string name="pull_pill_a11y_refresh">Refresh page</string>
+    <string name="pull_pill_a11y_fullscreen">Toggle fullscreen</string>
+    <string name="page_fullscreen_entered">Fullscreen on. Press Back to exit.</string>
 </resources>
