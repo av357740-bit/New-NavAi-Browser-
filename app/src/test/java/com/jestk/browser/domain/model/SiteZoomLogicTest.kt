@@ -87,4 +87,32 @@ class SiteZoomLogicTest {
         assertThat(SiteZoomPolicy.toCssZoomFactor(67)).isEqualTo("0.67")
         assertThat(SiteZoomPolicy.toCssZoomFactor(125)).isEqualTo("1.25")
     }
+
+    @Test
+    fun shouldForceDesktopViewport_activatesBelow67PercentOrWhenExplicitlyEnabled() {
+        assertThat(SiteZoomPolicy.shouldForceDesktopViewport(50, explicitDesktopMode = false)).isTrue()
+        assertThat(SiteZoomPolicy.shouldForceDesktopViewport(66, explicitDesktopMode = false)).isTrue()
+        assertThat(SiteZoomPolicy.shouldForceDesktopViewport(67, explicitDesktopMode = false)).isFalse()
+        assertThat(SiteZoomPolicy.shouldForceDesktopViewport(100, explicitDesktopMode = false)).isFalse()
+        assertThat(SiteZoomPolicy.shouldForceDesktopViewport(100, explicitDesktopMode = true)).isTrue()
+        assertThat(SiteZoomPolicy.shouldForceDesktopViewport(150, explicitDesktopMode = true)).isTrue()
+    }
+
+    @Test
+    fun reflowTextZoom_scalesTextAtOrAbove67AndKeepsLegibleBaselineBelow67() {
+        assertThat(SiteZoomPolicy.reflowTextZoom(systemFontScale = 1f, userTextZoomPercent = 100, pageZoomPercent = 50))
+            .isEqualTo(100)
+        assertThat(SiteZoomPolicy.reflowTextZoom(systemFontScale = 1f, userTextZoomPercent = 100, pageZoomPercent = 67))
+            .isEqualTo(67)
+        assertThat(SiteZoomPolicy.reflowTextZoom(systemFontScale = 1f, userTextZoomPercent = 100, pageZoomPercent = 100))
+            .isEqualTo(100)
+        assertThat(SiteZoomPolicy.reflowTextZoom(systemFontScale = 1f, userTextZoomPercent = 100, pageZoomPercent = 150))
+            .isEqualTo(150)
+        assertThat(SiteZoomPolicy.reflowTextZoom(systemFontScale = 1.3f, userTextZoomPercent = 100, pageZoomPercent = 100))
+            .isEqualTo(130)
+        assertThat(SiteZoomPolicy.reflowTextZoom(systemFontScale = 1.5f, userTextZoomPercent = 120, pageZoomPercent = 200))
+            .isEqualTo(200)
+        assertThat(SiteZoomPolicy.reflowTextZoom(systemFontScale = 0.5f, userTextZoomPercent = 80, pageZoomPercent = 67))
+            .isEqualTo(50)
+    }
 }

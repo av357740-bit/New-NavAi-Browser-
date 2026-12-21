@@ -194,7 +194,7 @@ object DomBridgeController {
         onComplete: (Boolean, String) -> Unit,
     ) {
         webView.evaluateJavascript(HumanStepPause.buildRemoveHighlightScript(), null)
-        AiConnectorStore.clearVisualTarget()
+        AiConnectorStore.scheduleClearVisualTarget()
         AiConnectorStore.endWork()
         onComplete(success, message)
     }
@@ -336,13 +336,13 @@ object DomBridgeController {
                 attempts++
                 webView.evaluateJavascript(script) { res ->
                     if (res?.trim() == "true") {
-                        AiConnectorStore.clearVisualTarget()
+                        AiConnectorStore.scheduleClearVisualTarget()
                         AiConnectorStore.endWork()
                         onComplete(true)
                     } else if (attempts < maxAttempts) {
                         mainHandler.postDelayed({ attemptSelect() }, pollIntervalMs)
                     } else {
-                        AiConnectorStore.clearVisualTarget()
+                        AiConnectorStore.scheduleClearVisualTarget()
                         AiConnectorStore.endWork()
                         onComplete(false)
                     }
@@ -385,14 +385,14 @@ object DomBridgeController {
                             label = if (isPay) "Make Payment" else "Submit Form",
                             onAllow = {
                                 webView.evaluateJavascript(HumanStepPause.buildRemoveHighlightScript(), null)
-                                webView.evaluateJavascript("document.querySelector('$escSel')?.click();", null)
-                                AiConnectorStore.clearVisualTarget()
+                                webView.evaluateJavascript("(function(){var el=document.querySelector('$escSel');if(el)el.click();})();", null)
+                                AiConnectorStore.scheduleClearVisualTarget()
                                 AiConnectorStore.endWork()
                                 onComplete(true)
                             },
                             onStop = {
                                 webView.evaluateJavascript(HumanStepPause.buildRemoveHighlightScript(), null)
-                                AiConnectorStore.clearVisualTarget()
+                                AiConnectorStore.scheduleClearVisualTarget()
                                 AiConnectorStore.endWork()
                                 onComplete(false)
                             },
@@ -400,12 +400,12 @@ object DomBridgeController {
                         webView.evaluateJavascript(HumanStepPause.buildHighlightScript(selector), null)
                     }
                     "clicked" -> {
-                        AiConnectorStore.clearVisualTarget()
+                        AiConnectorStore.scheduleClearVisualTarget()
                         AiConnectorStore.endWork()
                         onComplete(true)
                     }
                     else -> {
-                        AiConnectorStore.clearVisualTarget()
+                        AiConnectorStore.scheduleClearVisualTarget()
                         AiConnectorStore.endWork()
                         onComplete(false)
                     }

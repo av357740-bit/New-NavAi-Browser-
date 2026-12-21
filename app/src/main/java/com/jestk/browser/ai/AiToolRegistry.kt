@@ -75,11 +75,31 @@ internal object AiToolRegistry {
         ).associateBy { it.name }
     }
 
+    private val camelBoundaryRegex = Regex("([a-z0-9])([A-Z])")
+
+    fun normalizeToolName(name: String): String {
+        val trimmed = name.trim()
+        val kebab = trimmed.replace(camelBoundaryRegex, "$1-$2").lowercase()
+            .replace('_', '-')
+            .replace(' ', '-')
+        return kebab
+            .removePrefix("navai-")
+            .removePrefix("browser-")
+            .trim('-')
+    }
+
     fun lookup(name: String): AiToolSpec? {
         val direct = name.trim().lowercase()
         specs[direct]?.let { return it }
-        val normalized = direct.removePrefix("navai_").replace('_', '-')
-        return specs[normalized]
+        val normalized = normalizeToolName(name)
+        specs[normalized]?.let { return it }
+        // Keep compatibility if a caller sends "browser-back-forward" (prefix stripped -> "back-forward").
+        val rawKebab = name.trim().replace(camelBoundaryRegex, "$1-$2").lowercase()
+            .replace('_', '-')
+            .replace(' ', '-')
+            .removePrefix("navai-")
+            .trim('-')
+        return specs[rawKebab]
     }
 
     fun allToolNames(): List<String> = specs.keys.toList()

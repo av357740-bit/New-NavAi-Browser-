@@ -6,11 +6,17 @@ import androidx.webkit.ProfileStore
 import androidx.webkit.WebViewFeature
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.ConnectionPool
+import okhttp3.Dispatcher
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
 private const val TAG = "HoriDownloadManager"
+private const val MAX_REQUESTS = 64
+private const val MAX_REQUESTS_PER_HOST = 16
+private const val MAX_IDLE_CONNECTIONS = 24
+private const val KEEP_ALIVE_MINUTES = 5L
 
 /** Where a download's cookies live: the cookie store of the WebView profile its tab used. */
 internal interface DownloadCookieStore {
@@ -70,10 +76,21 @@ private val cookieInterceptor = Interceptor { chain ->
     response
 }
 
-internal fun createDownloadHttpClient(): OkHttpClient = OkHttpClient.Builder()
-    .connectTimeout(30, TimeUnit.SECONDS)
-    .readTimeout(60, TimeUnit.SECONDS)
-    .followRedirects(true)
-    .followSslRedirects(true)
-    .addNetworkInterceptor(cookieInterceptor)
-    .build()
+internal fun createDownloadHttpClient(): OkHttpClient {
+    val dispatcher = Dispatcher().apply {
+        maxRequests = MAX_REQUESTS
+        maxRequestsPerHost = MAX_REQUESTS_PER_HOST
+    }
+    val pool = ConnectionPool(MAX_IDLE_CONNECTIONS, KEEP_ALIVE_MINUTES, TimeUnit.MINUTES)
+    return OkHttpClient.Builder()
+        .dispatcher(dispatcher)
+        .connectionPool(pool)
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(45, TimeUnit.SECONDS)
+        .writeTimeout(30, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true)
+        .followRedirects(true)
+        .followSslRedirects(true)
+        .addNetworkInterceptor(cookieInterceptor)
+        .build()
+}

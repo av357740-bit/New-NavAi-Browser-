@@ -1,6 +1,7 @@
 package com.jestk.browser.ai.tools
 
 import com.jestk.browser.ai.AiBrowserBridge
+import com.jestk.browser.ai.SensitiveDomainGuard
 import com.jestk.browser.ai.ToolExecutionException
 import com.jestk.browser.ui.viewmodel.BrowserUiEvent
 import kotlinx.coroutines.delay
@@ -11,6 +12,13 @@ internal object AiUiTools {
 
     suspend fun uiNewTab(@Suppress("UNUSED_PARAMETER") rawId: Any?, args: JSONObject): JSONObject {
         val url = args.optString("url").trim()
+        if (url.isNotBlank()) {
+            val lower = url.lowercase()
+            val allowed = lower.startsWith("https://") || lower.startsWith("http://")
+            if (!allowed || SensitiveDomainGuard.isSensitive(url, isIncognito = false)) {
+                throw ToolExecutionException("blocked_sensitive_domain", "Refused to open sensitive or non-http URL")
+            }
+        }
         val beforeCount = AiBrowserBridge.allTabs().size
         val dispatched = AiBrowserBridge.dispatchEvent(BrowserUiEvent.OpenNewTab(url = url))
         if (!dispatched) throw ToolExecutionException("device_offline", "Browser UI is not attached")

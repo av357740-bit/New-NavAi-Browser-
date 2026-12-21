@@ -7,6 +7,7 @@ import androidx.webkit.UserAgentMetadata
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
 import com.jestk.browser.R
+import com.jestk.browser.domain.model.SiteZoomPolicy
 import com.jestk.browser.domain.model.WebPrefs
 
 private const val TAG = "WorkspaceWebPrefs"
@@ -69,17 +70,27 @@ private fun WebViewPool.applyUserAgentMetadata(
     }.onFailure { Log.w(TAG, "Failed to apply user agent metadata", it) }.getOrDefault(false)
 }
 
+/** True when [webView] currently has Desktop Site UA/viewport active. */
+internal fun isWebViewDesktopMode(webView: WebView): Boolean =
+    (webView.getTag(R.id.web_prefs) as? WebPrefsState)?.appliedDesktopUa == true
+
 /**
- * Recomputes and applies WebView `settings.textZoom` from system `fontScale * userTextZoom`,
- * capped so `pageZoomPercent * effectiveTextZoom <= 200%`. Main thread only.
+ * Recomputes and applies WebView `settings.textZoom` using text reflow (no CSS `html { zoom }`).
+ * On search engines and CAPTCHA/challenge pages, skips the per-site page zoom override so
+ * layouts stay fast and unaltered. Main thread only.
  */
-internal fun refreshEffectiveTextZoom(webView: WebView, pageZoomPercent: Int) {
+internal fun refreshEffectiveTextZoom(webView: WebView, pageZoomPercent: Int, pageUrl: String? = null) {
     val state = webView.getTag(R.id.web_prefs) as? WebPrefsState ?: return
     val fontScale = webView.resources?.configuration?.fontScale ?: 1f
-    val effectiveTextZoom = com.jestk.browser.domain.model.SiteZoomPolicy.effectiveTextZoom(
+    val effectivePageZoom = if (pageUrl != null && PageEnhancementPolicy.shouldSkipPageEnhancements(pageUrl, webView.title)) {
+        SiteZoomPolicy.DEFAULT_PERCENT
+    } else {
+        pageZoomPercent
+    }
+    val effectiveTextZoom = SiteZoomPolicy.reflowTextZoom(
         systemFontScale = fontScale,
         userTextZoomPercent = state.prefs.textZoom,
-        pageZoomPercent = pageZoomPercent,
+        pageZoomPercent = effectivePageZoom,
     )
     if (webView.settings.textZoom != effectiveTextZoom) {
         webView.settings.textZoom = effectiveTextZoom
@@ -98,8 +109,9 @@ internal fun WebViewPool.applyWebPrefs(webView: WebView, prefs: WebPrefs): Boole
     val isIncognito = nested?.isIncognito == true
     val fontScale = webView.resources?.configuration?.fontScale ?: 1f
     val pageUrl = nested?.desktopReloadTargetUrl() ?: nested?.loadedUrl ?: webView.url
-    val pageZoom = SiteZoomStore.shared.resolveForUrl(pageUrl, isIncognito)
-    val effectiveTextZoom = com.jestk.browser.domain.model.SiteZoomPolicy.effectiveTextZoom(
+    val skipEnhancements = PageEnhancementPolicy.shouldSkipPageEnhancements(pageUrl)
+    val pageZoom = if (skipEnhancements) SiteZoomPolicy.DEFAULT_PERCENT else SiteZoomStore.shared.resolveForUrl(pageUrl, isIncognito)
+    val effectiveTextZoom = SiteZoomPolicy.reflowTextZoom(
         systemFontScale = fontScale,
         userTextZoomPercent = prefs.textZoom,
         pageZoomPercent = pageZoom,
@@ -146,6 +158,9 @@ internal fun WebViewPool.applyWebPrefs(webView: WebView, prefs: WebPrefs): Boole
         appliedExempt = isExempt,
     )
     webView.setTag(R.id.web_prefs, next)
+    if (state.appliedDesktopUa != effectiveDesktop) {
+        syncSiteZoomScript(webView, isIncognito, forceDesktopUa = effectiveDesktop)
+    }
     return needsReload
 }
 
@@ -189,11 +204,16 @@ fun WebViewPool.applyTabWebPrefs(
     }
 }
 
-/** Applies per-domain identity override (when opted in) without overriding desktop mode or exempted sites. */
+/** Applies per-domain identity override (when opted in) without ever reverting to raw `; wv`. */
 internal fun applyDomainIdentityForUrl(webView: WebView, url: String) {
     val state = webView.getTag(R.id.web_prefs) as? WebPrefsState ?: return
     if (state.appliedDesktopUa || DesktopModeExemptions.isExempt(url)) return
     val nativeMeta = state.nativeMetadata?.getOrNull()
+    val fallbackMeta = UserAgentMetadataProvider.buildOrUpdateMetadata(
+        currentMetadata = nativeMeta,
+        userAgent = state.mobileUserAgent,
+        rawUserAgent = state.rawUserAgent,
+    )
     DomainIdentityOverrides.applyForUrl(
         settings = webView.settings,
         url = url,
@@ -204,5 +224,7 @@ internal fun applyDomainIdentityForUrl(webView: WebView, url: String) {
                 runCatching { WebSettingsCompat.setUserAgentMetadata(settings, meta) }
             }
         },
+        fallbackMobileUa = state.mobileUserAgent,
+        fallbackMobileMetadata = fallbackMeta,
     )
 }

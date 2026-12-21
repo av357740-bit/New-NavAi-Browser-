@@ -28,6 +28,7 @@ internal object AiToolExecutor {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val inFlight = ConcurrentHashMap<String, Job>()
+    @Volatile private var pendingStatusClear: Job? = null
 
     fun dispatch(
         rawId: Any?,
@@ -41,6 +42,9 @@ internal object AiToolExecutor {
             sendError(rawId, "unsupported_tool", "Unknown tool: $toolName", isBridgeCallId)
             return
         }
+
+        pendingStatusClear?.cancel()
+        pendingStatusClear = null
 
         val job = scope.launch {
             val appContext = AiBrowserBridge.appContext()
@@ -85,7 +89,14 @@ internal object AiToolExecutor {
                 inFlight.remove(idKey)
                 AiConnectorStore.endWork()
                 AiAutomationService.releaseExecutionWakeLock()
-                if (inFlight.isEmpty()) AiStepStatusController.clear()
+                if (inFlight.isEmpty()) {
+                    AiConnectorStore.scheduleClearVisualTarget()
+                    pendingStatusClear?.cancel()
+                    pendingStatusClear = scope.launch {
+                        delay(1_200L)
+                        if (inFlight.isEmpty()) AiStepStatusController.clear()
+                    }
+                }
             }
         }
 
@@ -138,8 +149,11 @@ internal object AiToolExecutor {
     }
 
     fun cancelAll() {
+        pendingStatusClear?.cancel()
+        pendingStatusClear = null
         inFlight.values.forEach { it.cancel() }
         inFlight.clear()
+        AiStepStatusController.clear()
     }
 
     fun inFlightCount(): Int = inFlight.size
@@ -149,6 +163,7 @@ internal object AiToolExecutor {
             JSONObject()
                 .put("type", "tool_result")
                 .put("callId", rawId?.toString().orEmpty())
+                .put("ok", true)
                 .put("result", result)
                 .toString()
         } else {

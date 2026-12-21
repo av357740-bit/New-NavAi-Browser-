@@ -163,3 +163,104 @@ Live QA verification log (`time — item — status — files touched`).
   - `strings.xml`: **EN=733 (725 `<string>` + 8 `<plurals>`) / RU=733 (725 `<string>` + 8 `<plurals>`)**, `ONLY_EN=[]`, `ONLY_RU=[]`
 - **Honest gaps documented**: pre-existing untouched >500-line files (`TabStripDragState.kt` 774, `SearchEngineReorderList.kt` 693) and >200-line composables (`SearchOverlay` 429, `CleanVideoPlayerOverlay` 350, `ReorderableSearchEngineRow` 258, `TabStripDragOverlays` 253, `WorkspacesOverviewScreen` 211); Item #26 inline sheet zoom slider vs live `PageZoomBanner`; Item #30 no `autoReader` toggle; Item #48 tab isolation nuance.
 - **Reports & zip**: wrote `VERIFY_MASTER_REPORT_HINDI.md` and packaged `navai_master_verified_files_20261221.zip`.
+
+---
+
+## 2026-12-21 — Zoom Reflow, Desktop Site (1024px) & Fast Anti-CAPTCHA Search Fix
+- **Root causes fixed (M53)**:
+  1. **Photo-like zoom → Native Text Reflow + Auto 1024px below 67%**: Removed CSS `html { zoom }` completely from `SiteZoomEngine.kt`; switched to `SiteZoomPolicy.reflowTextZoom` (`settings.textZoom`) with readable baseline below `67%` + auto `width=1024` desktop viewport (`SiteZoom.kt`, `SiteZoomEngine.kt`, `WorkspaceWebPrefs.kt`, `PageEnhancementPolicy.kt`).
+  2. **Request Desktop Site staying mobile → 1024px Forced Viewport**: Added pure ES5 `PageEnhancementPolicy.buildViewportControlScript` / `buildDocumentStartViewportScript` computing `initial-scale` from `window.screen` + `window.orientation` (never `window.innerWidth`), restoring exact original `<meta name="viewport">` (or removing injected meta), and re-syncing on `onPageFinished` for responsive SPAs (`WebViewClientBinder.kt`).
+  3. **Slow search, reload flicker & CAPTCHAs → Stable Chrome Identity + Script-Free Search/Challenge Pages**: Removed unconditional `applyDomainIdentityForUrl` from `JestkWebViewClient.onPageStarted`; replaced `userAgentString = null` / raw `Android WebView` fallback in `DomainIdentityOverrides.kt` with stable sanitized Chrome UA + `Google Chrome` metadata; gated document-start viewport script OFF when normal mobile & zoom ≥ `67%` (`needsDocumentStartViewportScript`); skipped zoom, viewport override, `autoconsent`, and `installFormSubmitGuard` on all 6 search engines + challenge hosts/paths (`JestkWebViewClient.kt`, `PageEnhancementPolicy.kt`).
+- **Tests added/updated**: `PageEnhancementPolicyTest.kt` (new, Robolectric), `SiteZoomLogicTest.kt` (`shouldForceDesktopViewport`, `reflowTextZoom`), `WorkspaceWebPrefsTest.kt` (stable identity fallback, search zoom skip, `needsDocumentStartViewportScript` gate).
+- **Verification**:
+  - `python3 tools/check_invariants.py` → `INV_EXIT=0` (23/23; fixed M54 KDoc literal in `PageEnhancementPolicy.kt`)
+  - `python3 tools/file_size_ratchet.py` → `RATCHET_EXIT=0`
+  - `bash tools/guardrails.sh` → `GUARD_EXIT=0` (6/6; `VERSION=22, migrations=15`)
+  - All 10 modified/new `.kt` files: string/comment-aware `balance=OK`, max `436` non-blank lines (`JestkWebViewClient.kt`)
+  - ES5 check: `ES5_BAD=[]` on all 3 JS blocks; **Node.js v22 runtime harness: `PASS (8/8 scenarios)`**
+  - Grep: zero remaining `buildDocumentStartZoomScript`, `applyLiveCssZoom`, `setProperty("zoom"`, or `userAgentString = null` assignments
+  - Compatibility locks: `AppDatabase.VERSION = 22`, `BackupFileCodec.VERSION = 1`, `BackupData = 35` keys, `strings.xml` EN `733` / RU `733` (`725 + 8`)
+  - Gradle build / APK / Robolectric execution / live WebView / device tests: **`NOT RUN — NO_ANDROID_TOOLCHAIN`**
+- **Zip archive**: `navai_zoom_desktop_search_fix_20261221.zip`
+
+
+### 2026-12-21 — Round 2 Deep Audit ("40% Remaining Work"), Web Verification & Speed Hardening
+- **Internet research confirmed**:
+  - `1024px` desktop layout viewport with screen-based `initial-scale` + `minimum-scale=0.1` for narrow split-screens.
+  - `X-Requested-With` header removal was **cancelled by Google**; deprecated `setRequestedWithHeaderOriginAllowList()` must NOT be called.
+  - Modern Chromium removed pinch-zoom text reflow (`NARROW_COLUMNS`); native `settings.textZoom` is required for reflow alongside pinch-zoom (`setSupportZoom(true)`, `builtInZoomControls = true`, `displayZoomControls = false`, verified intact in `WebViewFactory.kt` + `NestedWebView.kt` + `JestkSwipeRefreshLayout.kt`).
+  - `WebSettingsCompat.setOffscreenPreRaster` (guarded by `WebViewFeature.OFF_SCREEN_PRERASTER`) is the recommended AndroidX wrapper for faster scrolling/tile pre-rastering.
+- **7 real gaps found & fixed**:
+  1. **Viewport exemptions (`PageEnhancementPolicy.kt`, `SiteZoomEngine.kt`, `WebViewClientBinder.kt`)**: Added `shouldSkipViewportOverride(url, title)` (combining search/challenge + `DesktopModeExemptions`) and static `EXEMPT_VIEWPORT_HOSTS` (`accounts.google.com`, `myaccount.google.com`, `oauth2.googleapis.com`, `accounts.youtube.com`, `signin.youtube.com`) inside JS so login/banking/UPI keep native viewport even below `67%` zoom.
+  2. **Viewport ES5 edge cases (`PageEnhancementPolicy.kt`)**: Fixed duplicate & case-insensitive `<meta name="viewport">` via `querySelectorAll('meta[name="viewport" i]')` (storing/restoring `state.contents[]`), replaced deprecated `window.orientation` with `screen.orientation.angle` (fallback `window.orientation`), added guarded `orientationchange` listener (`Symbol.for("vp.rot.v1")`), and lowered `minimum-scale` from `0.25` to `0.1`.
+  3. **Live zoom sync race & Reset bug (`SiteZoomEngine.kt`, `PageZoomBanner.kt`)**: Added `setPersistedZoomImmediate` / `removePersistedZoomImmediate` so normal-tab zoom updates before synchronous `broadcastSiteZoom`; Reset now sets explicit `100%` instead of removing the rule and falling back to `globalDefault`.
+  4. **Desktop override redirect survival (`DesktopModePolicy.kt`)**: Normalized `http://`/`https://` and leading `www.` in `PageDesktopOverrides.pageKey(url)`.
+  5. **WebView scroll/render speed (`WebViewFactory.kt`)**: Enabled `WebSettingsCompat.setOffscreenPreRaster(settings, true)` behind feature check.
+  6. **Search-engine DOM scan storm (`ContentBlockingBridge.kt`)**: Forced `generichide = true` on search engines (keeping site-specific rules intact) and returned `""` immediately from `generic()` to stop full-DOM generic `MutationObserver` + JNI scans.
+  7. **Challenge/CAPTCHA protection (`NetworkBlockPolicy.kt`, `content_bootstrap.js`, `autoconsent.js`)**: Added `arkose.com` and `/recaptcha/` skip guards.
+- **Tests expanded**: `PageEnhancementPolicyTest.kt`, `WorkspaceWebPrefsTest.kt`, `DesktopModePolicyTest.kt`, `ContentBlockingBridgeTest.kt`.
+- **Verification**:
+  - `python3 tools/check_invariants.py` → `INV_EXIT=0`
+  - `python3 tools/file_size_ratchet.py` → `RATCHET_EXIT=0`
+  - `bash tools/guardrails.sh` → `GUARD_EXIT=0` (6/6; `VERSION=22, migrations=15`)
+  - All 17 `.kt` files: string/comment-aware `balance=OK`, all prod files `<= 500` non-blank lines (max `436`)
+  - Forbidden scan: `CSS_ZOOM_HITS=[]`, `UA_NULL_HITS=[]` (only KDoc prose), `ES5_BAD=[]`
+  - `autoconsent.js` + `content_bootstrap.js` syntax OK (template placeholders substituted)
+  - **Node.js v22 runtime harness: `14/14 PASS`** (incl. duplicate/uppercase meta, `orientationchange`, `arkose.com`, `/recaptcha/`, `accounts.google.com`, `240px` split-screen, zero `window.__*`)
+  - Compatibility locks: `AppDatabase.VERSION = 22`, `BackupFileCodec.VERSION = 1`, `BackupData = 35` (`26+9`), `strings.xml` EN `725` / RU `725` (`DIFF=0`, `+8` plurals = `733/733`)
+  - Gradle build / APK / Robolectric execution / live WebView / device tests: **`NOT RUN — NO_ANDROID_TOOLCHAIN`**
+- **Zip archive**: `navai_zoom_desktop_search_fix_20261221.zip` (all 22 files: 14 prod + 5 tests + 3 docs)
+
+### 2026-12-21 — Adaptive Multi-Connection Fast Download Engine
+- **Web research completed (4 parallel queries)**:
+  - Optimal thread count for mobile (`8–12` sweet spot; avoiding CDN 429/IP bans and excessive TCP overhead).
+  - OkHttp tuning: default `maxRequestsPerHost = 5` silently caps parallel downloads; raise `Dispatcher` (`64 / 16`) + `ConnectionPool(24, 5m)` + `retryOnConnectionFailure(true)`.
+  - Safety pitfalls: silent HTTP `200` overwrite corruption, weak `W/` ETags unsafe for `If-Range`, `429`/`403`/signed URL expiry, `RandomAccessFile.seek()` race vs thread-safe `FileChannel.write(buffer, position)`, `Accept-Encoding: identity` for exact byte offsets.
+  - Honest speed reality: speed tests report **Mbps** (megabits), browsers report **MB/s** (megabytes = Mbps ÷ 8); 50–60 Mbps = 6.25–7.5 MB/s max. Server-side bandwidth caps and ISP plans cannot be bypassed, only single-connection throttling/latency/Doze/I/O overhead.
+- **Changes implemented (zero DB/backup/string schema changes)**:
+  1. `DownloadHttpClient.kt`: `Dispatcher(64, 16)`, `ConnectionPool(24, 5m)`, `connectTimeout=20s`, `readTimeout=45s`, `writeTimeout=30s`, `retryOnConnectionFailure(true)`.
+  2. `SegmentedDownloadPlan.kt` *(new)*: `chooseSegmentCount` (`<2 MB -> 1`, `2–10 MB -> 4`, `10–100 MB -> 8`, `100 MB+ -> 12`), contiguous `planSegments`, strong `ETag`/`Last-Modified` `If-Range` picker, strict `206` + `Content-Range` validator, `Retry-After` + exponential backoff with jitter, atomic `.crdownload.meta` sidecar (`SegmentStateStore`).
+  3. `SegmentedDownloadRunner.kt` *(new)*: pre-allocated `RandomAccessFile` + thread-safe `FileChannel.write(buf, pos)` (`128 KB` per-worker reusable buffer), **zero-wasted-HEAD** Segment-0 stream reuse of initial `200 OK` response, final resolved CDN URL reused across all segments (preserving signed tokens & cookies), `429`/`503` backoff, clean fallback to single-stream on Range refusal.
+  4. `DownloadTransfer.kt`: `128 KB` direct buffer (16× fewer syscalls, immediate small-chunk persistence), `Accept-Encoding: identity`, seamless multi-segment start/resume & single-stream fallback, `SegmentStateStore` rename/delete hooks, `200ms` UI emit with smoothed rolling speed.
+  5. `HoriDownloadManager.kt`: tracks & cancels `activeExtraCalls` on Pause/Cancel so all 4–12 sockets abort immediately; deletes `.crdownload.meta` on Cancel/Retry.
+  6. `HoriDownloadService.kt`: acquires `PARTIAL_WAKE_LOCK` (30m safety timeout) + `WifiLock` (`WIFI_MODE_FULL_LOW_LATENCY` API 29+ / `WIFI_MODE_FULL_HIGH_PERF` legacy) while downloads are active (including `resumeInterruptedDownloads`); throttles `notificationManager.notify()` to `650ms`.
+  7. `DownloadLocations.kt`: `256 KB` copy buffer for staged/SAF delivery + `.crdownload.meta` cleanup on delete.
+  8. `SegmentedDownloadTest.kt` *(new)*: tests scaling, byte-range exactness, weak ETag & offset rejection, backoff math, atomic sidecar round-trip/rename/delete, OkHttp concurrency, live `MockWebServer` parallel `206` assembly with `If-Range`, and `403` fallback.
+- **Verification**:
+  - `python3 tools/check_invariants.py` → `INV_EXIT=0`
+  - `python3 tools/file_size_ratchet.py` → `RATCHET_EXIT=0`
+  - `bash tools/guardrails.sh` → `GUARD_EXIT=0` (6/6; `VERSION=22, migrations=15`)
+  - All 8 download `.kt` files: `balance=OK`, all prod files `<= 500` non-blank lines (max `449`), zero raw URL logs, Python contract + formula simulation harness `ALL_DOWNLOAD_CHECKS_AND_SIMULATIONS=PASS`.
+  - Gradle build / APK / Robolectric execution / live throughput benchmarks / device tests: **`NOT RUN — NO_ANDROID_TOOLCHAIN`**.
+- **Zip archive**: `navai_fast_download_engine_20261221.zip` (11 files: 7 prod + 1 test + 3 docs).
+
+
+## AI Automation Reliability + Continuous Smooth Cursor + Faded Slow-Motion Glow (2026-12-21)
+- **Root causes fixed**:
+  1. `AiBridgeClient.kt`: completed handshake only on `bridge_connected`, missing `device_hello_ack`/`hello_ack`/`connected`/`ready` and leaving incoming tool calls stuck in `Connecting`. Now handles all ack variants and promotes cleanly on incoming tool frames.
+  2. `AiToolRouter.kt`: dropped JSON-encoded string `"arguments"`, missed `"toolName"`/`"action"`/`"input"`/`"payload"`/`"call_id"`, and skipped verifying active connector when `connectorId` was omitted. Fixed via shared `extractObject` helper and `markActiveConnectorVerifiedWorking()`.
+  3. `AiToolRegistry.kt`: only stripped `navai_` prefix. Now normalizes `navai_`, `browser_`, underscores, spaces, and `camelCase` (`openUrl` → `open-url`, while preserving `browser-back-forward`).
+  4. `AiToolExecutor.kt`: added explicit `"ok": true` on bridge `tool_result` frames, `scheduleClearVisualTarget()` on idle, and `1200ms` cancelable grace delay before clearing `AiStepStatusController`.
+  5. `AiConnectorStore.kt`: added `scheduleClearVisualTarget(2400ms)` (canceled on new target or `beginWork()`) and `markActiveConnectorVerifiedWorking()`; compacted formatting to stay at **496 lines** (≤ 500).
+  6. `DomBridgeController.kt`: replaced ES2020 `document.querySelector(... )?.click()` (M16 regression) with pure ES5; swapped all mid-run instant `clearVisualTarget()` calls with `scheduleClearVisualTarget()`.
+  7. `AiToolHelpers.kt`: added `withTimeoutOrNull(12_000L)` guard around `evalJs` and reusable `publishElementTarget()` helper.
+  8. `AiNavAndTabTools.kt`: `openUrl` now dispatches `LoadUrl` even when called from Home/new tab before WebView inflation and waits briefly for attachment (no `!!` assertions).
+  9. `AiActionTools.kt`: publishes continuous cursor target on `scrollToElement`, coordinate `clickTarget(x,y)` (now also guards submit/payment buttons), `typeText`, and `setDateOrSlider`; improves `pressKey` with `keyCode`/`which` and `Escape` blur.
+  10. `AiReadAndExtractTools.kt`: added ES5-safe `CSS.escape` fallback in `inspectScreen`; converted `NodeList.forEach` to classic `for` loops in `extractLinksAndMedia`.
+  11. `AiSystemAndPlanTools.kt`: clears `wv.setFindListener(null)` on completion & cancellation in `findInPage`; validates `spec.requiredArgs` and supports stringified JSON args inside `executeStepPlan`.
+  12. `AiUiTools.kt`: enforces `http/https` + `SensitiveDomainGuard.isSensitive` inside `uiNewTab` when `url` is provided (M17).
+- **Smooth Continuous Arrow Cursor (`AiActionOverlay.kt`)**:
+  - Stays continuously visible throughout `AiSessionState.Working` (never blinks out between steps), fades gently in/out (`320/550 ms`), glides via calm `FastOutSlowInEasing` tween (`FAST=520ms`, `NORMAL=900ms`, `SLOW=1400ms`), and slows pulse breathing (`1400 → 2400 ms`). Respects `ANIMATOR_DURATION_SCALE == 0`.
+- **Bottom Glow 50% More Fade + 2.5× Slow Motion (`AiConnectedGlow.kt` + `navai_working_glow.webp`)**:
+  - User-directed update overriding M26 opacity/timing: `WORKING_GLOW_ALPHA = 0.40f` (exact 50% more fade from `0.80f`), slow fade-in/out (`650/950 ms`).
+  - Losslessly patched all 129 `ANMF` frame delays in `app/src/main/res/raw/navai_working_glow.webp` by `2.5×` (`9667 ms → 24206 ms`, `66–150 ms → 165–375 ms`, exact same `589,654` bytes, zero re-encoding).
+- **Tests Added**: `app/src/test/java/com/jestk/browser/ai/AiBridgeAndToolsTest.kt`.
+- **Verification**:
+  - `check_invariants.py` → `INV_EXIT=0`
+  - `file_size_ratchet.py` → `RATCHET_EXIT=0`
+  - `guardrails.sh` → `GUARD_EXIT=0` (6/6 PASS; Room `VERSION=22, migrations=15`)
+  - All 15 modified/new AI `.kt` files: string/comment-aware balance `OK`, all ≤ 500 lines (`AiConnectorStore.kt` = 496).
+  - 24/24 extracted injected JS snippets passed pure ES5 + `node --check`.
+  - WebP binary verification: `RIFF/WEBP`, `216×65`, `129` frames, `24206 ms`, `589654` bytes, `DOM_ES5_FIX=OK`, `GLOW_ALPHA_0.40f=OK`.
+  - Gradle build / APK / Robolectric / live WebSocket / device tests: **`NOT RUN — NO_ANDROID_TOOLCHAIN`**.
+- **Master Zip Archive**: `navai_all_changes_master_20261221.zip` (all Round 1 + Round 2 + Fast Download Engine + AI Automation + WebP + 3 tracking docs).

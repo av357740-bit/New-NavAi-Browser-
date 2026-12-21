@@ -62,7 +62,7 @@ object DownloadLocations {
         val delivered =
             inFolder ?: run {
                 val target = DownloadFileNameResolver.resolveUniqueFile(publicDownloads(), staged.name)
-                staged.copyTo(target, overwrite = true)
+                staged.copyTo(target, overwrite = true, bufferSize = SegmentedDownloadPolicy.DELIVER_COPY_BUFFER_BYTES)
                 DeliveredDownload(target.name, target.absolutePath)
             }
         staged.delete()
@@ -98,7 +98,9 @@ object DownloadLocations {
         }
         val file = File(path)
         file.delete()
-        File("$path.crdownload").delete()
+        val part = File("$path.crdownload")
+        SegmentStateStore.delete(part)
+        part.delete()
         if (isStaged(context, file)) file.parentFile?.delete()
     }
 
@@ -133,7 +135,7 @@ object DownloadLocations {
             ?: throw IOException("The folder refused a new file")
         try {
             val out = resolver.openOutputStream(document) ?: throw IOException("Cannot write to the folder")
-            out.use { sink -> staged.inputStream().use { it.copyTo(sink) } }
+            out.use { sink -> staged.inputStream().use { it.copyTo(sink, bufferSize = SegmentedDownloadPolicy.DELIVER_COPY_BUFFER_BYTES) } }
         } catch (e: Exception) {
             runCatching { DocumentsContract.deleteDocument(resolver, document) }
             throw e

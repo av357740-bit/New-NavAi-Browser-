@@ -63,8 +63,10 @@ object DomainIdentityOverrides {
     }
 
     /**
-     * Applies per-domain Chrome-like identity when opted in, or restores the system default
-     * (`userAgentString = null`) so native WebView client hints stay intact.
+     * Applies per-domain Chrome-like identity when opted in, or keeps/restores the stable
+     * sanitized Chrome-like identity ([fallbackMobileUa] / [fallbackMobileMetadata]).
+     * Never resets `userAgentString = null` mid-session, which exposed `; wv` and caused
+     * UA/Client-Hints flip-flops and CAPTCHA loops on search engines.
      */
     fun applyForUrl(
         settings: WebSettings,
@@ -72,21 +74,39 @@ object DomainIdentityOverrides {
         rawUserAgent: String?,
         nativeMetadata: UserAgentMetadata?,
         applyMetadata: (WebSettings, UserAgentMetadata) -> Unit,
+        fallbackMobileUa: String? = null,
+        fallbackMobileMetadata: UserAgentMetadata? = null,
     ) {
-        // The User-Agent and the client hints must always describe the same browser. Restoring the
-        // raw WebView UA (`userAgentString = null`, which carries `; wv` and `Version/4.0`) while the
-        // hints still said "Google Chrome" made Google show a "verify you are not a robot" loop, and
-        // the next applyWebPrefs saw a different UA and reloaded the page again.
-        val sanitized = UserAgentSanitizer.sanitize(rawUserAgent)
-        settings.userAgentString = sanitized
-        val updated = UserAgentMetadataProvider.buildOrUpdateMetadata(
-            currentMetadata = nativeMetadata,
-            userAgent = sanitized,
-            rawUserAgent = rawUserAgent,
-        )
-        // Chrome for Android sends an empty Sec-CH-UA-Model header.
-        val chromeMeta = UserAgentMetadata.Builder(updated).setModel("").build()
-        applyMetadata(settings, chromeMeta)
+        val useOverride = isEnabledForUrl(url)
+        if (useOverride) {
+            val sanitized = UserAgentSanitizer.sanitize(rawUserAgent)
+            if (settings.userAgentString != sanitized) {
+                settings.userAgentString = sanitized
+            }
+            val updated = UserAgentMetadataProvider.buildOrUpdateMetadata(
+                currentMetadata = nativeMetadata,
+                userAgent = sanitized,
+                rawUserAgent = rawUserAgent,
+            )
+            // Chrome for Android sends an empty Sec-CH-UA-Model header.
+            val androidChromeMeta = UserAgentMetadata.Builder(updated).setModel("").build()
+            applyMetadata(settings, androidChromeMeta)
+        } else {
+            val stableUa = fallbackMobileUa?.takeIf { it.isNotBlank() }
+                ?: rawUserAgent?.let { UserAgentSanitizer.sanitize(it) }
+            if (!stableUa.isNullOrBlank() && settings.userAgentString != stableUa) {
+                settings.userAgentString = stableUa
+            }
+            val stableMeta = fallbackMobileMetadata
+                ?: nativeMetadata?.let {
+                    UserAgentMetadataProvider.buildOrUpdateMetadata(
+                        currentMetadata = it,
+                        userAgent = stableUa.orEmpty(),
+                        rawUserAgent = rawUserAgent,
+                    )
+                }
+            if (stableMeta != null) applyMetadata(settings, stableMeta)
+        }
     }
 
     fun normalizeDomain(raw: String?): String? {

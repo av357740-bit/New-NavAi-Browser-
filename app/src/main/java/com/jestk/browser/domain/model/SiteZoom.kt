@@ -14,10 +14,36 @@ object SiteZoomPolicy {
     const val MIN_PERCENT = 50
     const val MAX_PERCENT = 200
     const val COMBINED_MAX_PERCENT = 200
+    const val DESKTOP_VIEWPORT_WIDTH_PX = 1024
+    const val AUTO_DESKTOP_VIEWPORT_BELOW_PERCENT = 67
     const val SCOPE_SITE = "site"
 
     /** Fixed slider stops matching Plan v11 §3. */
     val STEPS: List<Int> = listOf(50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200)
+
+    /** True when the 1024px desktop layout viewport should be active (manual Desktop Site or zoom < 67%). */
+    fun shouldForceDesktopViewport(
+        pageZoomPercent: Int,
+        explicitDesktopMode: Boolean = false,
+    ): Boolean = explicitDesktopMode || clamp(pageZoomPercent) < AUTO_DESKTOP_VIEWPORT_BELOW_PERCENT
+
+    /**
+     * Text-reflow WebView `settings.textZoom` value when CSS `html { zoom }` is NOT used.
+     * - For zoom >= 67%: scales text cleanly via `systemFontScale * userTextZoom * (pageZoom / 100)`
+     *   so text reflows instead of shrinking the whole page like a screenshot.
+     * - For zoom < 67% (auto 1024px desktop viewport): keeps textZoom at baseline readability
+     *   (`systemFontScale * userTextZoom`) so the fitted 1024px desktop layout remains legible.
+     */
+    fun reflowTextZoom(
+        systemFontScale: Float,
+        userTextZoomPercent: Int,
+        pageZoomPercent: Int,
+    ): Int {
+        val safeScale = if (systemFontScale.isFinite() && systemFontScale > 0f) systemFontScale else 1f
+        val clampedPage = clamp(pageZoomPercent)
+        val multiplier = if (clampedPage < AUTO_DESKTOP_VIEWPORT_BELOW_PERCENT) 1f else clampedPage / 100f
+        return (safeScale * userTextZoomPercent * multiplier).roundToInt().coerceIn(MIN_PERCENT, MAX_PERCENT)
+    }
 
     /** Clamps a raw zoom percent to the supported CSS zoom range. */
     fun clamp(percent: Int): Int = percent.coerceIn(MIN_PERCENT, MAX_PERCENT)

@@ -3,7 +3,9 @@ package com.jestk.browser.ai
 import android.content.Context
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -67,6 +69,7 @@ object AiConnectorStore {
 
     private val activeWorkCount = AtomicInteger(0)
 
+    @Volatile private var pendingVisualClear: Job? = null
     @Volatile private var lastWsState: AiSessionState = AiSessionState.Disconnected
     @Volatile private var ephemeralFormData: String? = null
     @Volatile private var appContextRef: Context? = null
@@ -98,14 +101,26 @@ object AiConnectorStore {
 
     fun openSheet() { if (_isAiEnabled.value) _isSheetVisible.value = true }
     fun closeSheet() { _isSheetVisible.value = false }
-    fun updateVisualTarget(target: AiVisualTarget?) { _visualTarget.value = target }
-    fun clearVisualTarget() { _visualTarget.value = null }
+    fun updateVisualTarget(target: AiVisualTarget?) {
+        if (target == null) return
+        pendingVisualClear?.cancel(); pendingVisualClear = null
+        _visualTarget.value = target
+    }
+    fun clearVisualTarget() { pendingVisualClear?.cancel(); pendingVisualClear = null; _visualTarget.value = null }
+
+    /** Keeps the cursor visible smoothly between back-to-back tool steps before fading out when idle. */
+    fun scheduleClearVisualTarget(delayMs: Long = 2_400L) {
+        pendingVisualClear?.cancel()
+        pendingVisualClear = scope.launch {
+            delay(delayMs)
+            if (activeWorkCount.get() == 0 && _sessionState.value !is AiSessionState.Working) _visualTarget.value = null
+        }
+    }
 
     fun beginWork() {
-        val count = activeWorkCount.incrementAndGet()
-        if (count == 1) appContextRef?.let { AiAutomationService.start(it) }
-        touchActiveLastUsed()
-        publishSessionState()
+        pendingVisualClear?.cancel(); pendingVisualClear = null
+        if (activeWorkCount.incrementAndGet() == 1) appContextRef?.let { AiAutomationService.start(it) }
+        touchActiveLastUsed(); publishSessionState()
     }
 
     fun endWork() {
@@ -125,20 +140,18 @@ object AiConnectorStore {
 
     fun markConnectorVerifiedWorking(connectorKey: String?) {
         val key = connectorKey?.trim().orEmpty()
-        if (key.isNotEmpty() && key !in _verifiedConnectorKeys.value) {
-            _verifiedConnectorKeys.value = _verifiedConnectorKeys.value + key
-        }
+        if (key.isNotEmpty() && key !in _verifiedConnectorKeys.value) _verifiedConnectorKeys.value += key
     }
 
-    fun isConnectorConnectedAndWorking(
-        profile: AiConnectorProfile,
-        sessionState: AiSessionState,
-        verifiedKeys: Set<String>,
-    ): Boolean {
+    fun markActiveConnectorVerifiedWorking() {
+        val active = _connectors.value.firstOrNull { it.isActive && it.enabled && it.state == AiConnectorLifecycleState.ACTIVE } ?: return
+        markConnectorVerifiedWorking(active.bridgeConnectorId ?: active.id)
+    }
+
+    fun isConnectorConnectedAndWorking(profile: AiConnectorProfile, sessionState: AiSessionState, verifiedKeys: Set<String>): Boolean {
         if (!profile.enabled || profile.state != AiConnectorLifecycleState.ACTIVE) return false
         if (sessionState !is AiSessionState.ConnectedIdle && sessionState !is AiSessionState.Working) return false
-        return verifiedKeys.contains(profile.id) ||
-            (!profile.bridgeConnectorId.isNullOrBlank() && verifiedKeys.contains(profile.bridgeConnectorId))
+        return verifiedKeys.contains(profile.id) || (!profile.bridgeConnectorId.isNullOrBlank() && verifiedKeys.contains(profile.bridgeConnectorId))
     }
 
     fun setAutomationSpeed(context: Context, speed: AiAutomationSpeed) {
@@ -432,20 +445,15 @@ object AiConnectorStore {
     fun clearEphemeralData() { ephemeralFormData = null }
 
     private fun clearVerifiedFor(profile: AiConnectorProfile) {
-        val drop = setOfNotNull(profile.id, profile.bridgeConnectorId)
-        _verifiedConnectorKeys.value = _verifiedConnectorKeys.value - drop
+        _verifiedConnectorKeys.value -= setOfNotNull(profile.id, profile.bridgeConnectorId)
     }
-
     private fun hasActiveUsableConnector(): Boolean =
         _connectors.value.any { it.enabled && it.state != AiConnectorLifecycleState.REVOKED }
-
     private fun persistRevokedHash(context: Context, token: String) {
         if (token.isBlank()) return
-        val updated = revokedTokenHashes + AiDeviceKeyStore.hashToken(token)
-        revokedTokenHashes = updated
-        AiDeviceKeyStore.saveRevokedTokenHashes(context, updated)
+        revokedTokenHashes = revokedTokenHashes + AiDeviceKeyStore.hashToken(token)
+        AiDeviceKeyStore.saveRevokedTokenHashes(context, revokedTokenHashes)
     }
-
     private fun publishSessionState() {
         _sessionState.value = when {
             activeWorkCount.get() > 0 && lastWsState !is AiSessionState.Disconnected -> AiSessionState.Working
@@ -453,14 +461,10 @@ object AiConnectorStore {
             else -> lastWsState
         }
     }
-
     private fun recordFailure(kind: AiBridgeErrorKind, statusCode: Int?, body: String?) {
         _diagnostics.value = _diagnostics.value.copy(
-            errorKind = kind,
-            lastHttpStatus = statusCode,
-            lastErrorBody = body,
-            reconnectAttempt = AiBridgeClient.reconnectAttemptCount(),
-            updatedAtMs = System.currentTimeMillis(),
+            errorKind = kind, lastHttpStatus = statusCode, lastErrorBody = body,
+            reconnectAttempt = AiBridgeClient.reconnectAttemptCount(), updatedAtMs = System.currentTimeMillis(),
         )
     }
 

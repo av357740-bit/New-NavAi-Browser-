@@ -207,13 +207,8 @@ internal object AiBridgeClient {
             }
 
             when {
-                type == "bridge_connected" || text.trim().equals("bridge_connected", ignoreCase = true) -> {
-                    handshakeComplete.set(true)
-                    connectedSinceMs = now
-                    lastSocketStateName = "connected"
-                    reconnectAttempt.set(0)
-                    onReconnectScheduled?.invoke(0)
-                    onState(AiSessionState.ConnectedIdle, AiBridgeErrorKind.NONE, 101, null)
+                isHandshakeAck(type, text) -> {
+                    markHandshakeComplete(now, onState, onReconnectScheduled, statusCode = 101)
                 }
                 type == "ping" || text.trim().equals("ping", ignoreCase = true) -> {
                     val pong = JSONObject().put("type", "pong").put("ts", now)
@@ -226,7 +221,11 @@ internal object AiBridgeClient {
                     recoverIfStale(wasStale, onState)
                 }
                 else -> {
-                    recoverIfStale(wasStale, onState)
+                    if (!handshakeComplete.get() && isLikelyToolFrame(json, type)) {
+                        markHandshakeComplete(now, onState, onReconnectScheduled, statusCode = null)
+                    } else {
+                        recoverIfStale(wasStale, onState)
+                    }
                     onToolMessage(text)
                 }
             }
@@ -255,6 +254,42 @@ internal object AiBridgeClient {
             onState(AiSessionState.Disconnected, kind, code, t.javaClass.simpleName)
             if (desiredOpen.get()) scheduleReconnect(identity, onState, onToolMessage, onReconnectScheduled)
         }
+    }
+
+    private fun isHandshakeAck(type: String, text: String): Boolean {
+        val raw = text.trim().lowercase()
+        return type == "bridge_connected" ||
+            type == "device_hello_ack" ||
+            type == "hello_ack" ||
+            type == "connected" ||
+            type == "ready" ||
+            raw == "bridge_connected" ||
+            raw == "device_hello_ack"
+    }
+
+    private fun isLikelyToolFrame(json: JSONObject?, type: String): Boolean {
+        if (json == null) return false
+        return type == "tool_call" ||
+            json.optString("method").equals("tools/call", ignoreCase = true) ||
+            json.has("callId") ||
+            json.has("call_id") ||
+            json.has("tool") ||
+            json.has("toolName") ||
+            json.has("call")
+    }
+
+    private fun markHandshakeComplete(
+        now: Long,
+        onState: (AiSessionState, AiBridgeErrorKind?, Int?, String?) -> Unit,
+        onReconnectScheduled: ((Int) -> Unit)?,
+        statusCode: Int?,
+    ) {
+        handshakeComplete.set(true)
+        if (connectedSinceMs <= 0L) connectedSinceMs = now
+        lastSocketStateName = "connected"
+        reconnectAttempt.set(0)
+        onReconnectScheduled?.invoke(0)
+        onState(AiSessionState.ConnectedIdle, AiBridgeErrorKind.NONE, statusCode, null)
     }
 
     private fun recoverIfStale(wasStale: Boolean, onState: (AiSessionState, AiBridgeErrorKind?, Int?, String?) -> Unit) {

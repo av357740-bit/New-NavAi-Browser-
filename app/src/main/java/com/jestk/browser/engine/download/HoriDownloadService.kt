@@ -7,8 +7,10 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
@@ -29,9 +31,13 @@ class HoriDownloadService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private lateinit var notificationManager: NotificationManager
     private val activeDownloadIds = ConcurrentHashMap.newKeySet<Long>()
+    private val lastNotificationMs = ConcurrentHashMap<Long, Long>()
+    private var wakeLock: PowerManager.WakeLock? = null
+    private var wifiLock: WifiManager.WifiLock? = null
 
     companion object {
         private const val TAG = "HoriDownloadService"
+        private const val MAX_LOCK_TIMEOUT_MS = 30L * 60L * 1000L
 
         const val CHANNEL_ID_DOWNLOADS = "hori_downloads"
         const val CHANNEL_ID_COMPLETED = "hori_downloads_completed"
@@ -81,6 +87,7 @@ class HoriDownloadService : Service() {
                 Log.d(TAG, "Starting download $downloadId (action=$action)")
                 if (downloadId != -1L) {
                     activeDownloadIds.add(downloadId)
+                    acquireDownloadLocks()
                     // A retry started in the app leaves the failure notification behind otherwise.
                     notificationManager.cancel(DownloadNotificationIds.failed(downloadId))
                     downloadManager.performDownload(
@@ -90,11 +97,13 @@ class HoriDownloadService : Service() {
                         },
                         onComplete = { completedItem ->
                             activeDownloadIds.remove(downloadId)
+                            lastNotificationMs.remove(downloadId)
                             showCompletedNotification(completedItem)
                             checkFinishService()
                         },
                         onError = { id, errorMsg ->
                             activeDownloadIds.remove(id)
+                            lastNotificationMs.remove(id)
                             showFailedNotification(id, errorMsg)
                             checkFinishService()
                         },
@@ -108,6 +117,7 @@ class HoriDownloadService : Service() {
                 Log.d(TAG, "Pausing download $downloadId")
                 if (downloadId != -1L) {
                     activeDownloadIds.remove(downloadId)
+                    lastNotificationMs.remove(downloadId)
                     downloadManager.pauseDownload(downloadId)
                     checkFinishService()
                 } else {
@@ -119,6 +129,7 @@ class HoriDownloadService : Service() {
                 Log.d(TAG, "Cancelling download $downloadId")
                 if (downloadId != -1L) {
                     activeDownloadIds.remove(downloadId)
+                    lastNotificationMs.remove(downloadId)
                     downloadManager.cancelDownload(downloadId)
                     notificationManager.cancel(DownloadNotificationIds.failed(downloadId))
                     checkFinishService()
@@ -157,16 +168,19 @@ class HoriDownloadService : Service() {
             for (download in pendingOrPaused) {
                 if (download.status == DownloadStatus.DOWNLOADING || download.status == DownloadStatus.PENDING) {
                     activeDownloadIds.add(download.id)
+                    acquireDownloadLocks()
                     downloadManager.performDownload(
                         id = download.id,
                         onProgress = { progress -> updateOngoingNotification(progress) },
                         onComplete = { completedItem ->
                             activeDownloadIds.remove(download.id)
+                            lastNotificationMs.remove(download.id)
                             showCompletedNotification(completedItem)
                             checkFinishService()
                         },
                         onError = { id, errorMsg ->
                             activeDownloadIds.remove(id)
+                            lastNotificationMs.remove(id)
                             showFailedNotification(id, errorMsg)
                             checkFinishService()
                         },
@@ -174,7 +188,7 @@ class HoriDownloadService : Service() {
                 }
             }
             if (activeDownloadIds.isEmpty()) {
-                stopSelf()
+                checkFinishService()
             }
         }
     }
@@ -205,6 +219,13 @@ class HoriDownloadService : Service() {
     }
 
     private fun updateOngoingNotification(progress: DownloadProgressInfo) {
+        val now = System.currentTimeMillis()
+        val last = lastNotificationMs[progress.id] ?: 0L
+        if (now - last < SegmentedDownloadPolicy.NOTIFICATION_EMIT_INTERVAL_MS && progress.progressPercentage != 100) {
+            return
+        }
+        lastNotificationMs[progress.id] = now
+
         val progressText = FileSizeFormatter.formatProgressText(resources, progress.bytesDownloaded, progress.totalBytes)
         val speedText = if (progress.speedBytesPerSec > 0) " · ${FileSizeFormatter.formatSpeed(resources, progress.speedBytesPerSec)}" else ""
         val fullText = "$progressText$speedText"
@@ -318,8 +339,45 @@ class HoriDownloadService : Service() {
         notificationManager.notify(DownloadNotificationIds.failed(id), builder.build())
     }
 
+    private fun acquireDownloadLocks() {
+        runCatching {
+            if (wakeLock == null) {
+                val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+                wakeLock = pm?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "NavAI:DownloadWake")?.apply {
+                    setReferenceCounted(false)
+                }
+            }
+            if (wakeLock?.isHeld == false) {
+                wakeLock?.acquire(MAX_LOCK_TIMEOUT_MS)
+            }
+        }
+        runCatching {
+            if (wifiLock == null) {
+                val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+                @Suppress("DEPRECATION")
+                val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+                } else {
+                    WifiManager.WIFI_MODE_FULL_HIGH_PERF
+                }
+                wifiLock = wm?.createWifiLock(mode, "NavAI:DownloadWifi")?.apply {
+                    setReferenceCounted(false)
+                }
+            }
+            if (wifiLock?.isHeld == false) {
+                wifiLock?.acquire()
+            }
+        }
+    }
+
+    private fun releaseDownloadLocks() {
+        runCatching { if (wakeLock?.isHeld == true) wakeLock?.release() }
+        runCatching { if (wifiLock?.isHeld == true) wifiLock?.release() }
+    }
+
     private fun checkFinishService() {
         if (activeDownloadIds.isEmpty()) {
+            releaseDownloadLocks()
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
         }
@@ -379,6 +437,7 @@ class HoriDownloadService : Service() {
     }
 
     override fun onDestroy() {
+        releaseDownloadLocks()
         super.onDestroy()
         serviceScope.cancel()
     }

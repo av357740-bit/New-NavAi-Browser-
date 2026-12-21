@@ -143,4 +143,20 @@ class DesktopModePolicyTest {
         assertThat(isMobileRedirectPair("https://example.com/news", "https://other.com/news")).isFalse()
         assertThat(isMobileRedirectPair("https://example.com/news", "https://example.com/other")).isFalse()
     }
+
+    @Test
+    fun pageKeyNormalizesSchemeAndWwwPrefix() {
+        val httpKey = PageDesktopOverrides.pageKey("http://example.com/news")
+        val httpsWwwKey = PageDesktopOverrides.pageKey("https://www.example.com/news/")
+        val fragmentKey = PageDesktopOverrides.pageKey("https://example.com/news#top")
+
+        assertThat(httpKey).isEqualTo("example.com/news")
+        assertThat(httpsWwwKey).isEqualTo(httpKey)
+        assertThat(fragmentKey).isEqualTo(httpKey)
+
+        PageDesktopOverrides.set("t-norm", "http://example.com/news", true)
+        assertThat(PageDesktopOverrides.get("t-norm", "https://www.example.com/news/")).isTrue()
+        PageDesktopOverrides.clearIfNavigated("t-norm", "https://www.example.com/news#section")
+        assertThat(PageDesktopOverrides.get("t-norm", "https://example.com/news")).isTrue()
+    }
 }

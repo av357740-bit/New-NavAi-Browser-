@@ -106,12 +106,19 @@ internal fun PageZoomBannerHost(
 
     val applyZoom: (Int) -> Unit = { rawPercent ->
         val snapped = SiteZoomPolicy.snapToStep(rawPercent)
+        val globalDefault = SiteZoomPolicy.clamp(uiState.settings.defaultPageZoomPercent)
         livePercent = snapped
         if (isIncognito) {
             SiteZoomStore.shared.setIncognitoZoom(normalizedHost ?: webUrl, snapped)
         } else if (normalizedHost != null) {
+            val removeRule = snapped == SiteZoomPolicy.DEFAULT_PERCENT && globalDefault == SiteZoomPolicy.DEFAULT_PERCENT
+            if (removeRule) {
+                SiteZoomStore.shared.removePersistedZoomImmediate(normalizedHost)
+            } else {
+                SiteZoomStore.shared.setPersistedZoomImmediate(normalizedHost, snapped)
+            }
             PageActionsEngines.ioScope().launch {
-                if (snapped == SiteZoomPolicy.DEFAULT_PERCENT) SiteZoomSync.removeHostZoom(normalizedHost)
+                if (removeRule) SiteZoomSync.removeHostZoom(normalizedHost)
                 else SiteZoomSync.setHostZoom(normalizedHost, snapped)
             }
         } else {

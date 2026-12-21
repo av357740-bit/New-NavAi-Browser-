@@ -29,6 +29,7 @@ sealed interface NetworkVerdict {
  */
 object NetworkBlockPolicy {
     private const val CHALLENGE_PATH = "/cdn-cgi/challenge-platform"
+    private const val RECAPTCHA_PATH = "/recaptcha/"
 
     /**
      * Main-frame requests are only blocked by a native `$document` match; the host-list fallback
@@ -49,7 +50,9 @@ object NetworkBlockPolicy {
         if (!url.startsWith("http://", ignoreCase = true) && !url.startsWith("https://", ignoreCase = true)) {
             return NetworkVerdict.Allow
         }
-        if (url.contains(CHALLENGE_PATH, ignoreCase = true)) return NetworkVerdict.Allow
+        if (url.contains(CHALLENGE_PATH, ignoreCase = true) || url.contains(RECAPTCHA_PATH, ignoreCase = true)) {
+            return NetworkVerdict.Allow
+        }
         val host = UrlParser.parseUrl(url)?.host.orEmpty()
         if (host.isEmpty() || AuthDomainAllowlist.isAllowlistedAuthDomain(host)) return NetworkVerdict.Allow
 

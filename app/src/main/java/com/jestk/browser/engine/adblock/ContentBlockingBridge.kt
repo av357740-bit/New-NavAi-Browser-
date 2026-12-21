@@ -1,6 +1,7 @@
 package com.jestk.browser.engine.adblock
 
 import android.webkit.JavascriptInterface
+import com.jestk.browser.domain.model.SearchEngineHosts
 import com.jestk.browser.engine.AdBlockerEngine
 import com.jestk.browser.engine.JestkWebViewClient
 import org.json.JSONArray
@@ -50,7 +51,9 @@ class ContentBlockingBridge(
         if (JestkWebViewClient.isSecurityChallengePage(url, null)) return EMPTY_JSON
         if (isBlockingOffFor(url)) return EMPTY_JSON
         return try {
-            val resources = cosmeticProvider(url, true, isTrackersEnabledProvider())
+            val base = cosmeticProvider(url, true, isTrackersEnabledProvider())
+            val skipGeneric = isSearchEngineUrl(url)
+            val resources = if (skipGeneric && !base.generichide) base.copy(generichide = true) else base
             synchronized(frames) { frames[url] = FrameContext(resources.exceptions, resources.generichide) }
             encode(resources)
         } catch (_: Exception) {
@@ -69,6 +72,7 @@ class ContentBlockingBridge(
         if (url.isNullOrEmpty() || !isEnabledProvider()) return ""
         if (!url.startsWith("http://", ignoreCase = true) && !url.startsWith("https://", ignoreCase = true)) return ""
         if (JestkWebViewClient.isSecurityChallengePage(url, null)) return ""
+        if (isSearchEngineUrl(url)) return ""
         if (isBlockingOffFor(url)) return ""
         val classTokens = tokens(classes)
         val idTokens = tokens(ids)
@@ -83,6 +87,11 @@ class ContentBlockingBridge(
         } catch (_: Exception) {
             ""
         }
+    }
+
+    private fun isSearchEngineUrl(url: String): Boolean {
+        val host = SearchEngineHosts.hostOf(url) ?: return false
+        return SearchEngineHosts.isSearchEngineHost(host)
     }
 
     private fun frameContext(url: String): FrameContext {

@@ -36,21 +36,21 @@ import com.jestk.browser.ai.AiSessionState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-// Exact aspect ratio of the cropped electric plasma WebP (216 x 65 px, 129 frames, 40% slower = 9667 ms).
+// Exact aspect ratio of the cropped electric plasma WebP (216 x 65 px, 129 frames, slow motion = 24206 ms).
 private const val GLOW_ASPECT_RATIO = 216f / 65f
 
-// 20% fade requested by user => 80% opacity.
-private const val WORKING_GLOW_ALPHA = 0.80f
-private const val FADE_IN_DURATION_MS = 250
-private const val FADE_OUT_DURATION_MS = 500
+// 50% more fade requested by user from 0.80f => 40% opacity.
+private const val WORKING_GLOW_ALPHA = 0.40f
+private const val FADE_IN_DURATION_MS = 650
+private const val FADE_OUT_DURATION_MS = 950
 private const val FALLBACK_CYAN = 0xFF00D4FF
 
 /**
  * Non-interactive bottom-edge animated electric glow shown ONLY while AI is actively working.
  *
- * - Uses the exact cropped transparent WebP (`R.raw.navai_working_glow`) with 40% slower timing
- *   baked into the 129 WebP frame delays (9667 ms vs 5800 ms, speed = 0.60x).
- * - Renders at 80% opacity (20% faded) anchored cleanly to the bottom edge above the nav bar.
+ * - Uses the exact cropped transparent WebP (`R.raw.navai_working_glow`) with 2.5x slow-motion
+ *   timing baked into the 129 WebP frame delays (24206 ms vs 9667 ms, zero re-encoding).
+ * - Renders at 40% opacity (50% more fade from previous 80%) anchored cleanly to the bottom edge.
  * - Draws nothing when idle, connecting, stale, or disconnected.
  * - Respects system animator duration scale and provides a lightweight API 26-27 fallback.
  */

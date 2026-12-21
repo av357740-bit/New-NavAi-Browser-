@@ -56,11 +56,17 @@ object PageDesktopOverrides {
     private val _version = MutableStateFlow(0)
     val version: StateFlow<Int> = _version.asStateFlow()
 
-    /** Canonical comparison key for one page (drops `#fragment` and trailing `/`). */
+    /** Canonical comparison key for one page (normalizes http/https, leading www., drops `#fragment` and trailing `/`). */
     fun pageKey(url: String?): String {
         val trimmed = url?.trim().orEmpty()
         if (trimmed.isEmpty() || trimmed == "about:blank") return ""
-        return trimmed.substringBefore('#').trimEnd('/').lowercase(Locale.ROOT)
+        val noFragment = trimmed.substringBefore('#').trimEnd('/').lowercase(Locale.ROOT)
+        val withoutScheme = when {
+            noFragment.startsWith("https://") -> noFragment.removePrefix("https://")
+            noFragment.startsWith("http://") -> noFragment.removePrefix("http://")
+            else -> return noFragment
+        }
+        return withoutScheme.removePrefix("www.")
     }
 
     fun set(tabId: String, url: String?, desktopUa: Boolean) {

@@ -16,7 +16,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
@@ -55,6 +54,25 @@ class SiteZoomStore {
     fun getPersistedMap(): Map<String, Int> = persisted.get()
 
     fun getIncognitoMap(): Map<String, Int> = incognito.get()
+
+    /** Optimistically updates the in-memory persisted snapshot so live broadcasts apply immediately. */
+    fun setPersistedZoomImmediate(urlOrHost: String?, percent: Int) {
+        val host = SiteZoomPolicy.normalizeHost(urlOrHost) ?: return
+        val clamped = SiteZoomPolicy.clamp(percent)
+        val next = persisted.get().toMutableMap().apply { put(host, clamped) }
+        persisted.set(next)
+        _persistedFlow.value = next
+    }
+
+    /** Optimistically removes a host entry from the in-memory persisted snapshot. */
+    fun removePersistedZoomImmediate(urlOrHost: String?) {
+        val host = SiteZoomPolicy.normalizeHost(urlOrHost) ?: return
+        val current = persisted.get()
+        if (!current.containsKey(host)) return
+        val next = current.toMutableMap().apply { remove(host) }
+        persisted.set(next)
+        _persistedFlow.value = next
+    }
 
     fun setIncognitoZoom(urlOrHost: String?, percent: Int) {
         val host = SiteZoomPolicy.normalizeHost(urlOrHost) ?: return
@@ -145,98 +163,73 @@ object SiteZoomSync {
     }
 }
 
-/** Whether Android System WebView supports document-start JS injection for flicker-free CSS zoom. */
+/** Whether Android System WebView supports document-start JS injection for flicker-free viewport control. */
 fun isDocumentStartZoomSupported(): Boolean =
     WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
 
-/**
- * Builds an ES5-safe document-start script that applies CSS `zoom` on `document.documentElement`
- * before first paint. Skips iframes (`window.top !== window`) so zoom never doubles inside frames.
- */
-internal fun buildDocumentStartZoomScript(
-    hostZoomMap: Map<String, Int>,
-    defaultZoomPercent: Int,
-): String {
-    val json = JSONObject()
-    hostZoomMap.forEach { (host, pct) ->
-        json.put(host.lowercase(), SiteZoomPolicy.toCssZoomFactor(pct))
-    }
-    val defFactor = SiteZoomPolicy.toCssZoomFactor(defaultZoomPercent)
-    return """
-        (function() {
-          if (window.top !== window) return;
-          var map = $json;
-          var defZoom = "$defFactor";
-          var host = (location && location.hostname ? String(location.hostname) : "").toLowerCase().replace(/\.$/, "");
-          var z = (host && Object.prototype.hasOwnProperty.call(map, host)) ? map[host] : defZoom;
-          if (!z) return;
-          function applyZoom() {
-            var root = document.documentElement;
-            if (!root || !root.style) return false;
-            if (z === "1") {
-              root.style.removeProperty("zoom");
-            } else {
-              root.style.setProperty("zoom", z, "important");
-            }
-            return true;
-          }
-          if (!applyZoom()) {
-            document.addEventListener("DOMContentLoaded", applyZoom, { once: true });
-          }
-        })();
-    """.trimIndent()
-}
-
 private class InstalledZoomScript(val scriptKey: String, val handler: ScriptHandler?)
 
+/** True only when a document-start 1024px viewport script is needed (desktop UA or zoom < 67%). */
+internal fun needsDocumentStartViewportScript(
+    hostZoomMap: Map<String, Int>,
+    defaultZoomPercent: Int,
+    forceDesktopUa: Boolean,
+): Boolean = forceDesktopUa ||
+    defaultZoomPercent < SiteZoomPolicy.AUTO_DESKTOP_VIEWPORT_BELOW_PERCENT ||
+    hostZoomMap.values.any { it < SiteZoomPolicy.AUTO_DESKTOP_VIEWPORT_BELOW_PERCENT }
+
 /**
- * Registers (or replaces) the document-start CSS zoom script on [webView]. Main thread only.
+ * Registers (or removes) the document-start 1024px desktop viewport script on [webView].
+ * Uses NO CSS `html { zoom }` (text reflow runs natively via `settings.textZoom`).
+ * Removes the script completely when no `< 67%` zoom rule and no desktop UA override is active,
+ * keeping normal browsing and search engines at zero script overhead. Main thread only.
  */
 @SuppressLint("RequiresFeature")
 internal fun syncSiteZoomScript(
     webView: WebView,
     isIncognito: Boolean,
     store: SiteZoomStore = SiteZoomStore.shared,
+    forceDesktopUa: Boolean = isWebViewDesktopMode(webView),
 ) {
     val map = store.mapForDocumentStart(isIncognito)
     val defaultPct = store.getGlobalDefault()
-    val scriptKey = "$isIncognito|$defaultPct|${map.hashCode()}|${map.size}"
+    val needsScript = needsDocumentStartViewportScript(map, defaultPct, forceDesktopUa)
+    val scriptKey = "$isIncognito|$forceDesktopUa|$needsScript|$defaultPct|${map.hashCode()}|${map.size}"
     val installed = webView.getTag(R.id.site_zoom_script) as? InstalledZoomScript
     if (installed?.scriptKey == scriptKey) return
     installed?.handler?.let { handler ->
-        runCatching { handler.remove() }.onFailure { Log.w(TAG, "Failed to remove zoom script", it) }
+        runCatching { handler.remove() }.onFailure { Log.w(TAG, "Failed to remove viewport script", it) }
     }
-    if (!isDocumentStartZoomSupported()) {
+    if (!needsScript || !isDocumentStartZoomSupported()) {
         webView.setTag(R.id.site_zoom_script, InstalledZoomScript(scriptKey, null))
         return
     }
-    val source = buildDocumentStartZoomScript(map, defaultPct)
+    val source = PageEnhancementPolicy.buildDocumentStartViewportScript(
+        hostZoomMap = map,
+        defaultZoomPercent = defaultPct,
+        forceDesktopUa = forceDesktopUa,
+    )
     val handler = runCatching {
         WebViewCompat.addDocumentStartJavaScript(webView, source, setOf("*"))
     }.onFailure {
-        Log.w(TAG, "Failed to register document-start zoom script", it)
+        Log.w(TAG, "Failed to register document-start viewport script", it)
     }.getOrNull()
     webView.setTag(R.id.site_zoom_script, InstalledZoomScript(scriptKey, handler))
 }
 
 /**
- * Updates CSS `zoom` immediately on the live document without reloading. Main thread only.
+ * Switches the live page between the forced 1024px desktop viewport and its original mobile
+ * `<meta name="viewport">` without reloading. Automatically skips search/challenge pages.
  */
-internal fun applyLiveCssZoom(webView: WebView, zoomPercent: Int) {
-    val factor = SiteZoomPolicy.toCssZoomFactor(zoomPercent)
-    val js = if (factor == "1") {
-        "(function(){if(window.top!==window)return;var r=document.documentElement;if(r&&r.style)r.style.removeProperty('zoom');})();"
-    } else {
-        "(function(){if(window.top!==window)return;var r=document.documentElement;if(r&&r.style)r.style.setProperty('zoom','$factor','important');})();"
-    }
+internal fun applyLiveViewportMode(webView: WebView, forceDesktop: Boolean, pageUrl: String? = null) {
+    val effectiveUrl = pageUrl ?: (webView as? NestedWebView)?.loadedUrl ?: webView.url
+    if (PageEnhancementPolicy.shouldSkipViewportOverride(effectiveUrl, webView.title)) return
+    val js = PageEnhancementPolicy.buildViewportControlScript(forceDesktop = forceDesktop)
     runCatching { webView.evaluateJavascript(js, null) }
-        .onFailure { Log.w(TAG, "Failed to apply live CSS zoom", it) }
+        .onFailure { Log.w(TAG, "Failed to apply live viewport mode", it) }
 }
 
-/**
- * Fallback for older System WebView without DOCUMENT_START_SCRIPT:
- * injects CSS zoom in onPageStarted and hides the view alpha until onPageCommitVisible.
- */
+/** Updates reflow textZoom (and removes any alpha fallback) on navigation start; skips search/challenge pages. */
 internal fun applyZoomFallbackOnPageStarted(
     tabId: String,
     webView: WebView,
@@ -244,16 +237,18 @@ internal fun applyZoomFallbackOnPageStarted(
     isIncognito: Boolean,
     store: SiteZoomStore = SiteZoomStore.shared,
 ) {
-    if (isDocumentStartZoomSupported()) return
-    val zoomPct = store.resolveForUrl(url, isIncognito)
-    if (zoomPct != SiteZoomPolicy.DEFAULT_PERCENT) {
-        webView.alpha = 0f
-        store.markFallbackHidden(tabId)
+    if (PageEnhancementPolicy.shouldSkipPageEnhancements(url)) {
+        refreshEffectiveTextZoom(webView, SiteZoomPolicy.DEFAULT_PERCENT, url)
+        return
     }
-    applyLiveCssZoom(webView, zoomPct)
+    val zoomPct = store.resolveForUrl(url, isIncognito)
+    refreshEffectiveTextZoom(webView, zoomPct, url)
+    if (store.clearFallbackHidden(tabId)) {
+        webView.alpha = 1f
+    }
 }
 
-/** Applies pending background zoom and reveals view after fallback hiding on commit visible. */
+/** Applies pending background zoom, reflow textZoom, and 1024px viewport on commit visible. */
 internal fun onZoomPageCommitVisible(
     tabId: String,
     webView: WebView,
@@ -262,19 +257,26 @@ internal fun onZoomPageCommitVisible(
     store: SiteZoomStore = SiteZoomStore.shared,
 ) {
     val pending = store.takePendingZoom(tabId)
-    val effective = pending ?: store.resolveForUrl(url, isIncognito)
-    if (!isDocumentStartZoomSupported() || pending != null) {
-        applyLiveCssZoom(webView, effective)
+    if (PageEnhancementPolicy.shouldSkipPageEnhancements(url)) {
+        refreshEffectiveTextZoom(webView, SiteZoomPolicy.DEFAULT_PERCENT, url)
+        if (store.clearFallbackHidden(tabId)) webView.alpha = 1f
+        return
     }
-    refreshEffectiveTextZoom(webView, effective)
+    val effective = pending ?: store.resolveForUrl(url, isIncognito)
+    refreshEffectiveTextZoom(webView, effective, url)
+    val forceDesktop = !PageEnhancementPolicy.shouldSkipViewportOverride(url) &&
+        SiteZoomPolicy.shouldForceDesktopViewport(effective, isWebViewDesktopMode(webView))
+    if (forceDesktop || pending != null) {
+        applyLiveViewportMode(webView, forceDesktop, url)
+    }
     if (store.clearFallbackHidden(tabId)) {
         webView.alpha = 1f
     }
 }
 
 /**
- * Re-registers document-start CSS zoom maps and updates all live WebViews immediately
- * (including active Reader WebViews registered in [WebViewPool.readerWebViews]).
+ * Re-registers document-start viewport scripts and updates reflow `textZoom` + 1024px viewport mode
+ * on all live WebViews immediately (including active Reader WebViews in [WebViewPool.readerWebViews]).
  */
 fun WebViewPool.broadcastSiteZoom(
     activeTabId: String?,
@@ -282,16 +284,24 @@ fun WebViewPool.broadcastSiteZoom(
 ) = onMainThread {
     pool.forEach { (tabId, webView) ->
         val isIncognito = IncognitoProfile.isIncognito(tabProfiles[tabId])
-        syncSiteZoomScript(webView, isIncognito, store)
+        val isDesktop = isWebViewDesktopMode(webView)
+        syncSiteZoomScript(webView, isIncognito, store, forceDesktopUa = isDesktop)
         val url = (webView as? NestedWebView)?.loadedUrl ?: webView.url
+        if (PageEnhancementPolicy.shouldSkipPageEnhancements(url, webView.title)) {
+            refreshEffectiveTextZoom(webView, SiteZoomPolicy.DEFAULT_PERCENT, url)
+            return@forEach
+        }
         val zoomPct = store.resolveForUrl(url, isIncognito)
-        refreshEffectiveTextZoom(webView, zoomPct)
-        if (tabId == activeTabId || webView.progress >= 100) {
-            if (hasPage(webView)) {
-                applyLiveCssZoom(webView, zoomPct)
+        refreshEffectiveTextZoom(webView, zoomPct, url)
+        if (!PageEnhancementPolicy.shouldSkipViewportOverride(url, webView.title)) {
+            val forceDesktopViewport = SiteZoomPolicy.shouldForceDesktopViewport(zoomPct, isDesktop)
+            if (tabId == activeTabId || webView.progress >= 100) {
+                if (hasPage(webView)) {
+                    applyLiveViewportMode(webView, forceDesktopViewport, url)
+                }
+            } else {
+                store.setPendingZoom(tabId, zoomPct)
             }
-        } else {
-            store.setPendingZoom(tabId, zoomPct)
         }
     }
     readerWebViews.forEach { (tabId, readerView) ->
@@ -299,6 +309,6 @@ fun WebViewPool.broadcastSiteZoom(
         val readerUrl = readerView.url?.takeIf { it.isNotBlank() && it != "about:blank" }
             ?: pool[tabId]?.let { (it as? NestedWebView)?.loadedUrl ?: it.url }
         val zoomPct = store.resolveForUrl(readerUrl, isIncognito)
-        refreshEffectiveTextZoom(readerView, zoomPct)
+        refreshEffectiveTextZoom(readerView, zoomPct, readerUrl)
     }
 }

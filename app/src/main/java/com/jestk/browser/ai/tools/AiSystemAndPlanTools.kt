@@ -81,7 +81,13 @@ internal object AiSystemAndPlanTools {
         val count = withContext(Dispatchers.Main.immediate) {
             suspendCancellableCoroutine<Int> { cont ->
                 wv.setFindListener { _, numberOfMatches, isDoneCounting ->
-                    if (isDoneCounting && cont.isActive) cont.resume(numberOfMatches)
+                    if (isDoneCounting && cont.isActive) {
+                        wv.setFindListener(null)
+                        cont.resume(numberOfMatches)
+                    }
+                }
+                cont.invokeOnCancellation {
+                    wv.post { wv.setFindListener(null) }
                 }
                 wv.findAllAsync(query)
             }
@@ -155,8 +161,11 @@ internal object AiSystemAndPlanTools {
         for (i in 0 until steps.length()) {
             AiToolHelpers.pausePoint(rawId)
             val step = steps.optJSONObject(i) ?: continue
-            val toolName = step.optString("tool").ifBlank { step.optString("name") }
-            val stepArgs = step.optJSONObject("arguments") ?: step.optJSONObject("args") ?: JSONObject()
+            val toolName = step.optString("tool").ifBlank { step.optString("name").ifBlank { step.optString("action") } }
+            val stepArgs = com.jestk.browser.ai.AiToolRouter.extractObject(step, "arguments")
+                ?: com.jestk.browser.ai.AiToolRouter.extractObject(step, "args")
+                ?: com.jestk.browser.ai.AiToolRouter.extractObject(step, "params")
+                ?: JSONObject()
             val spec = AiToolRegistry.lookup(toolName)
                 ?: return JSONObject()
                     .put("completed", false)
@@ -164,6 +173,11 @@ internal object AiSystemAndPlanTools {
                     .put("error", "unsupported_tool")
                     .put("message", "Unknown tool: $toolName")
                     .put("results", results)
+            val missing = spec.requiredArgs.firstOrNull { !stepArgs.has(it) || stepArgs.isNull(it) }
+            if (missing != null) {
+                results.put(JSONObject().put("step", i).put("tool", toolName).put("ok", false).put("code", "invalid_arguments").put("message", "Missing required argument: $missing"))
+                return JSONObject().put("completed", false).put("failedStep", i).put("results", results)
+            }
             try {
                 val res = spec.handler(rawId, stepArgs)
                 results.put(JSONObject().put("step", i).put("tool", toolName).put("ok", true).put("result", res))

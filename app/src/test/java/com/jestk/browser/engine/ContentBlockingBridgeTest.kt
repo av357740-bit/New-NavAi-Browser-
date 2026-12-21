@@ -442,4 +442,31 @@ class ContentBlockingBridgeTest {
         assertThat(asked).isEqualTo(0)
         assertThat(b.generic("https://site.test/", "ad", "")).isNotEmpty()
     }
+
+    @Test
+    fun cosmeticAndGeneric_skipFullDomGenericScanOnSearchEngines() {
+        var asked = 0
+        val siteOnly = resources.copy(generichide = false)
+        val b = ContentBlockingBridge(
+            isEnabledProvider = { true },
+            cosmeticProvider = { _, _, _ -> siteOnly },
+            genericProvider = { _, _, _ ->
+                asked++
+                listOf(".ad")
+            },
+        )
+
+        val searchUrls = listOf(
+            "https://www.google.com/search?q=test",
+            "https://duckduckgo.com/?q=test",
+            "https://search.brave.com/search?q=test",
+        )
+        searchUrls.forEach { url ->
+            val json = JSONObject(b.cosmetic(url))
+            assertThat(json.getBoolean("generichide")).isTrue()
+            assertThat(json.getJSONArray("css").getString(0)).isEqualTo(".ad,#banner{display:none!important}")
+            assertThat(b.generic(url, "ad banner", "top")).isEmpty()
+        }
+        assertThat(asked).isEqualTo(0)
+    }
 }

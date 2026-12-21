@@ -13,9 +13,14 @@ import com.jestk.browser.ui.viewmodel.tabById
 import com.jestk.browser.engine.WindowTransportHandler
 import com.jestk.browser.engine.DesktopModeExemptions
 import com.jestk.browser.engine.PageDesktopOverrides
+import com.jestk.browser.domain.model.SiteZoomPolicy
+import com.jestk.browser.engine.PageEnhancementPolicy
+import com.jestk.browser.engine.SiteZoomStore
+import com.jestk.browser.engine.applyLiveViewportMode
 import com.jestk.browser.engine.applyWebPrefs
 import com.jestk.browser.engine.applyZoomFallbackOnPageStarted
 import com.jestk.browser.engine.isMobileRedirectPair
+import com.jestk.browser.engine.isWebViewDesktopMode
 import com.jestk.browser.engine.onZoomPageCommitVisible
 import com.jestk.browser.engine.profileNameFor
 import com.jestk.browser.engine.syncSiteZoomScript
@@ -84,7 +89,15 @@ internal fun bindWebViewClients(webView: WebView, tabId: String, deps: WebViewCl
                 applyZoomFallbackOnPageStarted(id, webView, url, isIncognitoTab)
                 onEvent(BrowserUiEvent.OnPageStarted(id, url))
             },
-            onPageFinished = { id, url, title -> onEvent(BrowserUiEvent.OnPageFinished(id, url, title)) },
+            onPageFinished = { id, url, title ->
+                onEvent(BrowserUiEvent.OnPageFinished(id, url, title))
+                if (!PageEnhancementPolicy.shouldSkipViewportOverride(url, title)) {
+                    val zoomPct = SiteZoomStore.shared.resolveForUrl(url, isIncognitoTab)
+                    if (SiteZoomPolicy.shouldForceDesktopViewport(zoomPct, isWebViewDesktopMode(webView))) {
+                        applyLiveViewportMode(webView, forceDesktop = true, pageUrl = url)
+                    }
+                }
+            },
             onNavigationStateChanged = { id, canBack, canForward ->
                 onEvent(BrowserUiEvent.OnNavigationStateChanged(id, canBack, canForward))
             },

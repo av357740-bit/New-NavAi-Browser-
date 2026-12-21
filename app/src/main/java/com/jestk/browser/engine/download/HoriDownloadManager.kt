@@ -50,6 +50,26 @@ class HoriDownloadManager(
     /** The network call of each job, cancelled with it so that a blocked read returns. */
     internal val activeCalls = ConcurrentHashMap<Job, Call>()
 
+    /** Parallel HTTP Range segment calls associated with each active download job. */
+    private val activeExtraCalls = ConcurrentHashMap<Job, MutableSet<Call>>()
+
+    internal fun registerExtraCall(job: Job, call: Call) {
+        val calls = activeExtraCalls.computeIfAbsent(job) { ConcurrentHashMap.newKeySet() }
+        calls.add(call)
+        if (!job.isActive) {
+            calls.remove(call)
+            runCatching { call.cancel() }
+        }
+    }
+
+    internal fun unregisterExtraCall(job: Job, call: Call) {
+        activeExtraCalls[job]?.remove(call)
+    }
+
+    internal fun cancelExtraCalls(job: Job) {
+        activeExtraCalls.remove(job)?.forEach { runCatching { it.cancel() } }
+    }
+
     internal val _activeDownloads = MutableStateFlow<Map<Long, DownloadProgressInfo>>(emptyMap())
     val activeDownloads: StateFlow<Map<Long, DownloadProgressInfo>> = _activeDownloads.asStateFlow()
     val downloadProgress: StateFlow<Map<Long, DownloadProgressInfo>> get() = activeDownloads
@@ -173,6 +193,7 @@ class HoriDownloadManager(
             if (item != null) {
                 try {
                     val crdownload = File("${item.filePath}.crdownload")
+                    SegmentStateStore.delete(crdownload)
                     if (crdownload.exists()) {
                         crdownload.delete()
                     }
@@ -199,6 +220,7 @@ class HoriDownloadManager(
             val item = downloadRepository.getDownloadById(id) ?: return@launch
             try {
                 val crdownload = File("${item.filePath}.crdownload")
+                SegmentStateStore.delete(crdownload)
                 if (crdownload.exists()) {
                     crdownload.delete()
                 }
@@ -226,6 +248,7 @@ class HoriDownloadManager(
     private fun stopJob(id: Long): Job? = activeJobs[id]?.also {
         it.cancel()
         activeCalls[it]?.cancel()
+        cancelExtraCalls(it)
     }
 
     /**

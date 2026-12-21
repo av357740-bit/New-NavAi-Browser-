@@ -8,7 +8,9 @@
             h === 'hcaptcha.com' || h.endsWith('.hcaptcha.com') ||
             h === 'recaptcha.net' || h.endsWith('.recaptcha.net') ||
             h === 'arkoselabs.com' || h.endsWith('.arkoselabs.com') ||
+            h === 'arkose.com' || h.endsWith('.arkose.com') ||
             p.indexOf('/cdn-cgi/challenge-platform') !== -1 ||
+            p.indexOf('/recaptcha/') !== -1 ||
             window._cf_chl_opt ||
             (document && (document.getElementById('challenge-stage') || document.getElementById('challenge-form')))) {
             return;

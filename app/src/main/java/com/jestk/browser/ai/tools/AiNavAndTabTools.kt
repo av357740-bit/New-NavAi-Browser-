@@ -25,16 +25,29 @@ internal object AiNavAndTabTools {
         if (SensitiveDomainGuard.isSensitive(url, targetTab?.isIncognito ?: false)) {
             throw ToolExecutionException("blocked_sensitive_domain", "Refused to automate sensitive/incognito navigation")
         }
-        val wv = AiToolHelpers.requireWebView(tabId)
-        val prevUrl = withContext(Dispatchers.Main) { wv.url.orEmpty() }
         val isActiveTarget = tabId == null || tabId == active?.id
+        var wv = AiBrowserBridge.webViewFor(targetTab?.id)
+        val currentWv = wv
+        val prevUrl = if (currentWv != null) withContext(Dispatchers.Main) { currentWv.url.orEmpty() } else null
         val dispatched = withContext(Dispatchers.Main) {
             if (isActiveTarget) AiBrowserBridge.dispatchEvent(BrowserUiEvent.LoadUrl(url))
-            else { wv.loadUrl(url); true }
+            else {
+                val targetWv = wv ?: throw ToolExecutionException("tab_missing", "WebView unavailable for tab: $tabId")
+                targetWv.loadUrl(url)
+                true
+            }
         }
         if (!dispatched) throw ToolExecutionException("device_offline", "Could not dispatch loadUrl")
-        AiToolHelpers.waitForPageCommit(wv, prevUrl, timeoutMs = 12_000L)
-        val (finalUrl, title) = withContext(Dispatchers.Main) { wv.url.orEmpty() to wv.title.orEmpty() }
+        if (wv == null) {
+            repeat(25) {
+                delay(120L)
+                wv = AiBrowserBridge.webViewFor(AiBrowserBridge.activeTab()?.id)
+                if (wv != null) return@repeat
+            }
+        }
+        val resolvedWv = wv ?: throw ToolExecutionException("tab_missing", "WebView unavailable after loadUrl")
+        AiToolHelpers.waitForPageCommit(resolvedWv, prevUrl, timeoutMs = 12_000L)
+        val (finalUrl, title) = withContext(Dispatchers.Main) { resolvedWv.url.orEmpty() to resolvedWv.title.orEmpty() }
         return JSONObject().put("url", finalUrl).put("title", title)
     }
 

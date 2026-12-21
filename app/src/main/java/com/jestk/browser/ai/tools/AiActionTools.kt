@@ -1,7 +1,9 @@
 package com.jestk.browser.ai.tools
 
 import com.jestk.browser.ai.AiConnectorStore
+import com.jestk.browser.ai.AiVisualTarget
 import com.jestk.browser.ai.DomBridgeController
+import com.jestk.browser.ai.HumanStepPause
 import com.jestk.browser.ai.ToolExecutionException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -42,10 +44,13 @@ internal object AiActionTools {
               return JSON.stringify({found:true,rect:{x:Math.round(r.left),y:Math.round(r.top),w:Math.round(r.width),h:Math.round(r.height)}});
             })();
         """.trimIndent()
+        val rawSelector = args.optString("selector")
         val obj = runCatching { JSONObject(AiToolHelpers.evalJs(wv, script)) }.getOrElse { JSONObject() }
         if (!obj.optBoolean("found", false)) {
-            throw ToolExecutionException("selector_not_found", "Element not found: ${args.optString("selector")}")
+            throw ToolExecutionException("selector_not_found", "Element not found: $rawSelector")
         }
+        delay(220L)
+        AiToolHelpers.publishElementTarget(wv, rawSelector, "Scrolling to element")
         return obj
     }
 
@@ -65,10 +70,50 @@ internal object AiActionTools {
         val x = args.optDouble("x", Double.NaN)
         val y = args.optDouble("y", Double.NaN)
         if (x.isNaN() || y.isNaN()) throw ToolExecutionException("invalid_arguments", "Provide selector or x,y coordinates")
-        val raw = AiToolHelpers.evalJs(
-            wv,
-            "(function(){var el=document.elementFromPoint($x,$y);if(!el)return 'missing';el.click();return 'clicked:'+(el.tagName||'');})();",
+        val vpRaw = AiToolHelpers.evalJs(wv, "JSON.stringify({w:Math.max(window.innerWidth||1,1),h:Math.max(window.innerHeight||1,1)})")
+        val vp = runCatching { JSONObject(vpRaw) }.getOrElse { JSONObject() }
+        val vw = vp.optDouble("w", 1.0).coerceAtLeast(1.0)
+        val vh = vp.optDouble("h", 1.0).coerceAtLeast(1.0)
+        AiConnectorStore.updateVisualTarget(
+            AiVisualTarget(
+                centerXFraction = (x / vw).toFloat().coerceIn(0f, 1f),
+                centerYFraction = (y / vh).toFloat().coerceIn(0f, 1f),
+                leftFraction = ((x - 16.0) / vw).toFloat().coerceIn(0f, 1f),
+                topFraction = ((y - 16.0) / vh).toFloat().coerceIn(0f, 1f),
+                widthFraction = (32.0 / vw).toFloat().coerceIn(0f, 1f),
+                heightFraction = (32.0 / vh).toFloat().coerceIn(0f, 1f),
+                label = "Clicking target",
+                isVisible = true,
+            ),
         )
+        val coordScript = """
+            (function(){
+              var el=document.elementFromPoint($x,$y);
+              if(!el)return 'missing';
+              var tag=(el.tagName||'').toLowerCase();
+              var isSubmit=el.type==='submit'||(tag==='button'&&(!el.type||el.type==='submit'));
+              var isPayment=(el.innerText||'').toLowerCase().indexOf('pay')!==-1;
+              if(isSubmit||isPayment)return isPayment?'needs_pause_payment':'needs_pause_submit';
+              el.click();
+              return 'clicked:'+tag;
+            })();
+        """.trimIndent()
+        val raw = AiToolHelpers.evalJs(wv, coordScript)
+        if (raw == "needs_pause_submit" || raw == "needs_pause_payment") {
+            val isPay = raw == "needs_pause_payment"
+            val allowed = suspendCancellableCoroutine<Boolean> { cont ->
+                HumanStepPause.triggerPause(
+                    reason = if (isPay) HumanStepPause.PauseReason.PAYMENT else HumanStepPause.PauseReason.FINAL_SUBMIT,
+                    selector = null,
+                    label = if (isPay) "Make Payment" else "Submit Form",
+                    onAllow = { if (cont.isActive) cont.resume(true) },
+                    onStop = { if (cont.isActive) cont.resume(false) },
+                )
+            }
+            if (!allowed) throw ToolExecutionException("needs_human", "Click stopped by user")
+            AiToolHelpers.evalJs(wv, "(function(){var el=document.elementFromPoint($x,$y);if(el)el.click();})();")
+            return JSONObject().put("clicked", true).put("approved", true)
+        }
         if (!raw.startsWith("clicked")) throw ToolExecutionException("selector_not_found", "No element at ($x,$y)")
         return JSONObject().put("clicked", true).put("target", raw)
     }
@@ -92,6 +137,7 @@ internal object AiActionTools {
             "(function(){var el=document.querySelector('$escSel');if(el)el.scrollIntoView({behavior:'smooth',block:'center'});})();",
         )
         delay(300L)
+        AiToolHelpers.publishElementTarget(wv, selector, args.optString("label").ifBlank { "Typing text" })
         val speedDelay = AiConnectorStore.automationSpeed.value.typingDelayMs
         if (speedDelay > 0L) delay((speedDelay * text.length.coerceAtMost(12)).coerceAtMost(600L))
         val setScript = """
@@ -158,8 +204,10 @@ internal object AiActionTools {
               return JSON.stringify({ok:true,value:el.value});
             })();
         """.trimIndent()
+        val rawSel = args.optString("selector")
         val obj = runCatching { JSONObject(AiToolHelpers.evalJs(wv, script)) }.getOrElse { JSONObject() }
-        if (!obj.optBoolean("ok", false)) throw ToolExecutionException("selector_not_found", "Element not found: ${args.optString("selector")}")
+        if (!obj.optBoolean("ok", false)) throw ToolExecutionException("selector_not_found", "Element not found: $rawSel")
+        AiToolHelpers.publishElementTarget(wv, rawSel, "Setting value")
         return obj
     }
 
@@ -170,10 +218,26 @@ internal object AiActionTools {
         val escKey = AiToolHelpers.escapeJs(key)
         val wv = AiToolHelpers.requireWebView(tabId)
         AiToolHelpers.guardSensitiveAndChallenge(wv, tabId)
+        val keyCode = when (key.lowercase()) {
+            "enter" -> 13
+            "escape", "esc" -> 27
+            "tab" -> 9
+            "backspace" -> 8
+            "space", " " -> 32
+            "arrowdown" -> 40
+            "arrowup" -> 38
+            "arrowleft" -> 37
+            "arrowright" -> 39
+            else -> 0
+        }
         val script = """
             (function(){
               var el=document.activeElement||document.body;
-              ['keydown','keypress','keyup'].forEach(function(ev){ el.dispatchEvent(new KeyboardEvent(ev,{key:'$escKey',bubbles:true,cancelable:true})); });
+              var evs=['keydown','keypress','keyup'];
+              for(var i=0;i<evs.length;i++){
+                el.dispatchEvent(new KeyboardEvent(evs[i],{key:'$escKey',keyCode:$keyCode,which:$keyCode,bubbles:true,cancelable:true}));
+              }
+              if('$escKey'.toLowerCase()==='escape'&&el&&el.blur) el.blur();
               return JSON.stringify({ok:true,key:'$escKey',target:(el.tagName||'')});
             })();
         """.trimIndent()

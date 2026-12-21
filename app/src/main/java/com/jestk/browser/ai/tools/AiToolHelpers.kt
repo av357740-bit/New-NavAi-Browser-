@@ -56,12 +56,48 @@ internal object AiToolHelpers {
         }
     }
 
-    suspend fun evalJs(webView: WebView, script: String): String = withContext(Dispatchers.Main) {
-        suspendCancellableCoroutine { cont ->
-            webView.evaluateJavascript(script) { raw ->
-                if (cont.isActive) cont.resume(cleanJs(raw))
+    suspend fun evalJs(webView: WebView, script: String, timeoutMs: Long = 12_000L): String =
+        kotlinx.coroutines.withTimeoutOrNull(timeoutMs) {
+            withContext(Dispatchers.Main) {
+                suspendCancellableCoroutine { cont ->
+                    webView.evaluateJavascript(script) { raw ->
+                        if (cont.isActive) cont.resume(cleanJs(raw))
+                    }
+                }
             }
-        }
+        } ?: ""
+
+    /** Measures a DOM element by CSS selector and publishes normalized coords to the AI arrow overlay. */
+    suspend fun publishElementTarget(webView: WebView, selector: String, label: String) {
+        if (selector.isBlank()) return
+        val escSel = escapeJs(selector)
+        val script = """
+            (function(){
+              var el=document.querySelector('$escSel');
+              if(!el) return '';
+              var r=el.getBoundingClientRect();
+              var vw=Math.max(window.innerWidth||1,1);
+              var vh=Math.max(window.innerHeight||1,1);
+              var vis=r.width>0&&r.height>0&&r.bottom>0&&r.top<vh&&r.right>0&&r.left<vw;
+              return JSON.stringify({
+                cx:(r.left+r.width/2)/vw, cy:(r.top+r.height/2)/vh,
+                l:r.left/vw, t:r.top/vh, w:r.width/vw, h:r.height/vh, vis:vis
+              });
+            })();
+        """.trimIndent()
+        val obj = runCatching { JSONObject(evalJs(webView, script, timeoutMs = 4_000L)) }.getOrNull() ?: return
+        AiConnectorStore.updateVisualTarget(
+            com.jestk.browser.ai.AiVisualTarget(
+                centerXFraction = obj.optDouble("cx", 0.5).toFloat().coerceIn(0f, 1f),
+                centerYFraction = obj.optDouble("cy", 0.5).toFloat().coerceIn(0f, 1f),
+                leftFraction = obj.optDouble("l", 0.0).toFloat().coerceIn(0f, 1f),
+                topFraction = obj.optDouble("t", 0.0).toFloat().coerceIn(0f, 1f),
+                widthFraction = obj.optDouble("w", 0.0).toFloat().coerceIn(0f, 1f),
+                heightFraction = obj.optDouble("h", 0.0).toFloat().coerceIn(0f, 1f),
+                label = label,
+                isVisible = obj.optBoolean("vis", false),
+            ),
+        )
     }
 
     suspend fun waitForPageCommit(webView: WebView, previousUrl: String?, timeoutMs: Long = 10_000L) {

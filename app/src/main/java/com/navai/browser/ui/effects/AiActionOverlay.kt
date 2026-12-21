@@ -3,13 +3,13 @@ package com.navai.browser.ui.effects
 import android.content.Context
 import android.provider.Settings
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -25,7 +25,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
@@ -45,50 +47,100 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.jestk.browser.ai.AiAutomationSpeed
 import com.jestk.browser.ai.AiConnectorStore
+import com.jestk.browser.ai.AiSessionState
+import com.jestk.browser.ai.AiVisualTarget
 import kotlin.math.roundToInt
 
 private val AiCyan = Color(0xFF00D4FF)
-private const val PULSE_DURATION_MS = 1400
+private const val PULSE_DURATION_MS = 2400
+private const val GLIDE_FAST_MS = 520
+private const val GLIDE_NORMAL_MS = 900
+private const val GLIDE_SLOW_MS = 1400
+private const val OVERLAY_FADE_IN_MS = 320
+private const val OVERLAY_FADE_OUT_MS = 550
 private val HIGHLIGHT_STROKE_DP = 2.dp
 private val HIGHLIGHT_CORNER_DP = 8.dp
 private val CURSOR_SIZE_DP = 22.dp
 
+private val DefaultRestTarget = AiVisualTarget(
+    centerXFraction = 0.50f,
+    centerYFraction = 0.50f,
+    leftFraction = 0.50f,
+    topFraction = 0.50f,
+    widthFraction = 0f,
+    heightFraction = 0f,
+    label = "",
+    isVisible = false,
+)
+
 /**
  * Non-interactive overlay showing where the AI is acting on screen (V6 §2.2, F1):
- * - Uses Animatable + spring(dampingRatio = 1f, stiffness = StiffnessMediumLow) (~200 ms, no overshoot).
+ * - Stays continuously visible throughout [AiSessionState.Working] and glides smoothly
+ *   with calm [FastOutSlowInEasing] tween scaled by [AiAutomationSpeed] (no jerky jumps).
  * - Reads pointer position inside graphicsLayer {} so only a transform is re-issued.
  * - Soft radial glow built in drawWithCache (never BlurMaskFilter or screen-sized RenderEffect).
  * - Zero pointer modifiers so touches pass through when unlocked; hidden from accessibility tree.
- * - Respects system ANIMATOR_DURATION_SCALE == 0 (snaps instead of springing, static glow).
+ * - Respects system ANIMATOR_DURATION_SCALE == 0 (snaps instead of gliding, static glow).
  */
 @Composable
 fun AiActionOverlay(
     modifier: Modifier = Modifier,
 ) {
     val target by AiConnectorStore.visualTarget.collectAsStateWithLifecycle()
-    val current = target ?: return
+    val sessionState by AiConnectorStore.sessionState.collectAsStateWithLifecycle()
+    val speed by AiConnectorStore.automationSpeed.collectAsStateWithLifecycle()
+
+    val isWorking = sessionState is AiSessionState.Working
+    val shouldShow = isWorking || target != null
+
+    var lastTarget by remember { mutableStateOf(DefaultRestTarget) }
+    LaunchedEffect(target) {
+        target?.let { lastTarget = it }
+    }
+    val current = target ?: lastTarget
 
     val context = LocalContext.current
     val animationsDisabled = remember(context) { isAnimatorScaleZero(context) }
 
-    val cursorX = remember { Animatable(current.centerXFraction) }
-    val cursorY = remember { Animatable(current.centerYFraction) }
-    val springSpec = remember {
-        spring<Float>(dampingRatio = 1f, stiffness = Spring.StiffnessMediumLow)
+    val visibilityAlpha by animateFloatAsState(
+        targetValue = if (shouldShow) 1f else 0f,
+        animationSpec = if (animationsDisabled) {
+            tween(durationMillis = 0)
+        } else {
+            tween(durationMillis = if (shouldShow) OVERLAY_FADE_IN_MS else OVERLAY_FADE_OUT_MS, easing = FastOutSlowInEasing)
+        },
+        label = "AiCursorVisibility",
+    )
+
+    if (!shouldShow && visibilityAlpha <= 0.001f) {
+        return
     }
 
-    LaunchedEffect(current.centerXFraction, current.centerYFraction, animationsDisabled) {
+    val glideMs = when (speed) {
+        AiAutomationSpeed.FAST -> GLIDE_FAST_MS
+        AiAutomationSpeed.NORMAL -> GLIDE_NORMAL_MS
+        AiAutomationSpeed.SLOW -> GLIDE_SLOW_MS
+    }
+
+    val cursorX = remember { Animatable(current.centerXFraction) }
+    val cursorY = remember { Animatable(current.centerYFraction) }
+    val glideSpec = remember(glideMs) {
+        tween<Float>(durationMillis = glideMs, easing = FastOutSlowInEasing)
+    }
+
+    LaunchedEffect(current.centerXFraction, current.centerYFraction, animationsDisabled, glideMs) {
         if (animationsDisabled) {
             cursorX.snapTo(current.centerXFraction)
             cursorY.snapTo(current.centerYFraction)
         } else {
-            cursorX.animateTo(current.centerXFraction, springSpec)
+            cursorX.animateTo(current.centerXFraction, glideSpec)
         }
     }
-    LaunchedEffect(current.centerYFraction, animationsDisabled) {
+    LaunchedEffect(current.centerYFraction, animationsDisabled, glideMs) {
         if (!animationsDisabled) {
-            cursorY.animateTo(current.centerYFraction, springSpec)
+            cursorY.animateTo(current.centerYFraction, glideSpec)
         }
     }
 
@@ -97,7 +149,7 @@ fun AiActionOverlay(
     } else {
         val transition = rememberInfiniteTransition(label = "AiCursorPulse")
         val value by transition.animateFloat(
-            initialValue = 0.72f,
+            initialValue = 0.76f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
                 animation = tween(PULSE_DURATION_MS, easing = LinearEasing),
@@ -110,6 +162,7 @@ fun AiActionOverlay(
 
     val density = LocalDensity.current
     val pointerPath = remember { Path() }
+    val combinedAlpha = (pulseAlpha * visibilityAlpha).coerceIn(0f, 1f)
 
     BoxWithConstraints(
         modifier = modifier
@@ -124,9 +177,9 @@ fun AiActionOverlay(
         val cursorPx = with(density) { CURSOR_SIZE_DP.toPx() }
 
         Canvas(modifier = Modifier.fillMaxSize()) {
-            if (current.isVisible && current.widthFraction > 0f && current.heightFraction > 0f) {
+            if (target != null && current.isVisible && current.widthFraction > 0f && current.heightFraction > 0f) {
                 drawRoundRect(
-                    color = AiCyan.copy(alpha = 0.30f * pulseAlpha),
+                    color = AiCyan.copy(alpha = 0.28f * combinedAlpha),
                     topLeft = Offset(current.leftFraction * maxWPx, current.topFraction * maxHPx),
                     size = Size(current.widthFraction * maxWPx, current.heightFraction * maxHPx),
                     cornerRadius = CornerRadius(cornerPx, cornerPx),
@@ -142,11 +195,11 @@ fun AiActionOverlay(
                 .graphicsLayer {
                     translationX = (cursorX.value * maxWPx) - (cursorPx * 0.5f)
                     translationY = (cursorY.value * maxHPx) - (cursorPx * 0.5f)
-                    alpha = pulseAlpha
+                    alpha = combinedAlpha
                 }
                 .drawWithCache {
                     val glowBrush = Brush.radialGradient(
-                        colors = listOf(AiCyan.copy(alpha = 0.42f), Color.Transparent),
+                        colors = listOf(AiCyan.copy(alpha = 0.40f), Color.Transparent),
                         center = Offset(size.width * 0.35f, size.height * 0.38f),
                         radius = size.minDimension * 0.5f,
                     )
@@ -163,14 +216,14 @@ fun AiActionOverlay(
                         drawPath(pointerPath, color = AiCyan)
                         drawPath(
                             pointerPath,
-                            color = Color.White.copy(alpha = 0.88f),
+                            color = Color.White.copy(alpha = 0.90f),
                             style = Stroke(width = strokePx * 0.55f),
                         )
                     }
                 },
         )
 
-        if (current.label.isNotBlank()) {
+        if (target != null && current.label.isNotBlank()) {
             val labelX = (current.leftFraction * maxWPx).roundToInt().coerceIn(12, (maxWPx - 220f).toInt().coerceAtLeast(12))
             val labelY = ((current.topFraction * maxHPx) - with(density) { 26.dp.toPx() }).roundToInt().coerceAtLeast(8)
             Text(
@@ -179,6 +232,7 @@ fun AiActionOverlay(
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier
+                    .graphicsLayer { alpha = visibilityAlpha }
                     .offset { IntOffset(labelX, labelY) }
                     .background(AiCyan.copy(alpha = 0.92f), RoundedCornerShape(4.dp))
                     .padding(horizontal = 6.dp, vertical = 2.dp),

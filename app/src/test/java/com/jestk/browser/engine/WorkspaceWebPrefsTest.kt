@@ -36,6 +36,7 @@ class WorkspaceWebPrefsTest {
 
     @After
     fun tearDown() {
+        SiteZoomStore.shared.clearIncognitoZoom()
         PageDesktopOverrides.clearAll()
         pool.clearAll()
         WebViewStateStore.deleteAll()
@@ -239,5 +240,83 @@ class WorkspaceWebPrefsTest {
         assertThat(webView.settings.userAgentString).contains("X11; Linux x86_64")
         assertThat(shadowOf(webView).lastLoadedUrl).isEqualTo("https://example.com/article")
         assertThat(shadowOf(webView).reloadInvocations).isEqualTo(0)
+    }
+
+    @Test
+    fun domainIdentityOverrideOff_neverResetsUserAgentToNullOrAndroidWebViewBrand() {
+        val webView = pool.getOrCreateWebView("id-stable", activity, webPrefs = WebPrefs())
+        val rawWv = "Mozilla/5.0 (Linux; Android 14; Pixel 8; wv) AppleWebKit/537.36 " +
+            "(KHTML, like Gecko) Version/4.0 Chrome/131.0.0.0 Mobile Safari/537.36"
+        val sanitized = UserAgentSanitizer.sanitize(rawWv)
+        val rawMeta = UserAgentMetadata.Builder()
+            .setBrandVersionList(
+                listOf(
+                    UserAgentMetadata.BrandVersion.Builder()
+                        .setBrand("Android WebView").setMajorVersion("131").setFullVersion("131.0.0.0").build(),
+                ),
+            )
+            .setMobile(true)
+            .build()
+        val stableMeta = UserAgentMetadataProvider.buildOrUpdateMetadata(rawMeta, sanitized, rawWv)
+        var appliedMeta: UserAgentMetadata? = null
+
+        DomainIdentityOverrides.applyForUrl(
+            settings = webView.settings,
+            url = "https://www.google.com/search?q=test",
+            rawUserAgent = rawWv,
+            nativeMetadata = rawMeta,
+            applyMetadata = { _, meta -> appliedMeta = meta },
+            fallbackMobileUa = sanitized,
+            fallbackMobileMetadata = stableMeta,
+        )
+
+        assertThat(webView.settings.userAgentString).isEqualTo(sanitized)
+        assertThat(webView.settings.userAgentString).doesNotContain("; wv")
+        assertThat(webView.settings.userAgentString).doesNotContain("Version/4.0")
+        assertThat(appliedMeta?.brandVersionList?.map { it.brand }).contains("Google Chrome")
+        assertThat(appliedMeta?.brandVersionList?.map { it.brand }).doesNotContain("Android WebView")
+    }
+
+    @Test
+    fun applyWebPrefs_appliesReflowTextZoomOnRegularSitesAndSkipsSearchEngines() {
+        SiteZoomStore.shared.setIncognitoZoom("https://example.com/", 150)
+        SiteZoomStore.shared.setIncognitoZoom("https://duckduckgo.com/", 150)
+
+        val regular = pool.getOrCreateWebView("inc-reg", activity, profileName = "incognito-0", webPrefs = WebPrefs()) as NestedWebView
+        regular.loadedUrl = "https://example.com/article"
+        pool.applyWebPrefs(regular, WebPrefs())
+        assertThat(regular.settings.textZoom).isEqualTo(150)
+
+        val search = pool.getOrCreateWebView("inc-search", activity, profileName = "incognito-0", webPrefs = WebPrefs()) as NestedWebView
+        search.loadedUrl = "https://duckduckgo.com/?q=navai"
+        pool.applyWebPrefs(search, WebPrefs())
+        assertThat(search.settings.textZoom).isEqualTo(100)
+    }
+
+    @Test
+    fun needsDocumentStartViewportScript_gatesOffNormalMobileAndTurnsOnForDesktopOrLowZoom() {
+        assertThat(needsDocumentStartViewportScript(emptyMap(), 100, forceDesktopUa = false)).isFalse()
+        assertThat(needsDocumentStartViewportScript(mapOf("example.com" to 67), 100, forceDesktopUa = false)).isFalse()
+        assertThat(needsDocumentStartViewportScript(mapOf("example.com" to 150), 100, forceDesktopUa = false)).isFalse()
+        assertThat(needsDocumentStartViewportScript(emptyMap(), 100, forceDesktopUa = true)).isTrue()
+        assertThat(needsDocumentStartViewportScript(emptyMap(), 50, forceDesktopUa = false)).isTrue()
+        assertThat(needsDocumentStartViewportScript(mapOf("example.com" to 50), 100, forceDesktopUa = false)).isTrue()
+    }
+
+    @Test
+    fun siteZoomStore_immediatePersistedUpdatesTakeEffectBeforeDbEmit() {
+        val store = SiteZoomStore()
+        store.setGlobalDefault(125)
+        assertThat(store.resolveForUrl("https://example.com/page", isIncognito = false)).isEqualTo(125)
+
+        store.setPersistedZoomImmediate("https://www.example.com/article", 80)
+        assertThat(store.resolveForUrl("https://example.com/other", isIncognito = false)).isEqualTo(80)
+        assertThat(store.getPersistedMap()["example.com"]).isEqualTo(80)
+
+        store.setPersistedZoomImmediate("https://example.com/", 100)
+        assertThat(store.resolveForUrl("https://example.com/", isIncognito = false)).isEqualTo(100)
+
+        store.removePersistedZoomImmediate("https://example.com/")
+        assertThat(store.resolveForUrl("https://example.com/", isIncognito = false)).isEqualTo(125)
     }
 }

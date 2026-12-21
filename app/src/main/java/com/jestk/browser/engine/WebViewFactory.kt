@@ -47,6 +47,9 @@ internal fun WebViewPool.createConfiguredWebView(context: Context, profileName: 
         if (WebViewFeature.isFeatureSupported(WebViewFeature.BACK_FORWARD_CACHE)) {
             WebSettingsCompat.setBackForwardCacheEnabled(webView.settings, true)
         }
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.OFF_SCREEN_PRERASTER)) {
+            WebSettingsCompat.setOffscreenPreRaster(webView.settings, true)
+        }
         configureProfileAndCookies(webView, profileName)
         try {
             val blobBridge = pendingBlobDownloads.createBridge(webView) { dataUrl, contentDisposition, mimeType ->

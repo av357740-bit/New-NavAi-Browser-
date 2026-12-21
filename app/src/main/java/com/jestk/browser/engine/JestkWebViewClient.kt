@@ -232,7 +232,6 @@ class JestkWebViewClient(
             hooks.onHostResolved?.invoke(tabId, host)
         }
         view?.let { wv ->
-            applyDomainIdentityForUrl(wv, validUrl)
             externalNavigation.checkExternalAppOffer(wv, validUrl)
             hooks.onNavigationStateChanged(tabId, wv.canGoBackPastBlockPages(), wv.canGoForward())
             val isDark = hooks.isDarkTheme?.invoke() ?: false
@@ -370,7 +369,7 @@ class JestkWebViewClient(
      * fallback. Security-challenge pages get nothing.
      */
     private fun injectPageScripts(webView: WebView, url: String, title: String) {
-        if (isSecurityChallengePage(url, title)) return
+        if (PageEnhancementPolicy.shouldSkipPageEnhancements(url, title)) return
         if ((hooks.isAutoConsentEnabled ?: hooks.isAdBlockerEnabled).invoke()) {
             AdBlockerScript.injectAutoConsent(webView)
         }
@@ -477,7 +476,9 @@ class JestkWebViewClient(
         internal fun isSecurityChallengePage(url: String, title: String?): Boolean {
             val host = runCatching { Uri.parse(url).host.orEmpty() }.getOrDefault("")
             return AdBlockerEngine.isAllowlistedAuthDomain(host) ||
+                PageEnhancementPolicy.isChallengeHost(host) ||
                 url.contains("/cdn-cgi/challenge-platform", ignoreCase = true) ||
+                url.contains("/recaptcha/", ignoreCase = true) ||
                 title?.trim().equals("Just a moment...", ignoreCase = true)
         }
 

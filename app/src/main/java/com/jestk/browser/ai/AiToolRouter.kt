@@ -19,18 +19,26 @@ internal object AiToolRouter {
         val method = json.optString("method").lowercase()
 
         // Ignore non-tool control frames already handled by AiBridgeClient.
-        if (type == "ping" || type == "pong" || type == "heartbeat" || type == "bridge_connected" || type == "device_hello_ack") {
+        if (type == "ping" || type == "pong" || type == "heartbeat" ||
+            type == "heartbeat_ack" || type == "bridge_connected" ||
+            type == "device_hello_ack" || type == "hello_ack" ||
+            type == "connected" || type == "ready"
+        ) {
             return false
         }
 
         val parsed = when {
             method == "tools/call" -> parseJsonRpc(json)
             type == "tool_call" || json.has("call") || json.has("callId") -> parseToolCallShape(json)
-            json.has("tool") -> parseDirectToolShape(json)
+            json.has("tool") || json.has("toolName") || json.has("action") -> parseDirectToolShape(json)
             else -> null
         } ?: return false
 
-        parsed.connectorId?.let { AiConnectorStore.markConnectorVerifiedWorking(it) }
+        if (parsed.connectorId != null) {
+            AiConnectorStore.markConnectorVerifiedWorking(parsed.connectorId)
+        } else {
+            AiConnectorStore.markActiveConnectorVerifiedWorking()
+        }
         AiToolExecutor.dispatch(
             rawId = parsed.rawId,
             toolName = parsed.name,
@@ -49,27 +57,23 @@ internal object AiToolRouter {
     )
 
     private fun parseJsonRpc(json: JSONObject): ParsedCall? {
-        val params = json.optJSONObject("params") ?: return null
-        val name = params.optString("name").ifBlank { params.optString("tool") }
-        if (name.isBlank()) return null
-        val args = params.optJSONObject("arguments") ?: params.optJSONObject("args") ?: JSONObject()
-        val callId = extractCallId(json)
+        val params = extractObject(json, "params") ?: return null
+        val name = extractName(params) ?: return null
+        val args = extractArgs(params)
+        val callId = extractCallId(json) ?: extractCallId(params)
         return ParsedCall(
             rawId = callId ?: extractId(json),
             name = name,
             args = args,
             isBridgeCallId = callId != null,
+            connectorId = extractConnectorId(json) ?: extractConnectorId(params),
         )
     }
 
     private fun parseToolCallShape(json: JSONObject): ParsedCall? {
-        val call = json.optJSONObject("call") ?: json
-        val name = call.optString("name").ifBlank { call.optString("tool") }
-        if (name.isBlank()) return null
-        val args = call.optJSONObject("arguments")
-            ?: call.optJSONObject("args")
-            ?: call.optJSONObject("params")
-            ?: JSONObject()
+        val call = extractObject(json, "call") ?: json
+        val name = extractName(call) ?: extractName(json) ?: return null
+        val args = extractArgs(call).let { if (it.length() == 0 && call !== json) extractArgs(json) else it }
         val callId = extractCallId(json) ?: extractCallId(call)
         val fallbackId = extractId(json) ?: extractId(call)
         val connectorId = extractConnectorId(json) ?: extractConnectorId(call)
@@ -83,12 +87,8 @@ internal object AiToolRouter {
     }
 
     private fun parseDirectToolShape(json: JSONObject): ParsedCall? {
-        val name = json.optString("tool")
-        if (name.isBlank()) return null
-        val args = json.optJSONObject("arguments")
-            ?: json.optJSONObject("args")
-            ?: json.optJSONObject("params")
-            ?: JSONObject()
+        val name = extractName(json) ?: return null
+        val args = extractArgs(json)
         val callId = extractCallId(json)
         return ParsedCall(
             rawId = callId ?: extractId(json),
@@ -99,13 +99,41 @@ internal object AiToolRouter {
         )
     }
 
+    private fun extractName(obj: JSONObject): String? {
+        val candidates = listOf("name", "tool", "toolName", "tool_name", "action")
+        for (key in candidates) {
+            val value = obj.optString(key).trim()
+            if (value.isNotEmpty() && !value.equals("tool_call", ignoreCase = true)) return value
+        }
+        return null
+    }
+
+    private fun extractArgs(obj: JSONObject): JSONObject {
+        val keys = listOf("arguments", "args", "params", "input", "payload")
+        for (key in keys) {
+            extractObject(obj, key)?.let { return it }
+        }
+        return JSONObject()
+    }
+
+    /** Parses either a JSONObject or a JSON-encoded string representing an object. */
+    internal fun extractObject(obj: JSONObject, key: String): JSONObject? {
+        if (!obj.has(key) || obj.isNull(key)) return null
+        obj.optJSONObject(key)?.let { return it }
+        val raw = obj.optString(key).trim()
+        if (raw.startsWith("{") && raw.endsWith("}")) {
+            return runCatching { JSONObject(raw) }.getOrNull()
+        }
+        return null
+    }
+
     private fun extractConnectorId(json: JSONObject): String? {
         val value = json.optString("connectorId").trim()
         return value.ifBlank { null }
     }
 
     private fun extractCallId(json: JSONObject): String? {
-        val value = json.optString("callId").trim()
+        val value = json.optString("callId").ifBlank { json.optString("call_id") }.trim()
         return value.ifBlank { null }
     }
 
