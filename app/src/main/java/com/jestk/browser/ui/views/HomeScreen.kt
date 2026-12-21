@@ -92,7 +92,9 @@ fun HomeScreen(
                     .statusBarsPadding()
                     .navigationBarsPadding()
                     .wrapContentHeight(Alignment.Top, unbounded = true)
-                    .padding(top = topBarOffset, bottom = bottomClearance),
+                    // A miniature has no dock or swipe hint of its own, so it must not reserve that
+                    // space: doing so pushed the workspace name below the card (180dp in a 175dp slot).
+                    .padding(top = 8.dp, bottom = 8.dp),
             ) {
                 HomePreviewHeader(workspaceTitle, accentColor, openWorkspaces)
                 Spacer(modifier = Modifier.height(14.dp))
