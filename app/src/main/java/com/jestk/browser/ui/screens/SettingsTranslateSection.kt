@@ -35,14 +35,14 @@ internal fun SettingsTranslateSection(
     val targetLang = settings.translateTargetLang
 
     SettingsSectionHeader(title = stringResource(R.string.translate_settings_target_header))
+    // stringResource is a @Composable call, so it cannot run inside the forEach lambda below:
+    // resolve both summaries here, once, before the loop.
+    val offlineSupported = stringResource(R.string.translate_settings_offline_supported)
+    val onlineOnly = stringResource(R.string.translate_settings_online_only)
     SettingsGroup {
         TranslateLanguages.ALL_OPTIONS.forEach { option ->
             val selected = option.code == targetLang
-            val summary = if (option.isSupportedOffline) {
-                stringResource(R.string.translate_settings_offline_supported)
-            } else {
-                stringResource(R.string.translate_settings_online_only)
-            }
+            val summary = if (option.isSupportedOffline) offlineSupported else onlineOnly
             row {
                 val position = LocalRowPosition.current
                 GroupedRow(
