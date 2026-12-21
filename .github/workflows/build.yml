@@ -53,7 +53,7 @@ jobs:
           FALLBACK_DEBUG=0
           if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_PASSWORD" ]; then
             echo "::warning::Release signing secrets are missing, so the release APK will be signed with the debug key."
-            echo "::warning::Add KEYSTORE_BASE64, KEY_ALIAS, KEYSTORE_PASSWORD and KEY_PASSWORD to keep one stable key; only then can an update install over the old app."
+            echo "::warning::Add KEYSTORE_BASE64, KEY_ALIAS, KEYSTORE_PASSWORD and KEY_PASSWORD to keep one stable key."
             FALLBACK_DEBUG=1
           fi
 
@@ -159,7 +159,7 @@ jobs:
       - name: Upload Release APK
         uses: actions/upload-artifact@v4
         with:
-          # The signed release APK was never uploaded, so only the debug build was downloadable.
+          # Without this step the signed release APK was never downloadable.
           name: navai-browser-release-apk
           path: app/build/outputs/apk/release/navai-browser-*.apk
           if-no-files-found: warn
