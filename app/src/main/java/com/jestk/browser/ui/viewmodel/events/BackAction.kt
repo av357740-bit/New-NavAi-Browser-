@@ -5,7 +5,10 @@ import com.jestk.browser.domain.model.ScreenType
 import com.jestk.browser.ui.viewmodel.BrowserUiEvent
 import com.jestk.browser.ui.viewmodel.HomeUiEvent
 import com.jestk.browser.ui.viewmodel.BrowserUiState
+import com.jestk.browser.ui.viewmodel.CloseActiveSheet
 import com.jestk.browser.ui.viewmodel.CloseReaderOverlay
+import com.jestk.browser.ui.viewmodel.CloseReaderSheet
+import com.jestk.browser.ui.viewmodel.CloseZoomBanner
 import com.jestk.browser.ui.viewmodel.SetPageFullscreen
 
 /** What a system Back press does in a given [BrowserUiState]; see [resolveBackPress]. */
@@ -60,10 +63,12 @@ internal fun resolveBackPress(state: BrowserUiState): BackAction {
     val certificateError = state.shownCertificateError
     when {
         state.cleanPlayerVideoId != null -> return BackAction.Dispatch(BrowserUiEvent.CloseCleanPlayer)
+        state.isReaderSheetVisible -> return BackAction.Dispatch(CloseReaderSheet)
         state.isReaderVisible -> return BackAction.Dispatch(CloseReaderOverlay)
         state.isTutorialVisible -> return BackAction.Dispatch(HomeUiEvent.CloseTutorial)
         state.isFeedbackSheetVisible -> return BackAction.Dispatch(BrowserUiEvent.CloseFeedbackSheet)
         state.isFolderSheetVisible -> return BackAction.Dispatch(BrowserUiEvent.DismissFolderSheet)
+        state.isTranslateSheetVisible || state.isShieldSheetVisible -> return BackAction.Dispatch(CloseActiveSheet)
         state.insecureHttpPrompt != null -> return BackAction.Dispatch(BrowserUiEvent.DismissInsecureHttpWarning)
         state.blockedAdNavigation != null -> return BackAction.Dispatch(BrowserUiEvent.DismissBlockedAdNavigation)
         state.isSearchEngineSwitcherEditExpanded -> return BackAction.CloseSearchEngineSwitcherEdit
@@ -75,6 +80,7 @@ internal fun resolveBackPress(state: BrowserUiState): BackAction {
         state.isFullscreenCustomView -> return BackAction.Dispatch(BrowserUiEvent.ExitFullscreen)
         state.isPageFullscreenActive -> return BackAction.Dispatch(SetPageFullscreen(false))
         state.isPageActionsSheetVisible -> return BackAction.Dispatch(BrowserUiEvent.ClosePageActionsSheet)
+        state.isZoomBannerVisible -> return BackAction.Dispatch(CloseZoomBanner)
         state.isMenuExpanded -> return BackAction.CollapseMenu
         state.isSearchHistoryExpanded && !state.isHistoryFromMenu -> return BackAction.CollapseSearchHistory
         state.activeOverlay != OverlayType.NONE && state.activeOverlay != OverlayType.HOME ->

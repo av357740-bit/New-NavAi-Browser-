@@ -3,6 +3,7 @@ package com.jestk.browser.ui.viewmodel.events
 import android.util.Log
 import com.jestk.browser.domain.model.InsecureNavigationTarget
 import com.jestk.browser.domain.model.OverlayType
+import com.jestk.browser.ui.viewmodel.ActiveSheet
 import com.jestk.browser.ui.viewmodel.BrowserUiEvent
 import com.jestk.browser.ui.viewmodel.BrowserUiState
 import com.jestk.browser.ui.viewmodel.DomainGroupUiEvent
@@ -90,7 +91,7 @@ internal class TabEventHandler(
 
             is BrowserUiEvent.OpenWorkspacesOverview -> {
                 Log.d(TAG, "Workspace command: open workspaces overview")
-                updateUiState { it.copy(activeOverlay = OverlayType.WORKSPACES, isPageActionsSheetVisible = false) }
+                updateUiState { it.copy(activeOverlay = OverlayType.WORKSPACES, activeSheet = ActiveSheet.None, isZoomBannerVisible = false) }
             }
 
             is BrowserUiEvent.CloseWorkspacesOverview -> {
@@ -160,7 +161,7 @@ internal class TabEventHandler(
             is BrowserUiEvent.OpenCreateFolderSheet -> {
                 updateUiState {
                     it.copy(
-                        isFolderSheetVisible = true,
+                        activeSheet = ActiveSheet.Folder,
                         folderSheetTargetTabId = event.tabId,
                         folderSheetEditingFolderId = null,
                     )
@@ -170,7 +171,7 @@ internal class TabEventHandler(
             is BrowserUiEvent.OpenEditFolderSheet -> {
                 updateUiState {
                     it.copy(
-                        isFolderSheetVisible = true,
+                        activeSheet = ActiveSheet.Folder,
                         folderSheetTargetTabId = null,
                         folderSheetEditingFolderId = event.folderId,
                     )
@@ -180,7 +181,7 @@ internal class TabEventHandler(
             BrowserUiEvent.DismissFolderSheet -> {
                 updateUiState {
                     it.copy(
-                        isFolderSheetVisible = false,
+                        activeSheet = if (it.activeSheet == ActiveSheet.Folder) ActiveSheet.None else it.activeSheet,
                         folderSheetTargetTabId = null,
                         folderSheetEditingFolderId = null,
                     )
@@ -192,7 +193,7 @@ internal class TabEventHandler(
                 val editingFolderId = getCurrentState().folderSheetEditingFolderId
                 updateUiState {
                     it.copy(
-                        isFolderSheetVisible = false,
+                        activeSheet = if (it.activeSheet == ActiveSheet.Folder) ActiveSheet.None else it.activeSheet,
                         folderSheetTargetTabId = null,
                         folderSheetEditingFolderId = null,
                     )

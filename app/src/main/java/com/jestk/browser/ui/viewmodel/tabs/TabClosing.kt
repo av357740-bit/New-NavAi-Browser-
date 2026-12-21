@@ -4,6 +4,7 @@ import android.util.Log
 import com.jestk.browser.domain.model.OverlayType
 import com.jestk.browser.engine.FaviconManager
 import com.jestk.browser.engine.IncognitoProfile
+import com.jestk.browser.engine.PageDesktopOverrides
 import com.jestk.browser.engine.SnapshotEngine
 import com.jestk.browser.engine.WebViewStateStore
 import com.jestk.browser.engine.WindowTransportHandler
@@ -45,6 +46,7 @@ internal class TabClosing(
         pendingExternalAppPrompts.remove(tabId)
         timedOutExternalAppDomains.remove(tabId)
         ctx.popupOpeners.remove(tabId)
+        PageDesktopOverrides.clear(tabId)
     }
 
     /** [returnTo] is the tab to show next when [tabId] is the active one; its neighbour otherwise. */

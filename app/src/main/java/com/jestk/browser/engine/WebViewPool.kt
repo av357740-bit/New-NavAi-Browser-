@@ -108,11 +108,52 @@ class WebViewPool(
     )
 
     internal val pool = ConcurrentHashMap<String, WebView>()
+    internal val readerWebViews = ConcurrentHashMap<String, WebView>()
     internal val tabProfiles = ConcurrentHashMap<String, String>()
     private val _loadedTabIds = MutableStateFlow<Set<String>>(emptySet())
     val loadedTabIds: StateFlow<Set<String>> = _loadedTabIds.asStateFlow()
 
     fun getProfileForTab(tabId: String): String? = tabProfiles[tabId]
+
+    /**
+     * Creates an isolated Reader WebView bound to the tab's profile (so incognito never falls back
+     * to the default WebView profile) and tagged with `web_prefs` so zoom broadcasts apply to it.
+     */
+    @SuppressLint("SetJavaScriptEnabled")
+    fun createReaderWebView(
+        tabId: String,
+        context: Context,
+        profileName: String?,
+        webPrefs: WebPrefs? = null,
+    ): WebView {
+        releaseReaderWebView(tabId)
+        val wrapper = MutableContextWrapper(context.findActivity() ?: context)
+        val webView = createConfiguredWebView(wrapper, profileName).apply {
+            settings.javaScriptEnabled = false
+            settings.domStorageEnabled = false
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+            settings.loadsImagesAutomatically = true
+            isVerticalScrollBarEnabled = true
+        }
+        currentIsDark?.let { applyThemeMode(webView, it) }
+        webPrefs?.let { applyWebPrefs(webView, it.copy(javaScript = false)) }
+        readerWebViews[tabId] = webView
+        return webView
+    }
+
+    /** Destroys and removes any isolated Reader WebView attached to [tabId]. */
+    fun releaseReaderWebView(tabId: String) {
+        val old = readerWebViews.remove(tabId) ?: return
+        runOnMainThread {
+            detachFromParent(old)
+            runCatching {
+                old.stopLoading()
+                (old.context as? MutableContextWrapper)?.baseContext = applicationContext
+                old.destroy()
+            }.onFailure { Log.w(TAG, "Failed to release reader WebView for $tabId", it) }
+        }
+    }
 
     private fun updateLoadedTabIds() {
         _loadedTabIds.value = pool.keys.toSet()
@@ -438,6 +479,7 @@ class WebViewPool(
         mediaPlayingTabs.clear()
         activeTabId = null
         tabProfiles.clear()
+        readerWebViews.keys().toList().forEach { releaseReaderWebView(it) }
         val keys = pool.keys().toList()
         keys.forEach { removeWebView(it, keepState = false) }
         pool.clear()

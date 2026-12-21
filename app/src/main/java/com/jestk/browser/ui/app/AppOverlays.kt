@@ -13,7 +13,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import com.jestk.browser.domain.model.OverlayType
+import com.jestk.browser.engine.WebViewPool
 import com.jestk.browser.engine.profileNameFor
+import com.jestk.browser.engine.webPrefsFor
 import com.jestk.browser.ui.overlays.CleanVideoPlayerOverlay
 import com.jestk.browser.ui.overlays.ReaderOverlay
 import com.jestk.browser.ui.overlays.SearchOverlay
@@ -22,10 +24,14 @@ import com.jestk.browser.ui.overlays.WorkspaceSwitcherState
 import com.jestk.browser.ui.overlays.WorkspacesOverviewScreen
 import com.jestk.browser.ui.screens.DownloadsScreen
 import com.jestk.browser.ui.screens.FavoritesScreen
+import com.jestk.browser.ui.screens.SettingsCategory
 import com.jestk.browser.ui.screens.SettingsScreen
 import com.jestk.browser.ui.viewmodel.BrowserUiEvent
 import com.jestk.browser.ui.viewmodel.BrowserUiState
 import com.jestk.browser.ui.viewmodel.CloseReaderOverlay
+import com.jestk.browser.ui.viewmodel.CloseReaderSheet
+import com.jestk.browser.ui.viewmodel.OpenReaderSheet
+import com.jestk.browser.ui.viewmodel.OpenSettingsCategory
 import com.jestk.browser.ui.viewmodel.SetReaderFontPercent
 import com.jestk.browser.ui.viewmodel.SetReaderTheme
 import com.jestk.browser.ui.viewmodel.UpdateReaderOverlay
@@ -34,6 +40,7 @@ import com.jestk.browser.util.YouTubeUrlHelper
 @Composable
 internal fun AppOverlays(
     uiState: BrowserUiState,
+    webViewPool: WebViewPool,
     onEvent: (BrowserUiEvent) -> Unit,
     workspaceSwitcher: WorkspaceSwitcherState,
     prepareWorkspaces: () -> Boolean = { false },
@@ -151,11 +158,23 @@ internal fun AppOverlays(
 
     val readerState = uiState.readerOverlayState
     if (readerState != null && readerState.tabId == uiState.activeTabId) {
+        val activeTab = uiState.activeTab
         ReaderOverlay(
             state = readerState,
+            isSheetVisible = uiState.isReaderSheetVisible,
+            webViewPool = webViewPool,
+            profileName = profileNameFor(activeTab, uiState.workspaces, uiState.activeWorkspaceId),
+            webPrefs = activeTab?.let { webPrefsFor(it, uiState.workspaces, uiState.activeWorkspaceId) },
+            onOpenSheet = { onEvent(OpenReaderSheet) },
+            onCloseSheet = { onEvent(CloseReaderSheet) },
+            onOpenReaderSettings = {
+                onEvent(CloseReaderSheet)
+                onEvent(CloseReaderOverlay)
+                onEvent(OpenSettingsCategory(SettingsCategory.READER))
+            },
             onClose = { onEvent(CloseReaderOverlay) },
-            onUpdateAppearance = { theme, fontPercent ->
-                onEvent(UpdateReaderOverlay(theme, fontPercent))
+            onUpdateAppearance = { theme, fontPercent, fontFamily ->
+                onEvent(UpdateReaderOverlay(theme, fontPercent, fontFamily))
                 onEvent(SetReaderTheme(theme))
                 onEvent(SetReaderFontPercent(fontPercent))
             },

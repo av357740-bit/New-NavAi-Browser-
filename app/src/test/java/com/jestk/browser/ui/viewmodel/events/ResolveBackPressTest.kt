@@ -6,10 +6,17 @@ import com.jestk.browser.domain.model.ScreenType
 import com.jestk.browser.domain.model.Tab
 import com.jestk.browser.engine.FailedBackStep
 import com.jestk.browser.engine.PageUnderneath
+import com.jestk.browser.engine.reader.ReaderOverlayState
+import com.jestk.browser.engine.reader.ReaderTheme
+import com.jestk.browser.ui.viewmodel.ActiveSheet
 import com.jestk.browser.ui.viewmodel.BrowserUiEvent
 import com.jestk.browser.ui.viewmodel.HomeUiEvent
 import com.jestk.browser.ui.viewmodel.BrowserUiState
 import com.jestk.browser.ui.viewmodel.CertificateError
+import com.jestk.browser.ui.viewmodel.CloseActiveSheet
+import com.jestk.browser.ui.viewmodel.CloseReaderOverlay
+import com.jestk.browser.ui.viewmodel.CloseReaderSheet
+import com.jestk.browser.ui.viewmodel.CloseZoomBanner
 import com.jestk.browser.ui.viewmodel.SetPageFullscreen
 import org.junit.Test
 
@@ -33,11 +40,32 @@ class ResolveBackPressTest {
     private val backWithEarlier = mapOf("a" to overPage.getValue("a").copy(failedBackStep = FailedBackStep(pastIndex = 0)))
     private val backToOldest = mapOf("a" to overPage.getValue("a").copy(failedBackStep = FailedBackStep(pastIndex = null)))
 
+    private val readerState = ReaderOverlayState(
+        tabId = "a",
+        pageUrl = "https://example.com",
+        title = "Article",
+        byline = null,
+        siteName = null,
+        contentHtml = "<p>Body</p>",
+        theme = ReaderTheme.LIGHT,
+        fontPercent = 110,
+    )
+
     private val cases = listOf(
         Case(
             "clean player closes first",
             onWebsite.copy(cleanPlayerVideoId = "v", isMenuExpanded = true, canGoBack = true),
             BackAction.Dispatch(BrowserUiEvent.CloseCleanPlayer),
+        ),
+        Case(
+            "reader sheet closes before reader overlay",
+            onWebsite.copy(readerOverlayState = readerState, isReaderSheetVisible = true),
+            BackAction.Dispatch(CloseReaderSheet),
+        ),
+        Case(
+            "reader overlay closes before feedback/folder/translate/shield",
+            onWebsite.copy(readerOverlayState = readerState, activeSheet = ActiveSheet.Translate),
+            BackAction.Dispatch(CloseReaderOverlay),
         ),
         Case(
             "tutorial stories",
@@ -46,13 +74,23 @@ class ResolveBackPressTest {
         ),
         Case(
             "feedback sheet",
-            onWebsite.copy(isFeedbackSheetVisible = true),
+            onWebsite.copy(activeSheet = ActiveSheet.Feedback),
             BackAction.Dispatch(BrowserUiEvent.CloseFeedbackSheet),
         ),
         Case(
             "folder sheet",
-            onWebsite.copy(isFolderSheetVisible = true),
+            onWebsite.copy(activeSheet = ActiveSheet.Folder),
             BackAction.Dispatch(BrowserUiEvent.DismissFolderSheet),
+        ),
+        Case(
+            "translate sheet closes with CloseActiveSheet",
+            onWebsite.copy(activeSheet = ActiveSheet.Translate, isZoomBannerVisible = true),
+            BackAction.Dispatch(CloseActiveSheet),
+        ),
+        Case(
+            "shield sheet closes with CloseActiveSheet",
+            onWebsite.copy(activeSheet = ActiveSheet.Shield, isZoomBannerVisible = true),
+            BackAction.Dispatch(CloseActiveSheet),
         ),
         Case(
             "search engine switcher edit popup",
@@ -215,9 +253,14 @@ class ResolveBackPressTest {
             BackAction.GoBack,
         ),
         Case(
-            "page actions sheet closes before dock menu and web history",
-            onWebsite.copy(isPageActionsSheetVisible = true, isMenuExpanded = true, canGoBack = true),
+            "page actions sheet closes before zoom banner, dock menu, and web history",
+            onWebsite.copy(activeSheet = ActiveSheet.PageActions, isZoomBannerVisible = true, isMenuExpanded = true, canGoBack = true),
             BackAction.Dispatch(BrowserUiEvent.ClosePageActionsSheet),
+        ),
+        Case(
+            "zoom banner closes before dock menu and web history",
+            onWebsite.copy(isZoomBannerVisible = true, isMenuExpanded = true, canGoBack = true),
+            BackAction.Dispatch(CloseZoomBanner),
         ),
     )
 
@@ -230,7 +273,7 @@ class ResolveBackPressTest {
 
     @Test
     fun resolveBackAction_matchesResolveBackPress() {
-        val state = onWebsite.copy(isPageActionsSheetVisible = true, canGoBack = true)
+        val state = onWebsite.copy(activeSheet = ActiveSheet.PageActions, canGoBack = true)
         assertWithMessage("resolveBackAction delegates").that(resolveBackAction(state)).isEqualTo(resolveBackPress(state))
     }
 }

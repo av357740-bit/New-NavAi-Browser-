@@ -10,6 +10,7 @@ import com.jestk.browser.ui.viewmodel.EnableBlockingForSite
 import com.jestk.browser.ui.viewmodel.NavigationCommand
 import com.jestk.browser.ui.viewmodel.OpenDisableBlockingPrompt
 import com.jestk.browser.ui.viewmodel.RemoveSiteAllowlistEntry
+import com.jestk.browser.ui.viewmodel.SetSiteBlocking
 import com.jestk.browser.ui.viewmodel.SiteAllowlistUiEvent
 import com.jestk.browser.ui.viewmodel.allowlistSiteOf
 import kotlinx.coroutines.CoroutineDispatcher
@@ -69,6 +70,20 @@ internal class SiteAllowlistEventHandler(
             }
 
             is RemoveSiteAllowlistEntry -> change(reload = false) { it.remove(event.host, event.workspaceId) }
+
+            is SetSiteBlocking -> {
+                val site = allowlistSiteOf(event.url) ?: return
+                if (event.enableBlocking) {
+                    change(reload = false) { repo ->
+                        repo.observe().first()
+                            .filter { it.covers(site, event.workspaceId) }
+                            .forEach { repo.remove(it.host, it.workspaceId) }
+                    }
+                } else {
+                    val wsId = if (event.allWorkspaces) null else event.workspaceId
+                    change(reload = false) { it.add(site, wsId) }
+                }
+            }
         }
     }
 

@@ -45,6 +45,7 @@ internal enum class PageLayer(val cover: PageCover, val isShown: (BrowserUiState
     LastTabPill(PageCover.Pills, { it.lastTabPrompt != null }),
     PullActionPill(PageCover.Pills, { it.isPullPillVisible }),
     DomainGroupChip(PageCover.Pills, { it.shouldShowDomainGroupChip(it.isBottomBarVisible) }),
+    ZoomBanner(PageCover.Pills, { it.isZoomBannerVisible }),
 }
 
 /** What of ours is drawn over the page viewport: the most of the [PageLayer]s shown. */

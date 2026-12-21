@@ -56,7 +56,7 @@ internal val FindBarAreaHeight = 64.dp
 internal fun BrowserUiState.isFindBarShown(): Boolean =
     findInPageTabId != null && findInPageTabId == activeTabId && activeOverlay == OverlayType.NONE &&
         !isSettingsVisible && !isDownloadsVisible && !isFavoritesVisible && !isWorkspacesOverviewVisible &&
-        !isFullscreenCustomView && !isPageFullscreenActive
+        !isFullscreenCustomView && !isPageFullscreenActive && !isReaderVisible
 
 /** Runs the search of [BrowserUiState.findInPageTabId] in its WebView and shows the find bar. */
 @Composable

@@ -9,7 +9,7 @@ import androidx.compose.ui.res.stringResource
 import com.jestk.browser.R
 import com.jestk.browser.ai.AiConnectorStore
 import com.jestk.browser.domain.model.Tab
-import com.jestk.browser.engine.SiteDesktopMode
+import com.jestk.browser.engine.PageDesktopOverrides
 import com.jestk.browser.engine.webPrefsFor
 import com.jestk.browser.ui.viewmodel.BrowserUiEvent
 import com.jestk.browser.ui.viewmodel.BrowserUiState
@@ -53,9 +53,9 @@ internal fun TabPill(
     val displayInfo = tabDisplayInfo(tab, uiState)
     val isHome = tab.isHomeTab || (uiState.isHome && tab.id == uiState.activeTabId)
     val isAiEnabled by AiConnectorStore.isAiEnabled.collectAsState()
-    val workspaceDesktop = webPrefsFor(tab, uiState.workspaces, tab.workspaceId).desktopUa
-    val isDesktopMode = tab.desktopUaOverride
-        ?: (SiteDesktopMode.shared.isDesktop(displayInfo.url) ?: workspaceDesktop)
+    val desktopOverrideVersion by PageDesktopOverrides.version.collectAsState()
+    val effectiveTab = if (displayInfo.url != tab.url && displayInfo.url.isNotBlank()) tab.copy(url = displayInfo.url) else tab
+    val isDesktopMode = if (desktopOverrideVersion >= 0) webPrefsFor(effectiveTab, uiState.workspaces, tab.workspaceId).desktopUa else false
     ActiveTabPill(
         title = displayInfo.title,
         domain = displayInfo.domain,

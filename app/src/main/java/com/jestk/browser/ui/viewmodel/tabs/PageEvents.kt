@@ -7,8 +7,10 @@ import com.jestk.browser.domain.model.Tab
 import com.jestk.browser.engine.FaviconManager
 import com.jestk.browser.engine.JestkWebViewClient
 import com.jestk.browser.engine.NestedWebView
+import com.jestk.browser.engine.PageDesktopOverrides
 import com.jestk.browser.engine.PageUnderneath
 import com.jestk.browser.engine.WindowTransportHandler
+import com.jestk.browser.engine.isMobileRedirectPair
 import com.jestk.browser.engine.adblock.BlockPage
 import com.jestk.browser.ui.viewmodel.NavigationCommand
 import com.jestk.browser.ui.viewmodel.isSameDomain
@@ -104,6 +106,9 @@ internal class PageEvents(
         }
 
         val currentTab = getCurrentState().tabs.find { it.id == activeId }
+        if (!isMobileRedirectPair(currentTab?.url, finalUrl)) {
+            PageDesktopOverrides.clearIfNavigated(activeId, finalUrl)
+        }
         val sameDomain = currentTab != null && isSameDomain(currentTab.url, finalUrl)
         if (!sameDomain) {
             FaviconManager.deleteTabFavicons(activeId)
@@ -197,6 +202,7 @@ internal class PageEvents(
         certificateErrors.clear(tabId)
         recordedVisitUrls.remove(tabId)
         failedUrls.remove(tabId)
+        PageDesktopOverrides.clear(tabId)
         // The command is collected later; what the old WebView reports until then must not count.
         (webViewPool?.getWebView(tabId) as? NestedWebView)?.isDropped = true
         ctx.endTabLoad(tabId)

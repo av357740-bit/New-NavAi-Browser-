@@ -146,7 +146,8 @@ class TabContextMenuSiteActionsTest {
         openSiteSettings()
         node("tab_context_blocking").assertIsOn()
         node("tab_context_javascript").assertIsOn()
-        node("tab_context_user_agent").assertIsOff()
+        node("tab_context_user_agent").assertDoesNotExist()
+        node("tab_context_zoom").assertDoesNotExist()
         node("tab_context_close").assertDoesNotExist()
         node("tab_context_site_back").performClick()
 

@@ -14,8 +14,13 @@ object ReaderHtmlBuilder {
         theme: ReaderTheme,
         fontPercent: Int,
         forumNote: String? = null,
+        fontFamily: ReaderFontFamily = ReaderFontFamily.SERIF,
     ): String {
         val safeFont = ReaderPolicy.clampFontPercent(fontPercent)
+        val bodyFontCss = when (fontFamily) {
+            ReaderFontFamily.SANS_SERIF -> "-apple-system, Roboto, \"Noto Sans\", sans-serif"
+            ReaderFontFamily.SERIF -> "Georgia, \"Noto Serif\", serif"
+        }
         val (bg, fg, muted, border, link) = when (theme) {
             ReaderTheme.LIGHT -> listOf("#FFFFFF", "#1F2328", "#57606A", "#D0D7DE", "#0969DA")
             ReaderTheme.SEPIA -> listOf("#F4ECD8", "#3B2F2F", "#6B5B4B", "#D8CBB0", "#8A4B08")
@@ -42,7 +47,7 @@ object ReaderHtmlBuilder {
                   padding: 0;
                   background: $bg;
                   color: $fg;
-                  font-family: Georgia, "Noto Serif", serif;
+                  font-family: $bodyFontCss;
                   font-size: ${fontSizeRem}rem;
                   line-height: 1.65;
                   -webkit-font-smoothing: antialiased;

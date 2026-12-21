@@ -18,11 +18,15 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -32,6 +36,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.jestk.browser.R
 import com.jestk.browser.ai.AiSessionState
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 internal const val PAGE_ZOOM_MIN = 50
@@ -51,6 +58,61 @@ internal fun clampTextZoom(zoom: Int): Int = zoom.coerceIn(PAGE_ZOOM_MIN, PAGE_Z
 /** Pure helper: snaps a raw slider value to the nearest 10% step inside 50..250. */
 internal fun snapTextZoom(rawValue: Float): Int =
     clampTextZoom((rawValue / PAGE_ZOOM_STEP).roundToInt() * PAGE_ZOOM_STEP)
+
+/**
+ * Hides a modal sheet using a caller-owned (screen-level) [scope] so dismissal survives
+ * composition removal. Runs [after] only after `hide()` finishes and `!sheetState.isVisible`.
+ * Rethrows [CancellationException] cleanly.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+internal fun dismissSheetThen(
+    scope: CoroutineScope,
+    sheetState: SheetState,
+    onClosed: () -> Unit,
+    after: () -> Unit = {},
+) {
+    scope.launch {
+        try {
+            if (sheetState.isVisible) {
+                sheetState.hide()
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            // Non-cancel failure while hiding: proceed to clear sheet flag safely.
+        }
+        val isHidden = !sheetState.isVisible
+        onClosed()
+        if (isHidden) {
+            after()
+        }
+    }
+}
+
+/**
+ * Returns a single-shot sheet dismisser backed by a caller-owned (screen-level) [scope].
+ * Ignores rapid duplicate clicks once dismissal has started so row actions never fire twice.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun rememberSheetDismisser(
+    scope: CoroutineScope,
+    sheetState: SheetState,
+    onClosed: () -> Unit,
+): (() -> Unit) -> Unit {
+    val isDismissing = remember(sheetState) { mutableStateOf(false) }
+    return { after ->
+        if (!isDismissing.value) {
+            isDismissing.value = true
+            dismissSheetThen(
+                scope = scope,
+                sheetState = sheetState,
+                onClosed = onClosed,
+                after = after,
+            )
+        }
+    }
+}
 
 @Composable
 internal fun PageActionsBottomToolbar(

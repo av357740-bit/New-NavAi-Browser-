@@ -3,7 +3,6 @@ package com.jestk.browser.engine
 import com.jestk.browser.domain.model.Tab
 import com.jestk.browser.domain.model.WebPrefs
 import com.jestk.browser.domain.model.Workspace
-import com.jestk.browser.util.UrlSecurityUtils
 
 /**
  * The WebView profiles of incognito tabs, one per incognito session.
@@ -50,16 +49,24 @@ fun profileNameFor(tab: Tab?, workspaces: List<Workspace>, workspaceId: String):
  * The [WebPrefs] [tab] of the workspace [workspaceId] must use: its own switches over the
  * workspace's, which a null [tab] (a popup not listed yet) takes as they are. Unlike the profile
  * this holds for incognito tabs too: they share one profile but follow their own workspace.
- * When a domain has a stored desktop mode and the tab has no manual override, the domain rule wins.
+ *
+ * Desktop mode follows the single precedence order:
+ * exempted site (false) > in-memory page choice > PSL site rule > workspace default > false.
  */
 fun webPrefsFor(tab: Tab?, workspaces: List<Workspace>, workspaceId: String): WebPrefs {
-    val workspacePrefs = workspaces.find { it.id == workspaceId }?.webPrefs ?: WebPrefs()
+    val workspace = workspaces.find { it.id == workspaceId }
+    val workspacePrefs = workspace?.webPrefs ?: WebPrefs()
     val base = tab?.webPrefs(workspacePrefs) ?: workspacePrefs
-    val host = tab?.url?.let { UrlSecurityUtils.extractHost(it) }.orEmpty()
-    val domainDesktop = if (host.isNotEmpty()) SiteDesktopMode.shared.isDesktop(host) else null
-    return if (domainDesktop != null && tab?.desktopUaOverride == null) {
-        base.copy(desktopUa = domainDesktop)
-    } else {
-        base
-    }
+    val url = tab?.url
+    val isExempt = DesktopModeExemptions.isExempt(url)
+    val pageOverride = tab?.let { PageDesktopOverrides.get(it.id, url) }
+    val siteRule = if (!url.isNullOrBlank()) SiteDesktopMode.shared.isDesktop(url) else null
+    val effectiveDesktop = resolveDesktopMode(
+        pageOverride = pageOverride,
+        siteRule = siteRule,
+        workspaceDesktop = workspace?.webPrefs?.desktopUa,
+        appDefault = false,
+        isExempt = isExempt,
+    )
+    return if (base.desktopUa == effectiveDesktop) base else base.copy(desktopUa = effectiveDesktop)
 }

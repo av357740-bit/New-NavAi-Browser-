@@ -6,15 +6,23 @@ import com.jestk.browser.ai.AiRunPauseController
 import com.jestk.browser.ai.AiSessionState
 import com.jestk.browser.domain.model.OverlayType
 import com.jestk.browser.domain.model.ScreenType
+import com.jestk.browser.ui.viewmodel.ActiveSheet
 import com.jestk.browser.ui.viewmodel.BrowserUiEvent
 import com.jestk.browser.ui.viewmodel.AddToHomeScreen
 import com.jestk.browser.ui.viewmodel.BrowserUiState
+import com.jestk.browser.ui.viewmodel.CloseActiveSheet
 import com.jestk.browser.ui.viewmodel.CloseFindInPage
 import com.jestk.browser.ui.viewmodel.CloseReaderOverlay
+import com.jestk.browser.ui.viewmodel.CloseReaderSheet
+import com.jestk.browser.ui.viewmodel.CloseZoomBanner
 import com.jestk.browser.ui.viewmodel.NavigationCommand
 import com.jestk.browser.ui.viewmodel.OpenFindInPage
 import com.jestk.browser.ui.viewmodel.OpenReaderOverlay
+import com.jestk.browser.ui.viewmodel.OpenReaderSheet
 import com.jestk.browser.ui.viewmodel.OpenSettingsCategory
+import com.jestk.browser.ui.viewmodel.OpenShieldSheet
+import com.jestk.browser.ui.viewmodel.OpenTranslateSheet
+import com.jestk.browser.ui.viewmodel.OpenZoomBanner
 import com.jestk.browser.ui.viewmodel.webPageUrl
 import com.jestk.browser.ui.viewmodel.OpenHistory
 import com.jestk.browser.ui.viewmodel.OverlayUiEvent
@@ -44,7 +52,8 @@ internal class OverlayEventHandler(
                         findInPageTabId = event.tabId,
                         activeOverlay = OverlayType.NONE,
                         isMenuExpanded = false,
-                        isPageActionsSheetVisible = false,
+                        activeSheet = ActiveSheet.None,
+                        isZoomBannerVisible = false,
                     )
                 }
             }
@@ -64,7 +73,8 @@ internal class OverlayEventHandler(
                     it.copy(
                         activeOverlay = event.overlay,
                         isPageFullscreen = if (event.overlay != OverlayType.NONE) false else it.isPageFullscreen,
-                        isPageActionsSheetVisible = if (event.overlay != OverlayType.NONE) false else it.isPageActionsSheetVisible,
+                        activeSheet = if (event.overlay != OverlayType.NONE) ActiveSheet.None else it.activeSheet,
+                        isZoomBannerVisible = if (event.overlay != OverlayType.NONE) false else it.isZoomBannerVisible,
                     )
                 }
             }
@@ -80,7 +90,14 @@ internal class OverlayEventHandler(
             }
 
             is BrowserUiEvent.OpenHome -> {
-                updateUiState { it.copy(activeOverlay = OverlayType.HOME, isPageFullscreen = false, isPageActionsSheetVisible = false) }
+                updateUiState {
+                    it.copy(
+                        activeOverlay = OverlayType.HOME,
+                        isPageFullscreen = false,
+                        activeSheet = ActiveSheet.None,
+                        isZoomBannerVisible = false,
+                    )
+                }
             }
 
             is OpenHistory -> {
@@ -89,7 +106,8 @@ internal class OverlayEventHandler(
                         activeScreen = ScreenType.NONE,
                         activeOverlay = OverlayType.SEARCH,
                         isPageFullscreen = false,
-                        isPageActionsSheetVisible = false,
+                        activeSheet = ActiveSheet.None,
+                        isZoomBannerVisible = false,
                         searchQuery = "",
                         // The overlay starts empty, so a filtered list from before cannot page.
                         searchHistorySuggestions = emptyList(),
@@ -120,7 +138,8 @@ internal class OverlayEventHandler(
                             it.copy(
                                 activeOverlay = OverlayType.SEARCH,
                                 isPageFullscreen = false,
-                                isPageActionsSheetVisible = false,
+                                activeSheet = ActiveSheet.None,
+                                isZoomBannerVisible = false,
                                 searchQuery = prefill,
                                 isSearchHistoryExpanded = false,
                                 isLoadingMoreHistory = false,
@@ -137,7 +156,8 @@ internal class OverlayEventHandler(
                         it.copy(
                             activeOverlay = OverlayType.SEARCH,
                             isPageFullscreen = false,
-                            isPageActionsSheetVisible = false,
+                            activeSheet = ActiveSheet.None,
+                            isZoomBannerVisible = false,
                             searchQuery = prefill,
                             isSearchHistoryExpanded = false,
                             isLoadingMoreHistory = false,
@@ -149,7 +169,14 @@ internal class OverlayEventHandler(
             }
 
             is BrowserUiEvent.OpenTabGrid -> {
-                updateUiState { it.copy(activeOverlay = OverlayType.TAB_GRID, isPageFullscreen = false, isPageActionsSheetVisible = false) }
+                updateUiState {
+                    it.copy(
+                        activeOverlay = OverlayType.TAB_GRID,
+                        isPageFullscreen = false,
+                        activeSheet = ActiveSheet.None,
+                        isZoomBannerVisible = false,
+                    )
+                }
             }
 
             is BrowserUiEvent.OpenSettings -> {
@@ -159,7 +186,8 @@ internal class OverlayEventHandler(
                         activeOverlay = OverlayType.NONE,
                         settingsInitialCategory = null,
                         isPageFullscreen = false,
-                        isPageActionsSheetVisible = false,
+                        activeSheet = ActiveSheet.None,
+                        isZoomBannerVisible = false,
                     )
                 }
             }
@@ -171,7 +199,8 @@ internal class OverlayEventHandler(
                         activeOverlay = OverlayType.NONE,
                         settingsInitialCategory = event.category,
                         isPageFullscreen = false,
-                        isPageActionsSheetVisible = false,
+                        activeSheet = ActiveSheet.None,
+                        isZoomBannerVisible = false,
                     )
                 }
             }
@@ -185,24 +214,71 @@ internal class OverlayEventHandler(
             }
 
             is OpenReaderOverlay -> {
-                updateUiState {
-                    it.copy(
-                        readerOverlayState = event.state,
-                        isPageActionsSheetVisible = false,
-                        isPageFullscreen = false,
-                    )
+                val aiRunning = isAiWorkingNow()
+                if (!aiRunning) {
+                    updateUiState {
+                        it.copy(
+                            readerOverlayState = event.state,
+                            isReaderSheetVisible = false,
+                            activeSheet = ActiveSheet.None,
+                            isZoomBannerVisible = false,
+                            isPageFullscreen = false,
+                        )
+                    }
                 }
             }
 
             is UpdateReaderOverlay -> {
                 updateUiState {
                     val cur = it.readerOverlayState ?: return@updateUiState it
-                    it.copy(readerOverlayState = cur.copy(theme = event.theme, fontPercent = event.fontPercent))
+                    it.copy(
+                        readerOverlayState = cur.copy(
+                            theme = event.theme,
+                            fontPercent = event.fontPercent,
+                            fontFamily = event.fontFamily ?: cur.fontFamily,
+                        ),
+                    )
                 }
             }
 
             is CloseReaderOverlay -> {
-                updateUiState { it.copy(readerOverlayState = null) }
+                updateUiState { it.copy(readerOverlayState = null, isReaderSheetVisible = false) }
+            }
+
+            is OpenReaderSheet -> {
+                if (!isAiWorkingNow()) {
+                    updateUiState { it.copy(isReaderSheetVisible = it.isReaderVisible) }
+                }
+            }
+
+            is CloseReaderSheet -> {
+                updateUiState { it.copy(isReaderSheetVisible = false) }
+            }
+
+            is OpenTranslateSheet -> {
+                if (!isAiWorkingNow()) {
+                    updateUiState { it.copy(activeSheet = ActiveSheet.Translate, isMenuExpanded = false) }
+                }
+            }
+
+            is OpenShieldSheet -> {
+                if (!isAiWorkingNow()) {
+                    updateUiState { it.copy(activeSheet = ActiveSheet.Shield, isMenuExpanded = false) }
+                }
+            }
+
+            is CloseActiveSheet -> {
+                updateUiState { it.copy(activeSheet = ActiveSheet.None) }
+            }
+
+            is OpenZoomBanner -> {
+                if (!isAiWorkingNow()) {
+                    updateUiState { it.copy(isZoomBannerVisible = true, activeSheet = ActiveSheet.None, isMenuExpanded = false) }
+                }
+            }
+
+            is CloseZoomBanner -> {
+                updateUiState { it.copy(isZoomBannerVisible = false) }
             }
 
             is BrowserUiEvent.OpenDownloads -> {
@@ -211,7 +287,8 @@ internal class OverlayEventHandler(
                         activeScreen = ScreenType.DOWNLOADS,
                         activeOverlay = OverlayType.NONE,
                         isPageFullscreen = false,
-                        isPageActionsSheetVisible = false,
+                        activeSheet = ActiveSheet.None,
+                        isZoomBannerVisible = false,
                     )
                 }
             }
@@ -222,26 +299,32 @@ internal class OverlayEventHandler(
                         activeScreen = ScreenType.FAVORITES,
                         activeOverlay = OverlayType.NONE,
                         isPageFullscreen = false,
-                        isPageActionsSheetVisible = false,
+                        activeSheet = ActiveSheet.None,
+                        isZoomBannerVisible = false,
                         isMenuExpanded = false,
                     )
                 }
             }
 
             is BrowserUiEvent.OpenPageActionsSheet -> {
-                val aiRunning = AiConnectorStore.sessionState.value is AiSessionState.Working &&
-                    !AiRunPauseController.state.value.isPaused
-                if (!aiRunning) {
-                    updateUiState { it.copy(isPageActionsSheetVisible = true, isMenuExpanded = false) }
+                if (!isAiWorkingNow()) {
+                    updateUiState { it.copy(activeSheet = ActiveSheet.PageActions, isMenuExpanded = false) }
                 }
             }
 
             is BrowserUiEvent.ClosePageActionsSheet -> {
-                updateUiState { it.copy(isPageActionsSheetVisible = false) }
+                updateUiState {
+                    val next = if (it.activeSheet == ActiveSheet.PageActions || it.activeSheet == ActiveSheet.Translate || it.activeSheet == ActiveSheet.Shield) {
+                        ActiveSheet.None
+                    } else {
+                        it.activeSheet
+                    }
+                    it.copy(activeSheet = next)
+                }
             }
 
             is BrowserUiEvent.RequestExitApp -> {
-                updateUiState { it.copy(isPageActionsSheetVisible = false, isMenuExpanded = false) }
+                updateUiState { it.copy(activeSheet = ActiveSheet.None, isZoomBannerVisible = false, isMenuExpanded = false) }
                 emitNavigation(NavigationCommand.ExitApp)
             }
 
@@ -372,4 +455,8 @@ internal class OverlayEventHandler(
             }
         }
     }
+
+    private fun isAiWorkingNow(): Boolean =
+        AiConnectorStore.sessionState.value is AiSessionState.Working &&
+            !AiRunPauseController.state.value.isPaused
 }

@@ -106,6 +106,11 @@ class JestkWebViewClient(
         // Upgrade known government portal http:// links to https:// before leaving WebView (V6 §2.1 #1).
         if (request.isForMainFrame && maybeUpgradeHttpToHttps(view, url)) return true
 
+        // Apply effective desktop/mobile prefs before main-frame web requests leave (avoids onPageStarted reload loops).
+        if (request.isForMainFrame && isWebUrl(url)) {
+            hooks.onBeforeMainFrameNavigation?.invoke(tabId, url, request.isRedirect)
+        }
+
         // Apply opt-in per-domain browser identity override (default OFF) before navigation leaves.
         if (request.isForMainFrame && view != null && isWebUrl(url) && DomainIdentityOverrides.isEnabledForUrl(url)) {
             applyDomainIdentityForUrl(view, url)
@@ -219,7 +224,7 @@ class JestkWebViewClient(
             return
         }
 
-        (view as? NestedWebView)?.loadedUrl = validUrl
+        (view as? NestedWebView)?.recordPageStartedUrl(validUrl)
         (view as? NestedWebView)?.markDocumentPainted()
         hooks.onPageStarted(tabId, validUrl)
         val host = extractHost(validUrl)

@@ -65,7 +65,7 @@ internal fun AppDialogs(
     // Stories-style tutorial
     if (uiState.isTutorialVisible) {
         TutorialStoriesScreen(
-            isDefaultBrowser = uiState.isDefaultBrowser,
+            isDefaultBrowser = uiState.isDefaultBrowser == true,
             onDefaultBrowserChanged = { onEvent(BrowserUiEvent.UpdateDefaultBrowserStatus(it)) },
             onClose = { onEvent(HomeUiEvent.CloseTutorial) },
             onComplete = { onEvent(HomeUiEvent.CompleteTutorial) },

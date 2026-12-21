@@ -39,6 +39,7 @@
     <string name="default_browser_tile_title">Default Browser</string>
     <string name="default_browser_tile_desc">Set NavAI Browser as your default browser</string>
     <string name="default_browser_tile_action">Set</string>
+    <string name="page_actions_set_default_browser">Set NavAI Browser as Default</string>
     <string name="dismiss">Dismiss</string>
     <string name="copy_image_url">Copy image address</string>
     <string name="download_image">Download image</string>
@@ -753,4 +754,23 @@
     <string name="reader_error_spa">No readable content was ready yet (dynamic page). Try again after it finishes loading.</string>
     <string name="reader_error_media_only">This page is mostly images or media with too little text for Reader mode.</string>
     <string name="reader_error_generic">Could not open Reader mode for this page.</string>
+    <string name="zoom_banner_decrease">Decrease page zoom</string>
+    <string name="zoom_banner_increase">Increase page zoom</string>
+    <string name="shield_sheet_pane_title">Site protection panel</string>
+    <string name="shield_toggle_site_blocking">Block ads and trackers on this site</string>
+    <string name="shield_reload_hint">Reload the page to apply this change.</string>
+    <string name="shield_reload_action">Reload to apply</string>
+    <string name="shield_protection_settings">Protection settings</string>
+    <string name="shield_site_paused">Protection paused for this site</string>
+    <string name="shield_total_stats_note">Total blocked across all sites (matches Home privacy card).</string>
+    <string name="translate_sheet_pane_title">Translate page sheet</string>
+    <string name="translate_sheet_title">Translate</string>
+    <string name="translate_source_auto">Auto</string>
+    <string name="translate_service_row_label">Translate with</string>
+    <string name="reader_sheet_pane_title">Reader appearance</string>
+    <string name="reader_sheet_title">Reader</string>
+    <string name="reader_font_serif">Serif</string>
+    <string name="reader_font_sans">Sans-Serif</string>
+    <string name="page_actions_desktop_exempt">Desktop site is not available on this site</string>
+    <string name="page_actions_desktop_unsupported">Desktop site is not supported on this WebView</string>
 </resources>

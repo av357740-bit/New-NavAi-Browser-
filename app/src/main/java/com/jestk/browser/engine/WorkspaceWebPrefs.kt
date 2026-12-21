@@ -19,6 +19,11 @@ private data class WebPrefsState(
     val prefs: WebPrefs,
     val mobileUserAgent: String,
     val rawUserAgent: String?,
+    val mobileUseWideViewPort: Boolean = true,
+    val mobileLoadWithOverviewMode: Boolean = true,
+    val appliedDesktopUa: Boolean = false,
+    val appliedMetadata: Boolean = false,
+    val appliedExempt: Boolean = false,
     /** Chromium's own metadata, or null when the WebView cannot override it. */
     val nativeMetadata: Result<UserAgentMetadata?>?,
 )
@@ -29,27 +34,39 @@ private data class WebPrefsState(
  */
 internal fun WebViewPool.recordWebDefaults(webView: WebView, rawUserAgent: String?) {
     val settings = webView.settings
+    val metadataSupported = isUserAgentMetadataSupported()
     val state = WebPrefsState(
         prefs = WebPrefs(),
         mobileUserAgent = settings.userAgentString.orEmpty(),
         rawUserAgent = rawUserAgent,
-        nativeMetadata = if (isUserAgentMetadataSupported()) runCatching { userAgentMetadataGetter(settings) } else null,
+        mobileUseWideViewPort = settings.useWideViewPort,
+        mobileLoadWithOverviewMode = settings.loadWithOverviewMode,
+        appliedDesktopUa = false,
+        appliedMetadata = metadataSupported,
+        appliedExempt = false,
+        nativeMetadata = if (metadataSupported) runCatching { userAgentMetadataGetter(settings) } else null,
     )
     webView.setTag(R.id.web_prefs, state)
-    applyUserAgentMetadata(webView, state)
+    applyUserAgentMetadata(webView, state, desktopUa = false)
 }
 
-private fun WebViewPool.applyUserAgentMetadata(webView: WebView, state: WebPrefsState) {
-    val native = state.nativeMetadata ?: return
-    native.mapCatching { current ->
+private fun WebViewPool.applyUserAgentMetadata(
+    webView: WebView,
+    state: WebPrefsState,
+    desktopUa: Boolean,
+): Boolean {
+    if (!isUserAgentMetadataSupported()) return false
+    val native = state.nativeMetadata ?: return false
+    return native.mapCatching { current ->
         val mobile = UserAgentMetadataProvider.buildOrUpdateMetadata(
             currentMetadata = current,
             userAgent = state.mobileUserAgent,
             rawUserAgent = state.rawUserAgent,
         )
-        val metadata = if (state.prefs.desktopUa) UserAgentMetadataProvider.toDesktop(mobile) else mobile
+        val metadata = if (desktopUa) UserAgentMetadataProvider.toDesktop(mobile) else mobile
         userAgentMetadataApplier(webView.settings, metadata)
-    }.onFailure { Log.w(TAG, "Failed to apply user agent metadata", it) }
+        true
+    }.onFailure { Log.w(TAG, "Failed to apply user agent metadata", it) }.getOrDefault(false)
 }
 
 /**
@@ -69,13 +86,18 @@ internal fun refreshEffectiveTextZoom(webView: WebView, pageZoomPercent: Int) {
     }
 }
 
-/** Gives [webView] the values [prefs]; true when it had others, so a page it holds must reload. */
+/**
+ * Gives [webView] the values [prefs]; returns true when UA, JS, viewport, or client-hint state
+ * changed so a loaded page must reload. Checks actual WebSettings divergence rather than blindly
+ * returning false when `state.prefs == prefs`.
+ */
 @SuppressLint("SetJavaScriptEnabled")
 internal fun WebViewPool.applyWebPrefs(webView: WebView, prefs: WebPrefs): Boolean {
     val state = webView.getTag(R.id.web_prefs) as? WebPrefsState ?: return false
-    val isIncognito = (webView as? NestedWebView)?.isIncognito == true
+    val nested = webView as? NestedWebView
+    val isIncognito = nested?.isIncognito == true
     val fontScale = webView.resources?.configuration?.fontScale ?: 1f
-    val pageUrl = (webView as? NestedWebView)?.loadedUrl ?: webView.url
+    val pageUrl = nested?.desktopReloadTargetUrl() ?: nested?.loadedUrl ?: webView.url
     val pageZoom = SiteZoomStore.shared.resolveForUrl(pageUrl, isIncognito)
     val effectiveTextZoom = com.jestk.browser.domain.model.SiteZoomPolicy.effectiveTextZoom(
         systemFontScale = fontScale,
@@ -85,22 +107,68 @@ internal fun WebViewPool.applyWebPrefs(webView: WebView, prefs: WebPrefs): Boole
     if (webView.settings.textZoom != effectiveTextZoom) {
         webView.settings.textZoom = effectiveTextZoom
     }
-    if (state.prefs == prefs) return false
-    val needsReload = state.prefs.javaScript != prefs.javaScript || state.prefs.desktopUa != prefs.desktopUa
-    val next = state.copy(prefs = prefs)
-    webView.settings.javaScriptEnabled = prefs.javaScript
-    if (prefs.desktopUa != state.prefs.desktopUa) {
-        webView.settings.userAgentString =
-            if (prefs.desktopUa) UserAgentSanitizer.desktop(state.mobileUserAgent) else state.mobileUserAgent
-        applyUserAgentMetadata(webView, next)
+
+    val isExempt = DesktopModeExemptions.isExempt(pageUrl)
+    val effectiveDesktop = prefs.desktopUa && !isExempt
+    val targetUa = if (effectiveDesktop) UserAgentSanitizer.desktop(state.mobileUserAgent) else state.mobileUserAgent
+    val metadataSupported = isUserAgentMetadataSupported()
+    val targetWideViewPort = if (effectiveDesktop) true else state.mobileUseWideViewPort
+    val targetOverviewMode = if (effectiveDesktop) true else state.mobileLoadWithOverviewMode
+
+    val uaChanged = state.appliedDesktopUa != effectiveDesktop || webView.settings.userAgentString != targetUa
+    val jsChanged = state.prefs.javaScript != prefs.javaScript || webView.settings.javaScriptEnabled != prefs.javaScript
+    val viewportChanged =
+        webView.settings.useWideViewPort != targetWideViewPort ||
+            webView.settings.loadWithOverviewMode != targetOverviewMode
+    val metadataNeedsSync = metadataSupported && (state.appliedDesktopUa != effectiveDesktop || !state.appliedMetadata)
+    val exemptChanged = state.appliedExempt != isExempt
+
+    if (!uaChanged && !jsChanged && !viewportChanged && !metadataNeedsSync && !exemptChanged && state.prefs == prefs) {
+        return false
     }
+
+    val needsReload = jsChanged || uaChanged
+    webView.settings.javaScriptEnabled = prefs.javaScript
+    webView.settings.useWideViewPort = targetWideViewPort
+    webView.settings.loadWithOverviewMode = targetOverviewMode
+    if (uaChanged || webView.settings.userAgentString != targetUa) {
+        webView.settings.userAgentString = targetUa
+    }
+    val metadataApplied = if (metadataNeedsSync || uaChanged) {
+        applyUserAgentMetadata(webView, state, desktopUa = effectiveDesktop)
+    } else {
+        state.appliedMetadata
+    }
+    val next = state.copy(
+        prefs = prefs,
+        appliedDesktopUa = effectiveDesktop,
+        appliedMetadata = metadataApplied,
+        appliedExempt = isExempt,
+    )
     webView.setTag(R.id.web_prefs, next)
     return needsReload
 }
 
-/** [applyWebPrefs] for a WebView already in use: its page reloads when the values changed. */
+/**
+ * [applyWebPrefs] for a WebView already in use: reloads the **pre-redirect URL** via `loadUrl`
+ * when a site redirected (e.g. `example.com` -> `m.example.com`) and the desktop/mobile variant
+ * changed, otherwise calls `reload()`.
+ */
 internal fun WebViewPool.followWebPrefs(webView: WebView, prefs: WebPrefs) {
-    if (applyWebPrefs(webView, prefs) && hasPage(webView)) webView.reload()
+    val previousDesktop = (webView.getTag(R.id.web_prefs) as? WebPrefsState)?.appliedDesktopUa
+    if (!applyWebPrefs(webView, prefs) || !hasPage(webView)) return
+    val newDesktop = (webView.getTag(R.id.web_prefs) as? WebPrefsState)?.appliedDesktopUa
+    val desktopChanged = previousDesktop != null && newDesktop != null && previousDesktop != newDesktop
+    val nested = webView as? NestedWebView
+    val preRedirect = nested?.desktopReloadTargetUrl()
+    val currentUrl = webView.url ?: nested?.loadedUrl
+    if (desktopChanged && !preRedirect.isNullOrBlank() && !currentUrl.isNullOrBlank() &&
+        PageDesktopOverrides.pageKey(preRedirect) != PageDesktopOverrides.pageKey(currentUrl)
+    ) {
+        webView.loadUrl(preRedirect)
+    } else {
+        webView.reload()
+    }
 }
 
 /**
@@ -121,10 +189,10 @@ fun WebViewPool.applyTabWebPrefs(
     }
 }
 
-/** Applies per-domain identity override (when opted in) without overriding desktop mode. */
+/** Applies per-domain identity override (when opted in) without overriding desktop mode or exempted sites. */
 internal fun applyDomainIdentityForUrl(webView: WebView, url: String) {
     val state = webView.getTag(R.id.web_prefs) as? WebPrefsState ?: return
-    if (state.prefs.desktopUa) return
+    if (state.appliedDesktopUa || DesktopModeExemptions.isExempt(url)) return
     val nativeMeta = state.nativeMetadata?.getOrNull()
     DomainIdentityOverrides.applyForUrl(
         settings = webView.settings,

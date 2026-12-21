@@ -25,6 +25,7 @@ import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.FindInPage
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
@@ -58,13 +59,19 @@ import androidx.compose.ui.unit.sp
 import com.jestk.browser.R
 import com.jestk.browser.ui.theme.LocalProstoTypography
 
+/** Pure condition: show the Default browser row only when OS status is explicitly known false. */
+internal fun shouldShowDefaultBrowserRow(isDefaultBrowser: Boolean?): Boolean =
+    isDefaultBrowser == false
+
 @Composable
 internal fun PageActionsTopCard(
+    showDefaultBrowserRow: Boolean,
     favoritesFocusRequester: FocusRequester,
     onFavorites: () -> Unit,
     onHistory: () -> Unit,
     onDownloads: () -> Unit,
     onWorkspaces: () -> Unit,
+    onSetDefaultBrowser: () -> Unit,
     onSettings: () -> Unit,
 ) {
     Surface(
@@ -109,7 +116,13 @@ internal fun PageActionsTopCard(
                 modifier = Modifier.padding(horizontal = 16.dp),
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
             )
-            Spacer(modifier = Modifier.height(4.dp))
+            if (showDefaultBrowserRow) {
+                Spacer(modifier = Modifier.height(8.dp))
+                DefaultBrowserSheetRow(onClick = onSetDefaultBrowser)
+                Spacer(modifier = Modifier.height(4.dp))
+            } else {
+                Spacer(modifier = Modifier.height(4.dp))
+            }
 
             PageActionsRowItem(
                 icon = Icons.Outlined.Settings,
@@ -119,6 +132,38 @@ internal fun PageActionsTopCard(
                 modifier = Modifier.testTag("page_actions_settings"),
             )
         }
+    }
+}
+
+@Composable
+private fun DefaultBrowserSheetRow(onClick: () -> Unit) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp)
+                .heightIn(min = 48.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f))
+                .clickable(role = Role.Button, onClick = onClick)
+                .padding(horizontal = 14.dp, vertical = 10.dp)
+                .testTag("page_actions_default_browser"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.Language,
+            contentDescription = stringResource(R.string.default_browser_tile_title),
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(20.dp),
+        )
+        Text(
+            text = stringResource(R.string.page_actions_set_default_browser),
+            style = LocalProstoTypography.current.bodyMd.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -252,6 +297,8 @@ internal fun PageActionsFeatureRows(
     onFindOnPage: () -> Unit,
     onToggleDesktopUa: () -> Unit,
     onAddToHomeScreen: () -> Unit,
+    desktopEnabled: Boolean = isHttpPage,
+    desktopSubtitle: String? = null,
 ) {
     val desktopStateText =
         stringResource(
@@ -309,7 +356,8 @@ internal fun PageActionsFeatureRows(
                 stringResource(
                     if (desktopUa) R.string.page_actions_request_mobile else R.string.page_actions_request_desktop,
                 ),
-            enabled = isHttpPage,
+            subtitle = desktopSubtitle,
+            enabled = desktopEnabled,
             onClick = onToggleDesktopUa,
             modifier =
                 Modifier

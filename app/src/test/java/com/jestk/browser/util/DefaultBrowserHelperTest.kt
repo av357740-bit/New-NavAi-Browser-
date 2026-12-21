@@ -173,15 +173,15 @@ class DefaultBrowserHelperTest {
     }
 
     @Test
-    fun browserUiState_defaultIsDefaultBrowser_isTrue() {
+    fun browserUiState_defaultIsDefaultBrowser_isNull() {
         val state = BrowserUiState()
-        assertThat(state.isDefaultBrowser).isTrue()
+        assertThat(state.isDefaultBrowser).isNull()
     }
 
     @Test
     fun browserViewModel_updateDefaultBrowserStatus_updatesState() = runTest(testDispatcher) {
         advanceUntilIdle()
-        assertThat(viewModel.uiState.value.isDefaultBrowser).isTrue()
+        assertThat(viewModel.uiState.value.isDefaultBrowser).isNull()
 
         viewModel.updateDefaultBrowserStatus(false)
         assertThat(viewModel.uiState.value.isDefaultBrowser).isFalse()
@@ -193,7 +193,7 @@ class DefaultBrowserHelperTest {
     @Test
     fun browserViewModel_onEventUpdateDefaultBrowser_updatesState() = runTest(testDispatcher) {
         advanceUntilIdle()
-        assertThat(viewModel.uiState.value.isDefaultBrowser).isTrue()
+        assertThat(viewModel.uiState.value.isDefaultBrowser).isNull()
 
         viewModel.onEvent(BrowserUiEvent.UpdateDefaultBrowserStatus(false))
         assertThat(viewModel.uiState.value.isDefaultBrowser).isFalse()

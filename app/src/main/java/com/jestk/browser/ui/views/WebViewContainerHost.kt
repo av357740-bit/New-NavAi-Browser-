@@ -16,6 +16,7 @@ import com.jestk.browser.engine.NestedWebView
 import com.jestk.browser.engine.WebViewPool
 import com.jestk.browser.engine.profileNameFor
 import com.jestk.browser.engine.webPrefsFor
+import com.jestk.browser.ui.viewmodel.ActiveSheet
 import com.jestk.browser.ui.viewmodel.BrowserUiState
 import com.jestk.browser.util.VibrationFeedback
 import com.jestk.browser.util.findActivity
@@ -31,6 +32,10 @@ private fun isPullPillBlockedFor(uiState: BrowserUiState, isHome: Boolean): Bool
         uiState.isFullscreenCustomView ||
         uiState.fullscreenCustomView != null ||
         uiState.shownCertificateError != null ||
+        uiState.isReaderVisible ||
+        uiState.isReaderSheetVisible ||
+        uiState.isZoomBannerVisible ||
+        uiState.activeSheet != ActiveSheet.None ||
         isPageCoveredByOverlay(uiState) ||
         isAiTouchLockActive()
 

@@ -9,9 +9,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.material3.MaterialTheme
+import com.google.common.truth.Truth.assertThat
+import com.jestk.browser.domain.model.OverlayType
+import com.jestk.browser.domain.model.Tab
 import com.jestk.browser.domain.model.ThemeMode
+import com.jestk.browser.engine.reader.ReaderOverlayState
+import com.jestk.browser.engine.reader.ReaderTheme
 import com.jestk.browser.testing.renderComposePreview
 import com.jestk.browser.ui.theme.JestkBrowserTheme
+import com.jestk.browser.ui.viewmodel.BrowserUiState
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -51,5 +57,29 @@ class FindInPageBarPreviewTest {
                 Frame(ThemeMode.DARK, "", 0, 0, fontScale = 1.3f)
             }
         }
+    }
+
+    @Test
+    fun isFindBarShown_hiddenWhenReaderVisible() {
+        val base = BrowserUiState(
+            tabs = listOf(Tab(id = "t1", url = "https://example.com")),
+            activeTabId = "t1",
+            findInPageTabId = "t1",
+            activeOverlay = OverlayType.NONE,
+        )
+        assertThat(base.isFindBarShown()).isTrue()
+        val withReader = base.copy(
+            readerOverlayState = ReaderOverlayState(
+                tabId = "t1",
+                pageUrl = "https://example.com",
+                title = "Article",
+                byline = null,
+                siteName = null,
+                contentHtml = "<p>Hi</p>",
+                theme = ReaderTheme.LIGHT,
+                fontPercent = 110,
+            ),
+        )
+        assertThat(withReader.isFindBarShown()).isFalse()
     }
 }

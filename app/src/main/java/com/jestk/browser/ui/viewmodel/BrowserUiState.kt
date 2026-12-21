@@ -21,6 +21,16 @@ import com.jestk.browser.engine.reader.ReaderOverlayState
 import com.jestk.browser.engine.translate.TabTranslationState
 import com.jestk.browser.ui.screens.SettingsCategory
 
+/** Single mutually-exclusive modal bottom sheet slot so two sheets can never stack. */
+sealed class ActiveSheet {
+    data object None : ActiveSheet()
+    data object PageActions : ActiveSheet()
+    data object Translate : ActiveSheet()
+    data object Shield : ActiveSheet()
+    data object Feedback : ActiveSheet()
+    data object Folder : ActiveSheet()
+}
+
 data class BrowserUiState(
     // Workspaces
     val workspaces: List<Workspace> = Workspace.DEFAULT_WORKSPACES,
@@ -103,7 +113,9 @@ data class BrowserUiState(
     val activeThemeColor: Int? = null,
     val activeBottomThemeColor: Int? = null,
     val isMenuExpanded: Boolean = false,
-    val isPageActionsSheetVisible: Boolean = false,
+    val activeSheet: ActiveSheet = ActiveSheet.None,
+    val isReaderSheetVisible: Boolean = false,
+    val isZoomBannerVisible: Boolean = false,
     // Media & Fullscreen
     val isVideoPlaying: Boolean = false,
     /** Hidden tabs that keep playing audible media (Background playback on): the dock marks them. */
@@ -119,11 +131,10 @@ data class BrowserUiState(
     val selectedImageUrl: String? = null,
     val imageContextMenuLinkUrl: String? = null,
     val contextMenuAnchor: Offset? = null,
-    val isDefaultBrowser: Boolean = true,
+    /** Whether NavAI is currently the OS default browser; null means unknown (hide prompt rows). */
+    val isDefaultBrowser: Boolean? = null,
     val isFeedbackCardVisible: Boolean = true,
-    val isFeedbackSheetVisible: Boolean = false,
     val isTutorialVisible: Boolean = false,
-    val isFolderSheetVisible: Boolean = false,
     val folderSheetTargetTabId: String? = null,
     val folderSheetEditingFolderId: String? = null,
     val showAddFavoritePrompt: Boolean = false,
@@ -161,6 +172,21 @@ data class BrowserUiState(
     /** Active Show Reader overlay state; null when viewing the live WebView page. */
     val readerOverlayState: ReaderOverlayState? = null,
 ) {
+    val isPageActionsSheetVisible: Boolean
+        get() = activeSheet == ActiveSheet.PageActions
+
+    val isTranslateSheetVisible: Boolean
+        get() = activeSheet == ActiveSheet.Translate
+
+    val isShieldSheetVisible: Boolean
+        get() = activeSheet == ActiveSheet.Shield
+
+    val isFeedbackSheetVisible: Boolean
+        get() = activeSheet == ActiveSheet.Feedback
+
+    val isFolderSheetVisible: Boolean
+        get() = activeSheet == ActiveSheet.Folder
+
     val visibleSearchPageEngines: List<SearchEngine>
         get() = searchEngines.filter { it.id !in settings.hiddenSearchPageEngineIds }
 

@@ -14,20 +14,28 @@ class SiteDesktopMode(
     private val snapshot = AtomicReference<Map<String, Boolean>>(emptyMap())
 
     fun update(entries: List<SiteDesktopModeEntity>) {
-        snapshot.set(entries.associate { it.domain.lowercase() to it.desktopMode })
+        val next = LinkedHashMap<String, Boolean>(entries.size)
+        for (entry in entries) {
+            val clean = entry.domain.trim().lowercase()
+            if (clean.isEmpty()) continue
+            val registrable = normalizeRegistrableDomain(clean)
+            if (registrable.isNotEmpty() && !next.containsKey(registrable)) {
+                next[registrable] = entry.desktopMode
+            }
+            next[clean] = entry.desktopMode
+        }
+        snapshot.set(next)
     }
 
     fun isDesktop(hostOrUrl: String?): Boolean? {
         if (hostOrUrl.isNullOrBlank()) return null
-        val host = if (hostOrUrl.contains("://")) hostOf(hostOrUrl).lowercase() else hostOrUrl.lowercase()
+        val host = if (hostOrUrl.contains("://")) hostOf(hostOrUrl).lowercase() else hostOrUrl.trim().trimEnd('.').lowercase()
         val map = snapshot.get()
-        if (map.isEmpty()) return null
-        var candidate = host
-        while (candidate.isNotEmpty()) {
-            map[candidate]?.let { return it }
-            val dot = candidate.indexOf('.')
-            if (dot == -1 || dot == candidate.length - 1) break
-            candidate = candidate.substring(dot + 1)
+        if (map.isEmpty() || host.isEmpty()) return null
+        map[host]?.let { return it }
+        val registrable = normalizeRegistrableDomain(hostOrUrl)
+        if (registrable.isNotEmpty()) {
+            map[registrable]?.let { return it }
         }
         return null
     }
@@ -53,9 +61,16 @@ object SiteDesktopModeSync {
     }
 
     suspend fun setDomain(domain: String, desktopMode: Boolean) {
-        val clean = domain.trim().lowercase()
+        val clean = normalizeRegistrableDomain(domain)
         if (clean.isEmpty()) return
         val repo = activeRepository ?: return
         repo.setDesktopMode(clean, desktopMode)
+    }
+
+    suspend fun removeDomain(domain: String) {
+        val clean = normalizeRegistrableDomain(domain)
+        if (clean.isEmpty()) return
+        val repo = activeRepository ?: return
+        repo.removeDesktopMode(clean)
     }
 }

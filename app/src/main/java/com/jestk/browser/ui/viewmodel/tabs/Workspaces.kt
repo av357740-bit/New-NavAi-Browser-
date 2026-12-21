@@ -7,11 +7,15 @@ import com.jestk.browser.domain.model.Tab
 import com.jestk.browser.domain.model.TabFolder
 import com.jestk.browser.domain.model.WebPrefs
 import com.jestk.browser.domain.model.Workspace
+import com.jestk.browser.engine.DesktopModeExemptions
 import com.jestk.browser.engine.FaviconManager
+import com.jestk.browser.engine.PageDesktopOverrides
 import com.jestk.browser.engine.ProfileCleanup
 import com.jestk.browser.engine.SnapshotEngine
 import com.jestk.browser.engine.WebViewStateStore
 import com.jestk.browser.engine.applyTabWebPrefs
+import com.jestk.browser.engine.desktopReloadTargetUrl
+import com.jestk.browser.engine.webPrefsFor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -164,40 +168,61 @@ internal class Workspaces(
 
     private suspend fun followNewWebPrefs(previous: WebPrefs, workspace: Workspace) {
         // The state first: an attach composed before the repository emits would undo the change.
+        val previousWorkspace = workspace.copy(webPrefs = previous)
         updateUiState { state -> state.copy(workspaces = state.workspaces.map { if (it.id == workspace.id) workspace else it }) }
         val allTabs = cachedAllTabs.ifEmpty { tabRepository.getInitialTabs() }
-        // A tab with its own switch for the changed value keeps its page.
-        val tabs = allTabs.filter { it.workspaceId == workspace.id && it.webPrefs(previous) != it.webPrefs(workspace.webPrefs) }
-        val incognitoTabIds = tabs.filter { it.isIncognito }.mapTo(HashSet()) { it.id }
-        webViewPool?.applyTabWebPrefs(tabs.associate { it.id to it.webPrefs(workspace.webPrefs) }, incognitoTabIds)
+        // Tabs with their own page override or JS/textZoom switch keep their value.
+        val updates = LinkedHashMap<String, WebPrefs>()
+        val incognitoTabIds = HashSet<String>()
+        for (tab in allTabs) {
+            if (tab.workspaceId != workspace.id) continue
+            val before = webPrefsFor(tab, listOf(previousWorkspace), workspace.id)
+            val after = webPrefsFor(tab, listOf(workspace), workspace.id)
+            if (before != after) {
+                updates[tab.id] = after
+                if (tab.isIncognito) incognitoTabIds.add(tab.id)
+            }
+        }
+        if (updates.isNotEmpty()) {
+            webViewPool?.applyTabWebPrefs(updates, incognitoTabIds)
+        }
     }
 
-    /** A value equal to the workspace's is not stored, so the tab follows the workspace again. */
+    /**
+     * Updates one tab's switches: JavaScript and textZoom persist as tab overrides (null when equal
+     * to workspace), while Desktop/Mobile page choice stays **in-memory only** in
+     * [PageDesktopOverrides] so DB VERSION remains 22 and global `site_desktop_mode` rules are never
+     * overwritten by a page toggle.
+     */
     fun setTabWebPrefs(tabId: String, prefs: WebPrefs) {
         scope.launch(ioDispatcher) {
             tabOperationMutex.withLock {
                 val tab = tabRepository.getTabById(tabId) ?: return@withLock
-                val workspacePrefs = getCurrentState().workspaces.find { it.id == tab.workspaceId }?.webPrefs ?: WebPrefs()
-                val previousPrefs = tab.webPrefs(workspacePrefs)
+                val workspaces = getCurrentState().workspaces
+                val workspacePrefs = workspaces.find { it.id == tab.workspaceId }?.webPrefs ?: WebPrefs()
+                val liveUrl = (webViewPool?.getWebView(tabId) as? com.jestk.browser.engine.NestedWebView)?.desktopReloadTargetUrl()
+                    ?: tab.url
+                val effectiveTab = if (liveUrl != tab.url && liveUrl.isNotBlank()) tab.copy(url = liveUrl) else tab
+                val previousPrefs = webPrefsFor(effectiveTab, workspaces, tab.workspaceId)
                 val javaScript = prefs.javaScript.takeIf { it != workspacePrefs.javaScript }
-                val desktopUa = prefs.desktopUa.takeIf { it != workspacePrefs.desktopUa }
                 val textZoom = prefs.textZoom.takeIf { it != workspacePrefs.textZoom }
-                tabRepository.updateWebOverrides(tabId, javaScript, desktopUa, textZoom)
-                if (!tab.isIncognito && prefs.desktopUa != previousPrefs.desktopUa) {
-                    val host = com.jestk.browser.util.UrlSecurityUtils.extractHost(tab.url)
-                    if (host.isNotEmpty()) {
-                        com.jestk.browser.engine.SiteDesktopModeSync.setDomain(host, prefs.desktopUa)
-                    }
+                val isExempt = DesktopModeExemptions.isExempt(liveUrl)
+                val requestedDesktop = if (isExempt) false else prefs.desktopUa
+                val desktopChanged = requestedDesktop != previousPrefs.desktopUa
+                if (desktopChanged && !isExempt) {
+                    PageDesktopOverrides.set(tabId, liveUrl, requestedDesktop)
                 }
+                tabRepository.updateWebOverrides(tabId, javaScript, null, textZoom)
                 fun List<Tab>.switched() =
-                    map { if (it.id == tabId) it.copy(javaScriptOverride = javaScript, desktopUaOverride = desktopUa, textZoomOverride = textZoom) else it }
+                    map { if (it.id == tabId) it.copy(javaScriptOverride = javaScript, desktopUaOverride = null, textZoomOverride = textZoom) else it }
                 cachedAllTabs = cachedAllTabs.switched()
                 // The state first: an attach composed before the repository emits would undo the change.
                 updateUiState { it.copy(tabs = it.tabs.switched(), allTabs = it.allTabs.switched()) }
-                val needsReload = prefs.javaScript != previousPrefs.javaScript || prefs.desktopUa != previousPrefs.desktopUa
+                val resolvedPrefs = prefs.copy(desktopUa = requestedDesktop)
+                val needsReload = resolvedPrefs.javaScript != previousPrefs.javaScript || desktopChanged
                 val incognitoTabIds = if (tab.isIncognito) setOf(tabId) else emptySet()
                 if (needsReload || webViewPool?.getWebView(tabId) != null) {
-                    webViewPool?.applyTabWebPrefs(mapOf(tabId to prefs), incognitoTabIds)
+                    webViewPool?.applyTabWebPrefs(mapOf(tabId to resolvedPrefs), incognitoTabIds)
                 }
             }
         }
@@ -235,6 +260,7 @@ internal class Workspaces(
                     pendingExternalAppPrompts.remove(tab.id)
                     timedOutExternalAppDomains.remove(tab.id)
                     ctx.forgetTabSafetyState(tab.id)
+                    PageDesktopOverrides.clear(tab.id)
                     WebViewStateStore.delete(tab.id)
                     SnapshotEngine.deleteTabSnapshot(tab.id)
                     FaviconManager.deleteTabFavicons(tab.id)

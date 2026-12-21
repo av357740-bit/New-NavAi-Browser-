@@ -34,6 +34,8 @@ class NestedWebView @JvmOverloads constructor(
     }
 
     @Volatile var loadedUrl: String? = null
+    /** Original URL before a mobile/desktop redirect (see `desktopReloadTargetUrl`). */
+    @Volatile var preRedirectUrl: String? = null
 
     /** True for a WebView in the incognito profile (a profile cannot change). Main thread only. */
     val isIncognito: Boolean by lazy {
@@ -124,6 +126,7 @@ class NestedWebView @JvmOverloads constructor(
     var popupGate: com.jestk.browser.engine.adblock.PopupGate? = null
 
     override fun loadUrl(url: String) {
+        if (url.startsWith("http://") || url.startsWith("https://")) preRedirectUrl = url
         loadedUrl = url
         startedBackStep = null
         PageLoadTimer.onLoadRequested(tag as? String, url)
@@ -131,6 +134,7 @@ class NestedWebView @JvmOverloads constructor(
     }
 
     override fun loadUrl(url: String, additionalHttpHeaders: Map<String, String>) {
+        if (url.startsWith("http://") || url.startsWith("https://")) preRedirectUrl = url
         loadedUrl = url
         startedBackStep = null
         PageLoadTimer.onLoadRequested(tag as? String, url)

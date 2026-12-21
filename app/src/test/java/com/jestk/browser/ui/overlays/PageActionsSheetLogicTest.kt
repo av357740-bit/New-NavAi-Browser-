@@ -6,6 +6,8 @@ import com.google.common.truth.Truth.assertThat
 import com.jestk.browser.ai.AiSessionState
 import com.jestk.browser.domain.model.ScreenType
 import com.jestk.browser.domain.model.Tab
+import com.jestk.browser.engine.reader.ReaderFontFamily
+import com.jestk.browser.ui.viewmodel.ActiveSheet
 import com.jestk.browser.ui.viewmodel.BrowserUiEvent
 import com.jestk.browser.ui.viewmodel.BrowserUiState
 import com.jestk.browser.ui.viewmodel.events.BackAction
@@ -58,10 +60,59 @@ class PageActionsSheetLogicTest {
                 tabs = listOf(Tab(id = "t1", url = "https://example.com")),
                 activeTabId = "t1",
                 currentUrl = "https://example.com",
-                isPageActionsSheetVisible = true,
+                activeSheet = ActiveSheet.PageActions,
                 isMenuExpanded = true,
                 canGoBack = true,
             )
         assertThat(resolveBackAction(state)).isEqualTo(BackAction.Dispatch(BrowserUiEvent.ClosePageActionsSheet))
+    }
+
+    @Test
+    fun shouldShowDefaultBrowserRow_onlyShowsWhenExplicitlyFalse() {
+        assertThat(shouldShowDefaultBrowserRow(null)).isFalse()
+        assertThat(shouldShowDefaultBrowserRow(true)).isFalse()
+        assertThat(shouldShowDefaultBrowserRow(false)).isTrue()
+    }
+
+    @Test
+    fun stepSiteZoom_movesAlongPolicyStepsAndClamps() {
+        assertThat(stepSiteZoom(100, 1)).isGreaterThan(100)
+        assertThat(stepSiteZoom(100, -1)).isLessThan(100)
+        assertThat(stepSiteZoom(50, -5)).isEqualTo(50)
+        assertThat(stepSiteZoom(175, 1)).isEqualTo(200)
+        assertThat(stepSiteZoom(200, 1)).isEqualTo(200)
+        assertThat(stepSiteZoom(250, 5)).isEqualTo(200)
+    }
+
+    @Test
+    fun activeSheet_flagsAreMutuallyExclusiveAcrossTransitions() {
+        val sequence = listOf(
+            ActiveSheet.None,
+            ActiveSheet.PageActions,
+            ActiveSheet.Translate,
+            ActiveSheet.Shield,
+            ActiveSheet.Feedback,
+            ActiveSheet.Folder,
+            ActiveSheet.None,
+        )
+        sequence.forEach { sheet ->
+            val st = BrowserUiState(activeSheet = sheet)
+            val openCount = listOf(
+                st.isPageActionsSheetVisible,
+                st.isTranslateSheetVisible,
+                st.isShieldSheetVisible,
+                st.isFeedbackSheetVisible,
+                st.isFolderSheetVisible,
+            ).count { it }
+            assertThat(openCount).isEqualTo(if (sheet == ActiveSheet.None) 0 else 1)
+        }
+    }
+
+    @Test
+    fun readerFontFamily_containsSansAndSerif() {
+        assertThat(ReaderFontFamily.entries).containsExactly(
+            ReaderFontFamily.SANS_SERIF,
+            ReaderFontFamily.SERIF,
+        )
     }
 }

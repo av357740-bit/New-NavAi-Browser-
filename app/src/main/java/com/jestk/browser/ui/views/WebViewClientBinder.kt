@@ -11,8 +11,11 @@ import com.jestk.browser.engine.WebViewPool
 import com.jestk.browser.engine.userscript.syncUserScripts
 import com.jestk.browser.ui.viewmodel.tabById
 import com.jestk.browser.engine.WindowTransportHandler
+import com.jestk.browser.engine.DesktopModeExemptions
+import com.jestk.browser.engine.PageDesktopOverrides
 import com.jestk.browser.engine.applyWebPrefs
 import com.jestk.browser.engine.applyZoomFallbackOnPageStarted
+import com.jestk.browser.engine.isMobileRedirectPair
 import com.jestk.browser.engine.onZoomPageCommitVisible
 import com.jestk.browser.engine.profileNameFor
 import com.jestk.browser.engine.syncSiteZoomScript
@@ -60,7 +63,6 @@ internal fun bindWebViewClients(webView: WebView, tabId: String, deps: WebViewCl
     // A WebView the tab has dropped can still have callbacks and posted work queued.
     val isDropped = { (webView as? NestedWebView)?.isDropped == true }
     val onEvent: (BrowserUiEvent) -> Unit = { if (!isDropped()) deps.onEvent(it) }
-    var lastAutoDesktopHost: String? = null
     webView.tag = tabId
     // A popup has no tab until it is revealed; it belongs to the workspace in use.
     (webView as? NestedWebView)?.workspaceIdProvider = {
@@ -75,6 +77,10 @@ internal fun bindWebViewClients(webView: WebView, tabId: String, deps: WebViewCl
         hooks = WebViewClientHooks(
             isAdBlockerEnabled = { deps.uiState().settings.isAdBlockerEnabled },
             onPageStarted = { id, url ->
+                val preRedirect = (webView as? NestedWebView)?.preRedirectUrl
+                if (!isMobileRedirectPair(preRedirect, url)) {
+                    PageDesktopOverrides.clearIfNavigated(id, url)
+                }
                 applyZoomFallbackOnPageStarted(id, webView, url, isIncognitoTab)
                 onEvent(BrowserUiEvent.OnPageStarted(id, url))
             },
@@ -120,20 +126,24 @@ internal fun bindWebViewClients(webView: WebView, tabId: String, deps: WebViewCl
             onRenderProcessGone = { id -> deps.webViewPool.discardCrashedWebView(id) },
             onFirstVisibleFrame = { id -> if (!isDropped()) deps.webViewPool.markFirstPaint(id) },
             onAppLinkCancelled = { id, page -> onEvent(OnAppLinkCancelled(id, page)) },
-            onHostResolved = { id, host ->
+            onHostResolved = { _, _ ->
+                // UA and Client Hints are NEVER mutated inside onPageStarted/onHostResolved (prevents
+                // double loads, reload loops, and host-memo collision with page-level overrides).
+            },
+            onBeforeMainFrameNavigation = { id, url, isRedirect ->
                 val tab = deps.uiState().tabById(id)
-                if (tab != null && tab.desktopUaOverride == null) {
-                    val hostKey = host.lowercase()
-                    val workspacePrefs = webPrefsFor(tab, deps.uiState().workspaces, tab.workspaceId)
-                    val domainDesktop = com.jestk.browser.engine.SiteDesktopMode.shared.isDesktop(hostKey)
-                    val targetPrefs = workspacePrefs.copy(desktopUa = domainDesktop ?: workspacePrefs.desktopUa)
-                    val changed = deps.webViewPool.applyWebPrefs(webView, targetPrefs)
-                    if (changed && lastAutoDesktopHost != hostKey && webView.url != null) {
-                        lastAutoDesktopHost = hostKey
-                        webView.reload()
-                    } else if (!changed && lastAutoDesktopHost != hostKey) {
-                        lastAutoDesktopHost = hostKey
+                if (tab != null) {
+                    val nested = webView as? NestedWebView
+                    val previous = nested?.preRedirectUrl
+                    val sameRedirect = isRedirect || isMobileRedirectPair(previous, url)
+                    if (!sameRedirect) {
+                        PageDesktopOverrides.clearIfNavigated(id, url)
+                        nested?.preRedirectUrl = url
                     }
+                    val targetTab = if (tab.url == url) tab else tab.copy(url = url)
+                    val targetPrefs = webPrefsFor(targetTab, deps.uiState().workspaces, tab.workspaceId)
+                    val finalPrefs = if (DesktopModeExemptions.isExempt(url)) targetPrefs.copy(desktopUa = false) else targetPrefs
+                    deps.webViewPool.applyWebPrefs(webView, finalPrefs)
                 }
             },
         ),

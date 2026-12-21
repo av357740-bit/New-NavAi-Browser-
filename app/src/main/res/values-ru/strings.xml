@@ -41,6 +41,7 @@
     <string name="default_browser_tile_title">Браузер по умолчанию</string>
     <string name="default_browser_tile_desc">Назначить NavAI Browser браузером по умолчанию</string>
     <string name="default_browser_tile_action">Настроить</string>
+    <string name="page_actions_set_default_browser">Сделать NavAI Browser браузером по умолчанию</string>
     <string name="dismiss">Закрыть</string>
     <string name="copy_image_url">Скопировать ссылку на изображение</string>
     <string name="download_image">Скачать изображение</string>
@@ -769,4 +770,23 @@
     <string name="reader_error_spa">Текст динамической страницы ещё не готов. Повторите попытку после полной загрузки.</string>
     <string name="reader_error_media_only">На этой странице в основном изображения или медиа и мало текста для режима чтения.</string>
     <string name="reader_error_generic">Не удалось открыть режим чтения для этой страницы.</string>
+    <string name="zoom_banner_decrease">Уменьшить масштаб страницы</string>
+    <string name="zoom_banner_increase">Увеличить масштаб страницы</string>
+    <string name="shield_sheet_pane_title">Панель защиты сайта</string>
+    <string name="shield_toggle_site_blocking">Блокировать рекламу и трекеры на этом сайте</string>
+    <string name="shield_reload_hint">Перезагрузите страницу, чтобы применить изменение.</string>
+    <string name="shield_reload_action">Обновить</string>
+    <string name="shield_protection_settings">Настройки защиты</string>
+    <string name="shield_site_paused">Защита приостановлена для этого сайта</string>
+    <string name="shield_total_stats_note">Всего заблокировано на всех сайтах (как на карточке защиты главной).</string>
+    <string name="translate_sheet_pane_title">Панель перевода страницы</string>
+    <string name="translate_sheet_title">Перевод</string>
+    <string name="translate_source_auto">Авто</string>
+    <string name="translate_service_row_label">Перевести через</string>
+    <string name="reader_sheet_pane_title">Внешний вид чтения</string>
+    <string name="reader_sheet_title">Чтение</string>
+    <string name="reader_font_serif">С засечками</string>
+    <string name="reader_font_sans">Без засечек</string>
+    <string name="page_actions_desktop_exempt">Полная версия недоступна для этого сайта</string>
+    <string name="page_actions_desktop_unsupported">Полная версия не поддерживается этой версией WebView</string>
 </resources>

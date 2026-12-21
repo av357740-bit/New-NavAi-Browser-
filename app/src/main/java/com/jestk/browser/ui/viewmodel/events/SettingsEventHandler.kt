@@ -8,6 +8,7 @@ import com.jestk.browser.engine.SiteZoomStore
 import com.jestk.browser.engine.reader.ReaderPolicy
 import com.jestk.browser.engine.translate.TranslateLanguages
 import com.jestk.browser.ui.viewmodel.BackupEvent
+import com.jestk.browser.ui.viewmodel.ActiveSheet
 import com.jestk.browser.ui.viewmodel.BrowserUiEvent
 import com.jestk.browser.ui.viewmodel.HomeUiEvent
 import com.jestk.browser.ui.viewmodel.BrowserUiState
@@ -237,11 +238,13 @@ internal class SettingsEventHandler(
             }
 
             BrowserUiEvent.OpenFeedbackSheet -> {
-                updateUiState { it.copy(isFeedbackSheetVisible = true) }
+                updateUiState { it.copy(activeSheet = ActiveSheet.Feedback) }
             }
 
             BrowserUiEvent.CloseFeedbackSheet -> {
-                updateUiState { it.copy(isFeedbackSheetVisible = false) }
+                updateUiState {
+                    it.copy(activeSheet = if (it.activeSheet == ActiveSheet.Feedback) ActiveSheet.None else it.activeSheet)
+                }
             }
 
             HomeUiEvent.OpenTutorial -> {

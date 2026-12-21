@@ -63,3 +63,46 @@
   - `JestkWebViewClient.kt`: `Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1` guard on `SafeBrowsingResponse.backToSafety` (`minSdk 26`).
   - Root docs synced (0 Prosto hits, proprietary license): `README.md`, `LICENSE` (10-section proprietary, Pravej Ahmad / NavAI), `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`.
   - `.github/workflows/build.yml` & `release.yml`: prefer `'*universal*.apk'` when ABI splits are enabled.
+
+- **Phase 1 (`NAVAI_P1_PLAN`) — Implemented (2026-12-21)**:
+  - `HomeCollapsingHeader.kt` + `HomeScreen.kt`: Live mode uses a single `LazyVerticalGrid` (full-span items, fixed `contentPadding.top`, sibling collapsing header driven strictly by `graphicsLayer` scale/alpha/translation, collapsed height `52.dp`, 0.5 snap threshold, zero `Scaffold`/`TopAppBar`, zero shadow/border). Preview mode (`isPreview = true`) preserves unbounded non-scrolling `Column` path for `HomePreview`.
+  - `HomePreview.kt`: Added `uiState.isFavoritesExpanded` to `remember(...)` key list.
+  - `BrowserUiState.isDefaultBrowser`: Changed from `Boolean = true` to `Boolean? = null` (`null` = unknown, hides prompt rows; `false` = shows prompt rows; `true` = hides prompt rows). Updated `SettingsCategoryList.kt` (`== false`), `AppDialogs.kt` (`== true`).
+  - `PageActionsSheetRows.kt` + `PageActionsSheet.kt` + `JestkApp.kt`: Added `DefaultBrowserSheetRow` strictly between divider and Settings row (`testTag("page_actions_default_browser")`), gated by `shouldShowDefaultBrowserRow(uiState.isDefaultBrowser)`. `ActivityResultLauncher<Intent>` hosted at screen level in `JestkApp.kt` so OS return callback updates `UpdateDefaultBrowserStatus` even after sheet closes.
+  - DB `VERSION` kept at **22** (zero migrations). EN/RU strings parity: **706 / 706**.
+  - Unit tests: added `HomeCollapsingHeaderLogicTest.kt` + `shouldShowDefaultBrowserRow_onlyShowsWhenExplicitlyFalse` in `PageActionsSheetLogicTest.kt`; updated `DefaultBrowserHelperTest.kt` defaults to `isNull()`.
+
+- **Phase 2 (`NAVAI_P2_PLAN`) — Implemented (2026-12-21)**:
+  - Single `sealed class ActiveSheet` (`None`, `PageActions`, `Translate`, `Shield`, `Feedback`, `Folder`) replacing 3 separate sheet booleans on `BrowserUiState` (kept read-only computed compatibility getters so unrelated files/tests stay clean).
+  - Added `isReaderSheetVisible`, `isZoomBannerVisible`, `ReaderFontFamily` (`SANS_SERIF`, `SERIF`), `SetSiteBlocking(reload = false)`, `SiteZoomStore.resolveForUrl(..., globalDefaultOverride)`, and `WebViewPool.createReaderWebView` / `releaseReaderWebView` (also released in `clearAll()`).
+  - Screen-level `AppSheetHosts.kt` mounts `PageActionsSheetHost`, `TranslateSheetHost`, and `ShieldSheetHost` sharing one screen-level `rememberCoroutineScope()` with `dismissSheetThen` (`hide -> wait -> !isVisible -> onClosed -> after`, rethrows `CancellationException`). Keeps `JestkApp.kt` at 492 non-blank lines (<= 500).
+  - Extracted `TranslateLanguagePicker.kt` so `PageTranslateDialog.kt` stays well under 500 non-blank lines.
+  - `PageZoomBannerHost` mounted inside `JestkMainViewport` + `PageLayer.ZoomBanner` (no pill auto-dismiss timeout, single-source zoom resolution).
+  - Updated `PageCoverage.kt`, `WebViewContainerHost.kt`, `BackAction.kt` (`ReaderSheet > Reader > Feedback/Folder/Translate/Shield > ... > PageActionsSheet > ZoomBanner`), `FindInPageHost.kt` (`!isReaderVisible`), and EN/RU `strings.xml` (**723/723** exact parity, 0 Prosto hits in new strings).
+  - DB `VERSION` kept at **22** (0 migrations); `BackupData` untouched.
+  - Honesty choices: NO fake bilingual/auto-translate toggles (ML Kit offline engine has none); Shield stats clearly labeled as total blocked across all sites matching `HomePrivacyCard`.
+- **Phase 2 Independent QA (`NAVAI_P2_VERIFY`) — Fixed & Verified Statically (2026-12-21)**:
+  - Caught & fixed 4 real defects (M46–M49): `stepSiteZoom(250, 5) == 200` test bug, `rememberSheetDismisser` double-click guard on all 4 sheets, Translate button auto-dismiss, and `PageZoomBannerHost` bottom Dock clearance (`LocalDockBottomChrome`).
+  - Also added pooled-tab URL fallback in `SiteZoomEngine.broadcastSiteZoom` for `readerWebViews` and expanded `activeSheet_flagsAreMutuallyExclusiveAcrossTransitions` across all 6 `ActiveSheet` variants.
+  - Confirmed `BackupData.kt` untouched (`PORTABLE=26, SERVICE=9, TOTAL=35`), `AppDatabase.VERSION=22`, `EN=723 / RU=723`, `guardrails.sh` 6/6 PASS.
+
+- **Phase 3 (`NAVAI_P3_PLAN`) — Desktop/Mobile, Precedence, Site Settings Cleanup (2026-12-21)**:
+  - Added pure `engine/DesktopModePolicy.kt` (`resolveDesktopMode`, PSL `normalizeRegistrableDomain` reusing OkHttp `topPrivateDomain()`, in-memory `PageDesktopOverrides` with reactive `version` `StateFlow`, `DesktopModeExemptions`, `isMobileRedirectPair`, and `NestedWebView` pre-redirect extensions).
+  - Exposed pure `SensitiveDomainGuard.isSensitiveHost(host)` so banking/UPI/UIDAI guardrails are reused cleanly without `android.net.Uri`.
+  - Updated `SiteDesktopMode.kt` to use PSL lookup (no `indexOf('.')` dot-walking) and added `SiteDesktopModeSync.removeDomain`.
+  - Kept `webPrefsFor` signature unchanged (8 production callers + 2 tests) and routed `TabPill.kt` through `webPrefsFor`.
+  - Fixed `WorkspaceWebPrefs.kt` (viewport `useWideViewPort`/`loadWithOverviewMode`, real Client Hints restore, exemption guard, removed blind `state.prefs == prefs` early return, reload pre-redirect URL via `loadUrl` instead of blind `reload()`).
+  - Removed UA mutation & `webView.reload()` from `WebViewClientBinder.onHostResolved` (`onPageStarted`); added `onBeforeMainFrameNavigation` hook in `WebViewClientHooks`/`JestkWebViewClient`.
+  - Stopped writing global site rules (`SetDomainDesktopMode`) from `PageActionsSheet.kt` and `Workspaces.setTabWebPrefs`. Page desktop choice stays in-memory only (cleared on navigation/reset/close/workspace delete); DB `VERSION` stays **22** and `BackupData` stays **26+9=35**.
+  - Honesty note: kept UA `(X11; Linux x86_64)` + Client Hints `platform="Linux"` consistent (real Chrome Android Desktop Site behavior, avoiding Windows/Linux fingerprint mismatch).
+  - `TabMenuSiteSettings.kt`: removed ONLY Desktop site + Zoom rows, orphaned `SiteZoomRow`, unused imports, and summary lines; kept Ad blocking, JavaScript, Back, `onWebPrefsChange`, and `TabContextMenuSections.TabMenuWebPrefsRows` intact.
+  - EN/RU `strings.xml` exact parity (**725/725**), `guardrails.sh` **6/6 PASS** (`VERSION=22`), `STRING_AWARE_BALANCE_ERRORS: []`.
+  - Legacy `site_desktop_mode` rows kept untouched (user should be asked before any wipe).
+
+- **Master QA Verify (`NAVAI_MASTER_VERIFY`, 2026-12-21 — 61 Items)**:
+  - **Build status**: `NOT RUN — NO_ANDROID_TOOLCHAIN` (`java`, `javac`, `gradle`, `adb`, `aapt`, `apksigner` missing).
+  - **Counts**: Total **61** → **PASS: 43** · **FAIL: 2** (#10 pre-existing untouched >500/>200 files; #30 `autoReader` toggle absent) · **NOT RUN: 16**.
+  - **Fix applied (M52)**: Extracted `rememberTranslateRowText` and `launchReaderExtraction` in `PageActionsSheet.kt` (`227 → 184` composable lines; file `416` non-blank lines; balance `OK`).
+  - **Hard constants verified**: `AppDatabase.VERSION = 22` (`migrations=15`, no `23.json`), `BackupFileCodec.VERSION = 1`, `BackupData` **26 + 9 = 35** (`UNCOVERED=[]`), `PageCoverTest` **100/100** fields covered, `strings.xml` **EN=733 / RU=733** (`725 <string> + 8 <plurals>`), banned grep `EMPTY`, `check_invariants.py` / `file_size_ratchet.py` / `guardrails.sh` all exit `0`.
+  - **What to remember for device verification**: Run `./gradlew :app:lintDebug assembleDebug assembleRelease testDebugUnitTest`, test live WebView `navigator.userAgentData.mobile`, `Sec-CH-UA*` headers, `getCurrentWebViewPackage`, `m.*` redirects, 8-vs-9+ bookmark scroll, HWUI scroll bars, TalkBack, dark/light/font-scale 1.3–2.0, and backup export/import on a real Android device.
+  - **Do not touch without explicit user request**: legacy `site_desktop_mode` DB rows, pre-existing untouched oversized files (`TabStripDragState.kt`, `SearchEngineReorderList.kt`), or `TabContextMenuSections.TabMenuWebPrefsRows`.

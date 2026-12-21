@@ -36,6 +36,7 @@ class WorkspaceWebPrefsTest {
 
     @After
     fun tearDown() {
+        PageDesktopOverrides.clearAll()
         pool.clearAll()
         WebViewStateStore.deleteAll()
     }
@@ -190,5 +191,53 @@ class WorkspaceWebPrefsTest {
         val tab = Tab(id = "t", workspaceId = work.id, javaScriptOverride = true)
 
         assertThat(webPrefsFor(tab, listOf(work), work.id)).isEqualTo(WebPrefs(javaScript = true, desktopUa = true))
+    }
+
+    @Test
+    fun desktopToggleEnablesWideViewportAndRestoresMobileDefaults() {
+        val webView = pool.getOrCreateWebView("vp", activity, webPrefs = WebPrefs())
+        webView.settings.useWideViewPort = false
+        webView.settings.loadWithOverviewMode = false
+
+        pool.applyWebPrefs(webView, WebPrefs(desktopUa = true))
+        assertThat(webView.settings.useWideViewPort).isTrue()
+        assertThat(webView.settings.loadWithOverviewMode).isTrue()
+
+        // Even when state.prefs already equals desktopUa, diverged viewport must trigger sync.
+        webView.settings.useWideViewPort = false
+        pool.applyWebPrefs(webView, WebPrefs(desktopUa = true))
+        assertThat(webView.settings.useWideViewPort).isTrue()
+    }
+
+    @Test
+    fun exemptSiteNeverSpoofsDesktopUserAgentOrMetadata() {
+        var applied: UserAgentMetadata? = null
+        pool.isUserAgentMetadataSupported = { true }
+        pool.userAgentMetadataGetter = {
+            UserAgentMetadataProvider.buildFallbackMetadata("Mozilla/5.0 (Linux; Android 14) Chrome/131.0.0.0 Mobile")
+        }
+        pool.userAgentMetadataApplier = { _, meta -> applied = meta }
+
+        val webView = pool.getOrCreateWebView("g", activity, webPrefs = WebPrefs())
+        webView.loadUrl("https://accounts.google.com/signin")
+
+        pool.followWebPrefs(webView, WebPrefs(desktopUa = true))
+
+        assertThat(webView.settings.userAgentString).isEqualTo(mobileUa())
+        assertThat(applied?.isMobile).isTrue()
+    }
+
+    @Test
+    fun redirectedMobilePageLoadsPreRedirectUrlInsteadOfBlindReload() {
+        val webView = pool.getOrCreateWebView("redir", activity, webPrefs = WebPrefs()) as NestedWebView
+        webView.recordPageStartedUrl("https://example.com/article")
+        webView.recordPageStartedUrl("https://m.example.com/article")
+        assertThat(webView.preRedirectUrl).isEqualTo("https://example.com/article")
+
+        pool.followWebPrefs(webView, WebPrefs(desktopUa = true))
+
+        assertThat(webView.settings.userAgentString).contains("X11; Linux x86_64")
+        assertThat(shadowOf(webView).lastLoadedUrl).isEqualTo("https://example.com/article")
+        assertThat(shadowOf(webView).reloadInvocations).isEqualTo(0)
     }
 }

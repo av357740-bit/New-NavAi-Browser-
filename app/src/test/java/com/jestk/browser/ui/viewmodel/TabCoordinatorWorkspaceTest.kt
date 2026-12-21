@@ -98,6 +98,8 @@ class TabCoordinatorWorkspaceTest {
     @After
     @Throws(IOException::class)
     fun teardown() {
+        com.jestk.browser.engine.PageDesktopOverrides.clearAll()
+        com.jestk.browser.engine.SiteDesktopMode.shared.update(emptyList())
         webViewPool.clearAll()
         FaviconManager.deleteAllFavicons()
         Dispatchers.resetMain()
@@ -416,6 +418,35 @@ class TabCoordinatorWorkspaceTest {
             coordinator.workspaces.setTabWebPrefs("w1", WebPrefs(desktopUa = true))
             advanceUntilIdle()
             assertThat(db.tabDao().getTabById("w1")?.javaScriptOverride).isNull()
+        }
+
+    @Test
+    fun setTabWebPrefs_desktopChoiceIsInMemoryAndNeverWritesGlobalSiteRule() =
+        runTest(testDispatcher) {
+            db.tabDao().insertTab(TabEntity(id = "p1", url = "https://example.org/news", title = "News", workspaceId = Workspace.DEFAULT_PERSONAL_ID))
+            coordinator.sessionSync.observeDatabaseFlows()
+            advanceUntilIdle()
+            val view = webViewPool.getOrCreateWebView("p1")
+
+            coordinator.workspaces.setTabWebPrefs("p1", WebPrefs(desktopUa = true))
+            advanceUntilIdle()
+            shadowOf(Looper.getMainLooper()).idle()
+
+            assertThat(db.tabDao().getTabById("p1")?.desktopUaOverride).isNull()
+            assertThat(com.jestk.browser.engine.SiteDesktopMode.shared.isDesktop("https://example.org/news")).isNull()
+            assertThat(com.jestk.browser.engine.PageDesktopOverrides.get("p1", "https://example.org/news")).isTrue()
+            assertThat(view.settings.userAgentString).contains("X11; Linux x86_64")
+
+            // Turning workspace desktop ON then forcing page OFF must stay mobile.
+            val personal = uiState.workspaces.first { it.id == Workspace.DEFAULT_PERSONAL_ID }
+            coordinator.workspaces.updateWorkspace(personal.copy(webPrefs = WebPrefs(desktopUa = true)))
+            advanceUntilIdle()
+            coordinator.workspaces.setTabWebPrefs("p1", WebPrefs(desktopUa = false))
+            advanceUntilIdle()
+            shadowOf(Looper.getMainLooper()).idle()
+
+            assertThat(com.jestk.browser.engine.PageDesktopOverrides.get("p1", "https://example.org/news")).isFalse()
+            assertThat(view.settings.userAgentString).doesNotContain("X11; Linux x86_64")
         }
 
     @Test

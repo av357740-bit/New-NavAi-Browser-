@@ -98,3 +98,68 @@ Live QA verification log (`time — item — status — files touched`).
 - **Verified ALL 10 §1 greps**: `BrowserTab` empty, `\bFestiveClock\b` empty, `applyWebPrefs` imported in `WebViewClientBinder.kt:14`, `SafeBrowsingResponse.backToSafety` guarded by `Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1`, `foojay` empty in `settings.gradle.kts`, `gradle.properties` (`-Xmx4g`, `parallel=false`), `strings.xml` EN=705/RU=705, Prosto=0 in all 5 docs, OSS license=none in `LICENSE`, `file_size_ratchet.py` EXIT 0, `guardrails.sh` PASS 6/6.
 - **Build/Lint/Device status**: **`NOT RUN — NO_ANDROID_TOOLCHAIN`** (`java`, `javac`, `gradle`, `adb`, `apksigner`, `aapt` absent).
 - **Archive generated**: `navai_changed_files_20261220.zip` (unique changed/new files preserving exact folder structure).
+
+## 2026-12-21 — Phase 1 (`NAVAI_P1_PLAN`): Home Collapsing Header & Default Browser Row
+- Implemented `HomeCollapsingHeader.kt` + refactored `HomeScreen.kt` (`LazyVerticalGrid` + fixed `contentPadding.top` + sibling `graphicsLayer`-scaled header `<= 52dp`, 0.5 snap, unbounded `isPreview` path preserved).
+- Updated `HomePreview.kt` (`isFavoritesExpanded` key), `BrowserUiState.kt` (`isDefaultBrowser: Boolean? = null`), `SettingsCategoryList.kt`, `AppDialogs.kt`.
+- Added `DefaultBrowserSheetRow` (`PageActionsSheetRows.kt`, `PageActionsSheet.kt`) with screen-level `rememberLauncherForActivityResult` in `JestkApp.kt`.
+- Added EN/RU string `page_actions_set_default_browser` (`706/706` parity). Added `HomeCollapsingHeaderLogicTest.kt`, updated `PageActionsSheetLogicTest.kt` & `DefaultBrowserHelperTest.kt`.
+- Verified: `bash tools/guardrails.sh` (**PASS 6/6**), `room_migration_gate.py` (**VERSION=22**), EN/RU **706/706**, all Phase 1 files ≤ 500 non-blank lines. Gradle/APK/unit test execution/golden PNGs: **`NOT RUN — NO_ANDROID_TOOLCHAIN`**.
+
+## 2026-12-21 — `NAVAI_P1_VERIFY` Independent QA Pass
+- **CRITICAL compile bug caught & fixed (M43)**: `LocalProstoTypography.current.titleMd` does NOT exist in `Type.kt` (real token: `headlineSm`). Fixed `PageTranslateDialog.kt:77`, `ReaderOverlay.kt:157`, `PageActionsSheetRows.kt:235`. Verified `BrowserTab|titleMd|\bFestiveClock\b` → **EMPTY**.
+- **Font-scale hardening**: `HomeCollapsingHeader.kt` switched `workspace_title` `Row` to `heightIn(min = 52.dp)` + `fontSize = 28.sp, lineHeight = 34.sp` + `horizontal = 24.dp` (and added `import androidx.compose.foundation.layout.heightIn`) so `fontScale 1.3/2.0` never clips vertically.
+- **New test**: Added `HomeHeaderStateRestorationTest.kt` (`StateRestorationTester`).
+- **Build / Unit Tests / Visual / Device Checks**: **`NOT RUN — NO_ANDROID_TOOLCHAIN`** (`java`, `javac`, `gradle`, `adb`, `apksigner`, `aapt` absent).
+
+## 2026-12-21 — Phase 2 (`NAVAI_P2_PLAN`): Sheet Auto-Dismiss, Translate Sheet, Reader Appearance, Zoom Banner & Shield Panel
+- Migrated `BrowserUiState` to `sealed class ActiveSheet` (computed compatibility getters kept) + `isReaderSheetVisible` + `isZoomBannerVisible`.
+- Added `ReaderFontFamily`, `WebViewPool.createReaderWebView`/`releaseReaderWebView` (+ `clearAll()`), `SiteZoomStore.resolveForUrl(globalDefaultOverride)`, `SetSiteBlocking(reload = false)`.
+- Built `PageZoomBanner.kt`, `SiteShieldSheet.kt`, `TranslateLanguagePicker.kt`, `AppSheetHosts.kt`; rewrote `PageActionsSheet.kt`, `PageTranslateDialog.kt`, `ReaderOverlay.kt`; cleaned `dismissSheetThen` in `PageActionsBottomToolbar.kt`.
+- Wired `JestkApp.kt` (492 non-blank lines), `AppOverlays.kt`, `PageCoverage.kt`, `WebViewContainerHost.kt`, `PageCoverEffect.kt` (`PageLayer.ZoomBanner`), `BackAction.kt`, `FindInPageHost.kt` (`!isReaderVisible`).
+- Added 17 EN/RU string keys (`723/723` parity, 0 missing keys, 0 Prosto in new strings).
+- Updated tests: `PageCoverTest.kt`, `PageActionsSheetLogicTest.kt`, `ResolveBackPressTest.kt`, `FindInPageBarPreviewTest.kt`, `SiteAllowlistEventsTest.kt`.
+- Caught & fixed M44 (`TabEventHandler.kt:94` leftover `isPageActionsSheetVisible = false`) and M45 (unused imports in `PageTranslateDialog.kt`, brace typo in `FindInPageBarPreviewTest.kt`).
+- Static gates: `bash tools/guardrails.sh` (**PASS 6/6**), `BALANCE_ERRORS: []`, `MISSING_EN/RU: []`, `OVERSIZE: []`, `EN=723/RU=723`, `DB VERSION=22`.
+- Build / Lint / Unit Tests / Golden PNGs / Device checks: **`NOT RUN — NO_ANDROID_TOOLCHAIN`**.
+
+## 2026-12-21 — `NAVAI_P2_VERIFY` Independent QA Pass
+- **4 real defects caught & fixed (M46–M49)**:
+  1. `PageActionsSheetLogicTest.kt`: fixed failing `stepSiteZoom(250, 5) == 250` → `200` (matches `SiteZoomPolicy.MAX_PERCENT = 200`); added transition sequence test across all 6 `ActiveSheet` variants.
+  2. `PageActionsBottomToolbar.kt` + `PageActionsSheet.kt` + `SiteShieldSheet.kt` + `PageTranslateDialog.kt` + `ReaderOverlay.kt`: added `rememberSheetDismisser` single-shot double-click guard.
+  3. `PageTranslateDialog.kt`: wrapped `onTranslate` in `dismissWith` so starting translation closes the sheet (§5).
+  4. `PageZoomBanner.kt`: added `LocalDockBottomChrome.current + 8.dp` bottom clearance when `uiState.isDockShown()` so the live banner never overlaps the Dock.
+- **Hardening**: `SiteZoomEngine.kt` `broadcastSiteZoom` falls back to pooled tab URL if `readerView.url` is momentarily blank.
+- **Verified statically**: `bash tools/guardrails.sh` (**6/6 PASS**), `EN=723 / RU=723 (DIFF=[])`, `BALANCE_ERRORS: []`, `OVERSIZE: []`, `BANNED=EMPTY`, `FLAG_MUTATIONS=EMPTY`, `AppDatabase.VERSION=22`, `BackupData` 26+9=35.
+- **Not run**: Gradle `lintDebug`, `assembleDebug`, `assembleRelease`, `testDebugUnitTest`, golden PNGs, TalkBack/device recording — **`NOT RUN — NO_ANDROID_TOOLCHAIN`**.
+
+---
+
+## 2026-12-21 — `NAVAI_P3_PLAN` Implementation
+- Implemented 3-layer precedence (`exempt -> false` > in-memory `PageDesktopOverrides` > PSL `SiteDesktopMode` > workspace > app default) with DB `VERSION = 22` and `BackupData = 26+9=35` untouched.
+- Fixed UA + Client Hints + viewport (`useWideViewPort` / `loadWithOverviewMode`) + redirect-safe `loadUrl(preRedirectUrl)` + removed `onPageStarted`/`onHostResolved` UA mutation & reload loop.
+- Added `DesktopModeExemptions` (`accounts.google.com`, `myaccount.google.com`, YouTube/Google sign-in paths, banking/UPI/UIDAI via `SensitiveDomainGuard.isSensitiveHost`, remote-config hook) and `USER_AGENT_METADATA` UI feature-gate with honest EN/RU messages.
+- Stopped `PageActionsSheet` and `Workspaces.setTabWebPrefs` from writing global `site_desktop_mode` rules.
+- Removed ONLY Desktop site + Zoom rows (+ summary entries + orphaned `SiteZoomRow` + unused imports) from `TabMenuSiteSettings.kt`.
+- Updated `TabContextMenuSiteActionsTest.kt`, `WorkspaceWebPrefsTest.kt`, `TabCoordinatorWorkspaceTest.kt`, and added `DesktopModePolicyTest.kt`.
+- Static verification: `bash tools/guardrails.sh` **6/6 PASS** (`VERSION=22`), `EN=725 / RU=725`, `MISSING_R_STRING: []`, `STRING_AWARE_BALANCE_ERRORS: []`, `BANNED_HITS: []`, `BackupData` 26+9=35.
+- Not run: Gradle `lintDebug`, `assembleDebug`, `assembleRelease`, `testDebugUnitTest`, golden PNGs, device checks — **`NOT RUN — NO_ANDROID_TOOLCHAIN`**.
+
+---
+
+## 2026-12-21 — `NAVAI_MASTER_VERIFY` (Independent QA Across P1 + P2 + P3, 61 Items)
+- **Toolchain**: `java`, `javac`, `gradle`, `adb`, `aapt`, `apksigner` ALL **`MISSING`** → `BUILD: NOT RUN — NO_ANDROID_TOOLCHAIN`.
+- **Totals**: **61 items** → **PASS: 43** · **FAIL: 2** (Item #10 pre-existing untouched >500/>200 files; Item #30 `autoReader` toggle not implemented) · **NOT RUN: 16** (`NO_ANDROID_TOOLCHAIN` / device / live WebView / network / recording).
+- **1 defect caught & fixed in this round (M52)**:
+  - `app/src/main/java/com/jestk/browser/ui/overlays/PageActionsSheet.kt`: `PageActionsSheet` composable measured **227 lines** (>200-line ceiling). Extracted `rememberTranslateRowText` and `launchReaderExtraction` helpers → **184 lines** (file **416 non-blank lines**, string/comment-aware balance `OK`).
+- **Static gates re-verified after fix**:
+  - `python3 tools/check_invariants.py` → `INV_EXIT=0` (23/23 invariants)
+  - `python3 tools/file_size_ratchet.py` → `RATCHET_EXIT=0`
+  - `bash tools/guardrails.sh` → `GUARD_EXIT=0` (6/6 PASS; `VERSION=22, migrations=15`)
+  - `PageCoverTest` field sync: `BrowserUiState_FIELDS=100, MISSING=[]`
+  - `SettingKeys` vs `BackupData`: `PORTABLE=26, SERVICE=9, TOTAL=35, UNCOVERED=[]`
+  - `AppDatabase.VERSION = 22`, `BackupFileCodec.VERSION = 1`
+  - `grep -rnE '\b(BrowserTab|titleMd|FestiveClock)\b' app/src` → `EMPTY`
+  - `strings.xml`: **EN=733 (725 `<string>` + 8 `<plurals>`) / RU=733 (725 `<string>` + 8 `<plurals>`)**, `ONLY_EN=[]`, `ONLY_RU=[]`
+- **Honest gaps documented**: pre-existing untouched >500-line files (`TabStripDragState.kt` 774, `SearchEngineReorderList.kt` 693) and >200-line composables (`SearchOverlay` 429, `CleanVideoPlayerOverlay` 350, `ReorderableSearchEngineRow` 258, `TabStripDragOverlays` 253, `WorkspacesOverviewScreen` 211); Item #26 inline sheet zoom slider vs live `PageZoomBanner`; Item #30 no `autoReader` toggle; Item #48 tab isolation nuance.
+- **Reports & zip**: wrote `VERIFY_MASTER_REPORT_HINDI.md` and packaged `navai_master_verified_files_20261221.zip`.

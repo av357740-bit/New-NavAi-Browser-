@@ -91,7 +91,7 @@ internal fun SettingsCategoryList(
             WinterThemeButton(onEvent = onEvent)
             Spacer(modifier = Modifier.height(8.dp))
         }
-        if (!uiState.isDefaultBrowser) {
+        if (uiState.isDefaultBrowser == false) {
             SettingsGroup {
                 row {
                     DefaultBrowserSettingTile(

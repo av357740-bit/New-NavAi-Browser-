@@ -49,6 +49,7 @@ import com.jestk.browser.engine.WebViewPool
 import com.jestk.browser.ui.app.AppDialogs
 import com.jestk.browser.ui.app.AppNotificationPills
 import com.jestk.browser.ui.app.AppOverlays
+import com.jestk.browser.ui.app.AppSheetHosts
 import com.jestk.browser.ui.app.DockHost
 import com.jestk.browser.ui.app.DockPromptHost
 import com.jestk.browser.ui.app.FindInPageHost
@@ -77,7 +78,7 @@ import com.jestk.browser.ui.navigation.onPagePress
 import com.jestk.browser.ui.navigation.rememberDockSheetState
 import com.jestk.browser.ui.overlays.AiFormAssistantSheet
 import com.jestk.browser.ui.overlays.FullscreenVideoLayer
-import com.jestk.browser.ui.overlays.PageActionsSheetHost
+import com.jestk.browser.ui.overlays.PageZoomBannerHost
 import com.jestk.browser.ui.overlays.WORKSPACE_CARD_CORNER_RADIUS_DP
 import com.jestk.browser.ui.overlays.WorkspaceSwitcherState
 import com.jestk.browser.ui.overlays.rememberWorkspaceSwitcherState
@@ -283,7 +284,7 @@ private fun JestkAppContent(
                     pagePressCount = { pagePresses },
                     sheet = dockSheet,
                 )
-                AppOverlays(uiState, handleUiEvent, workspaceSwitcher) { dockSheet.expectsWorkspaces }
+                AppOverlays(uiState, webViewPool, handleUiEvent, workspaceSwitcher) { dockSheet.expectsWorkspaces }
             }
 
             FindInPageHost(uiState, handleUiEvent, webViewPool, Modifier.align(Alignment.BottomCenter))
@@ -302,7 +303,7 @@ private fun JestkAppContent(
                 },
             )
 
-            PageActionsSheetHost(
+            AppSheetHosts(
                 uiState = uiState,
                 webViewPool = webViewPool,
                 onEvent = handleUiEvent,
@@ -381,6 +382,12 @@ private fun JestkMainViewport(
         }
 
         CertificateErrorLayer(uiState, handleUiEvent)
+        PageZoomBannerHost(
+            uiState = uiState,
+            webViewPool = webViewPool,
+            onEvent = handleUiEvent,
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
         TabSwitchPageHost(uiState, webViewPool, homeLayer, animatedStatusBarBg, animatedBottomBarBg)
     }
 }

@@ -19,3 +19,14 @@ data class EnableBlockingForSite(val url: String, val workspaceId: String) : Sit
 
 /** Removes one entry; [workspaceId] null is the all-workspaces entry. Used by the settings list. */
 data class RemoveSiteAllowlistEntry(val host: String, val workspaceId: String?) : SiteAllowlistUiEvent
+
+/**
+ * Toggles site blocking from the Shield panel without forcing a page reload so the UI can show
+ * an honest "Reload to apply" button.
+ */
+data class SetSiteBlocking(
+    val url: String,
+    val workspaceId: String,
+    val enableBlocking: Boolean,
+    val allWorkspaces: Boolean = false,
+) : SiteAllowlistUiEvent

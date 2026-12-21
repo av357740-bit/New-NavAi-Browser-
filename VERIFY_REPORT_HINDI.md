@@ -1,35 +1,28 @@
-# NavAI Browser — पूर्ण वेरिफिकेशन रिपोर्ट (NAVAI_2 + NAVAI_4 + §1 Strict Greps)
+# NAVAI Phase 2 (`NAVAI_P2_VERIFY`) — स्वतंत्र QA रिपोर्ट (हिंदी)
 
-> **टूलचेन स्थिति:** **`NOT RUN — NO_ANDROID_TOOLCHAIN`** (`java`, `javac`, `gradle`, `adb`, `apksigner`, `aapt` अनुपस्थित)। कोई झूठा बिल्ड/डिवाइस PASS नहीं लिखा गया है।
+> **Toolchain Status:** **`NOT RUN — NO_ANDROID_TOOLCHAIN`** (`java`, `javac`, `gradle`, `adb`, `apksigner`, `aapt` उपलब्ध नहीं हैं)।
+> कोई भी Gradle build, lint, APK, unit test execution, या device/TalkBack/recording PASS नहीं लिखा गया है।
 
----
+## इस QA पास में पकड़ी गई और ठीक की गई 4 असली ग़लतियाँ (M46–M49)
+1. **M46 (CRITICAL Test Bug):** `PageActionsSheetLogicTest.kt` में `stepSiteZoom(250, 5) == 250` लिखा था जबकि `SiteZoomPolicy.MAX_PERCENT = 200` है। इसे `200` किया गया (`175→200`, `200→200`, `250→200`) और सभी 6 `ActiveSheet` states पर transition mutual-exclusion टेस्ट जोड़ा गया।
+2. **M47 (Double-Click Guard):** `PageActionsSheet`, `PageTranslateSheet`, `SiteShieldSheet`, और `ReaderAppearanceSheet` में तेज़ी से दो बार क्लिक करने पर `after()` दोबारा चल सकता था। अब `PageActionsBottomToolbar.kt` में `rememberSheetDismisser` single-shot guard जोड़कर चारों शीटों में लगाया गया।
+3. **M48 (Translate Auto-Dismiss):** `PageTranslateDialog.kt` में अनुवाद शुरू (`onTranslate`) करने पर शीट बंद नहीं होती थी (§5)। अब `dismissWith { onTranslate(targetLang, true) }` से शीट तुरंत बंद होती है।
+4. **M49 (Zoom Banner Dock Clearance):** `PageZoomBannerHost` के नीचे केवल `navigationBarsPadding()` था, जिससे वह Dock के पीछे छुप सकता था। अब `uiState.isDockShown()` होने पर `LocalDockBottomChrome.current + 8.dp` का clear offset जोड़ा गया है।
+- अतिरिक्त hardening: `SiteZoomEngine.kt` के `broadcastSiteZoom` में `readerView.url` खाली होने पर pooled tab URL का fallback जोड़ा गया।
 
-## 1. §1 की 10 अनिवार्य Grep/Script जाँचें (वास्तविक आउटपुट)
+## 12-अनुभाग QA स्थिति तालिका
 
-| # | नियम | कमांड | वास्तविक नतीजा | स्थिति |
-|---|---|---|---|---|
-| 1 | `BrowserTab` नाम नहीं | `grep -rn "BrowserTab" app/src` | खाली | **PASS** |
-| 2 | `FestiveClock` टाइप नहीं (`FestiveClockState` + `State<Float>`) | `grep -rnE "\bFestiveClock\b" app/src` + `JestkApp.kt:333` | खाली; `JestkApp.kt:333` को `festiveFade: State<Float>` पर फिक्स किया (`import androidx.compose.runtime.State`) | **FIXED & PASS** |
-| 3 | `applyWebPrefs` import मौजूद | `grep -rn "applyWebPrefs" app/src` | `WebViewClientBinder.kt:14` पर `import com.jestk.browser.engine.applyWebPrefs` मौजूद | **PASS** |
-| 4 | API 27+ कॉल पर `Build.VERSION.SDK_INT` गार्ड (`minSdk 26`) | `grep -rnE "backToSafety|SafeBrowsingResponse" app/src` | `JestkWebViewClient.kt:265` पर `if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1)` + `import android.os.Build` | **FIXED & PASS** |
-| 5 | `settings.gradle.kts` में foojay प्लगिन नहीं | `grep -n "foojay" settings.gradle.kts` | खाली | **FIXED & PASS** |
-| 6 | `gradle.properties` मेमोरी व पैरेलल सेटिंग | `grep -nE "daemon\.jvmargs|parallel" gradle.properties` | `org.gradle.parallel=false`, `kotlin.daemon.jvmargs=-Xmx4g` | **PASS** |
-| 7 | `strings.xml` EN/RU बराबर गिनती | `<string name=` count | `EN=705`, `RU=705` (`plurals: 8/8`, `FORMAT_DIFF: []`, `MISSING_R_PLURALS: []`, `R.string.ok` = `android.R.string.ok`) | **PASS** |
-| 8 | दस्तावेज़ों में Prosto शून्य | `grep -ric prosto README.md LICENSE CONTRIBUTING.md SECURITY.md CODE_OF_CONDUCT.md` | सभी 5 में **`0`** | **FIXED & PASS** |
-| 9 | `LICENSE` में कोई OSS लाइसेंस नहीं | `grep -rilE "MIT License|Apache License|GPL" LICENSE` | कोई मिलान नहीं | **PASS** |
-| 10 | फ़ाइल साइज़ रैचेट | `python3 tools/file_size_ratchet.py` | `RATCHET EXIT 0` (सभी फ़ाइलें ≤ 500 non-blank लाइनें) | **PASS** |
-
----
-
-## 2. अतिरिक्त गेट व NAVAI_2 / NAVAI_4 सबूत
-
-- **`bash tools/guardrails.sh`:** **PASS (6/6)** — सभी 23 architectural invariants, `file_size_ratchet.py`, `room_migration_gate.py` (`VERSION=22, migrations=15, schema verified`), AndroidManifest प्रतिबंधित परमिशन चेक, proprietary `LICENSE` चेक, और banned types चेक पास।
-- **`setInitialScale`:** `grep -rn "setInitialScale" app/src` → **खाली (PASS)**।
-- **`translate.googleapis.com` सच (दोनों तरफ जाँच):** कोई लाइव कोड कॉल **नहीं** है; केवल कमेंट (`TranslateEngine.kt:42`) और ad-filter allowlist (`app/src/main/assets/filters/standard/ads/ru-adlist.txt:27001`) में मौजूद।
-- **`bash ./gradlew` सभी 3 workflows में:** `build.yml:43`, `ci.yml:37,40`, `release.yml:37,40` — सभी में `bash ./gradlew` मौजूद; साथ ही `gradle/gradle-daemon-jvm.properties` में `toolchainVersion=17` पिन।
-- **ProGuard `@JavascriptInterface`:** `app/proguard-rules.pro:12–15` में `-keepattributes JavascriptInterface` और `@android.webkit.JavascriptInterface <methods>;` सुरक्षित।
-- **ABI Splits Workflow चयन (नया फिक्स):** `build.yml:59` व `release.yml:65` में `'*universal*.apk'` को प्राथमिकता दी गई है।
-- **Readability.js सत्यापन:** `ReaderEngine.kt:111–124,175` — `isProbablyReaderable` गेट, `document.cloneNode(true)` पर `new Readability(cloned).parse()`, `var module = undefined;`, और `webView.evaluateJavascript(...)` से इंजेक्शन।
-- **Real CSS Page Zoom सत्यापन:** `SiteZoomEngine.kt:211` (`addDocumentStartJavaScript`), `WorkspaceWebPrefs.kt:59–86` (`refreshEffectiveTextZoom` + 200% कैप), `MainActivity.onConfigurationChanged`।
-- **ईमानदार आंशिक मिलान:** पुराने compatibility नाम (`Tab.kt:24 topThemeColor`, `DynamicBarColors.kt` param `topThemeColor`, `FestiveClock.kt` `rememberFestiveClock` / `LocalFestiveClock`) जानबूझकर बने हुए हैं।
-- **यूनिट टेस्ट फ़ाइलें (8 मौजूद, निष्पादन `NOT RUN — NO_ANDROID_TOOLCHAIN`):** `PageCoverTest.kt`, `DockLayoutSettingTest.kt`, `ResolveBackPressTest.kt`, `PageActionsSheetLogicTest.kt`, `SiteZoomLogicTest.kt`, `TranslateLogicTest.kt`, `ReaderLogicTest.kt`, `SiteZoomRoomTest.kt`।
+| # | अनुभाग | स्थिति | सबूत / टिप्पणी |
+|---|---|---|---|
+| 1 | बिल्ड और गार्ड | **PARTIAL (Static PASS / Build NOT RUN)** | `guardrails.sh` **6/6 PASS** (`VERSION=22`), `BackupData` **26+9=35**, `BANNED=EMPTY` (`titleMd`/`BrowserTab`/`FestiveClock`)। Gradle `lintDebug`/`assembleDebug`/`assembleRelease`/`testDebugUnitTest`: **`NOT RUN — NO_ANDROID_TOOLCHAIN`** |
+| 2 | शीट खुद बंद होती है + double-click | **STATIC PASS (Device NOT RUN)** | सभी actions `rememberSheetDismisser` (`hide → wait → !isVisible → onClosed → after` + single-shot double-click guard) से wired। नोट: Phase 2 में Page Zoom row शीट बंद करके लाइव `PageZoomBanner` खोलता है (इनलाइन स्लाइडर की जगह); यदि पुरानी शीट-खुली-रहे अपेक्षा चाहिए हो तो फेज़ 3 में निर्णय लें |
+| 3 | एक समय में एक सतह & Back | **STATIC PASS (Recording NOT RUN)** | `ActiveSheet` sealed class + `BackAction.kt` (`ReaderSheet > Reader > Feedback/Folder/Translate/Shield > ... > PageActionsSheet > ZoomBanner`)। Screen recording: **`NOT RUN — NO_ANDROID_TOOLCHAIN`** |
+| 4 | AI सुरक्षा-गार्ड | **STATIC PASS (Device NOT RUN)** | `isAiCurrentlyWorking` सभी 5 नई सतहों (`PageActionsSheetHost`, `TranslateSheetHost`, `ShieldSheetHost`, `PageZoomBannerHost`, `ReaderOverlay`) पर; `PageCoverage.kt` & `WebViewContainerHost.kt` दोनों में pull-pill block जुड़ा |
+| 5 | Translate | **STATIC PASS (Device NOT RUN)** | Compact half-sheet, अब `onTranslate` भी `dismissWith` से बंद होता है (M48), `Show Original`, Google web fallback, वास्तविक `Never translate site/lang` switches |
+| 6 | Reader | **STATIC PASS (Device NOT RUN)** | Profile-aware `WebViewPool.createReaderWebView` (incognito अलग profile) + `R.id.web_prefs` tag + `readerWebViews` zoom broadcast (blank URL fallback सहित), `!isReaderVisible` in `isFindBarShown()`, failure message strings। **ईमानदार नोट:** इस ऐप में Auto-Reader toggle/feature मौजूद नहीं है (इसलिए नक़ली toggle नहीं जोड़ा गया) |
+| 7 | Page Zoom | **STATIC PASS (Device NOT RUN)** | `PageZoomBannerHost` + `PageLayer.ZoomBanner` (thumbnail से बाहर), `LocalDockBottomChrome` clearance (M49), single-source `SiteZoomStore.resolveForUrl`, `SiteZoomPolicy.MAX_PERCENT = 200` (M46 fixed), no pill auto-dismiss timeout |
+| 8 | शील्ड | **STATIC PASS (Device NOT RUN)** | `SetSiteBlocking(reload = false)` + non-forced `"Reload to apply"`, first-frame `isSiteAllowlisted`, total blocked stats स्पष्ट रूप से Home Privacy Card से मेल खाते हुए |
+| 9 | पहुँच-योग्यता और रूप | **STATIC PASS (TalkBack NOT RUN)** | `paneTitle` चारों `ModalBottomSheet` roots पर (`page_actions_sheet`, `translate_sheet`, `site_shield_sheet`, `reader_appearance_sheet`), ≥48dp targets, zero extra borders/shadows। TalkBack / fontScale 2.0 device check: **`NOT RUN — NO_ANDROID_TOOLCHAIN`** |
+| 10 | टेस्ट | **STATIC PASS (Execution NOT RUN)** | `PageActionsSheetLogicTest` (M46 fixed + transition mutual-exclusion), `ResolveBackPressTest`, `PageCoverTest`, `FindInPageBarPreviewTest`, `SiteAllowlistEventsTest` — कोई टेस्ट हटाया नहीं। **नोट:** Compose UI `waitUntil { ...isEmpty() }` व hand-off integration test अभी जुड़े नहीं हैं क्योंकि Android/Robolectric toolchain उपलब्ध नहीं है |
+| 11 | कुछ और न टूटे | **STATIC PASS (Device NOT RUN)** | `EN=723 / RU=723 (DIFF=[])`, `FLAG_MUTATIONS=EMPTY`, Phase 1 header/bookmark/Default browser row और DB `VERSION=22` सुरक्षित |
+| 12 | रिपोर्ट और Zip | **DONE** | `VERIFY_REPORT_HINDI.md`, `MEMORY.md`, `MISTAKES.md` (M46–M49), `WORKLOG.md`, `navai_p2_verified_files_20261221.zip` |

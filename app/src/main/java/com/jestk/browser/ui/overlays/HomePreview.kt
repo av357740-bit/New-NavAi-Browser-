@@ -66,6 +66,7 @@ fun HomePreview(
         uiState.blockedAdsCount,
         uiState.blockedTrackersCount,
         uiState.workspaces,
+        uiState.isFavoritesExpanded,
     ) { uiState.homePreviewState(workspaceId) }
 
     BoxWithConstraints(

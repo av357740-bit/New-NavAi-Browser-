@@ -315,4 +315,20 @@ class SiteAllowlistEventsTest {
 
         assertThat(entries()).containsExactly("other.test" to Workspace.DEFAULT_WORK_ID)
     }
+
+    @Test
+    fun setSiteBlockingUpdatesWithoutForcingReload() = runTest(dispatcher) {
+        openTabs(tab("a", "https://www.news.example.com/story"))
+        val handler = handler()
+
+        handler.handle(SetSiteBlocking("https://www.news.example.com/story", Workspace.DEFAULT_WORK_ID, enableBlocking = false))
+        settle { snapshot.isAllowlisted("https://example.com/", Workspace.DEFAULT_WORK_ID) }
+        assertThat(entries()).containsExactly("example.com" to Workspace.DEFAULT_WORK_ID)
+        assertThat(commands).isEmpty()
+
+        handler.handle(SetSiteBlocking("https://www.news.example.com/story", Workspace.DEFAULT_WORK_ID, enableBlocking = true))
+        settle { !snapshot.isAllowlisted("https://example.com/", Workspace.DEFAULT_WORK_ID) }
+        assertThat(entries()).isEmpty()
+        assertThat(commands).isEmpty()
+    }
 }

@@ -89,16 +89,16 @@ object SensitiveDomainGuard {
 
         val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return true
         val host = uri.host?.lowercase() ?: return true
+        return isSensitiveHost(host)
+    }
 
-        // 1. Direct domain match or subdomain match
+    /** Pure host-level check (safe for JVM unit tests without android.net.Uri). */
+    fun isSensitiveHost(rawHost: String): Boolean {
+        val host = rawHost.trim().trimEnd('.').lowercase()
+        if (host.isEmpty()) return false
         if (isDomainBlocked(host)) return true
-
-        // 2. Sensitive keywords in host
         if (SENSITIVE_KEYWORDS.any { host.contains(it) }) return true
-
-        // 3. User custom blocked domains
         if (customBlockedDomains.any { host == it || host.endsWith(".$it") }) return true
-
         return false
     }
 

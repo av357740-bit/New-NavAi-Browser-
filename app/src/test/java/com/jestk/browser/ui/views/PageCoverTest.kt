@@ -75,6 +75,7 @@ class PageCoverTest {
         PageLayer.DomainGroupChip -> page.copy(
             domainGroupSuggestion = DomainGroupSuggestion("work", "example.com", "Example", listOf("tab")),
         )
+        PageLayer.ZoomBanner -> page.copy(isZoomBannerVisible = true)
     }
 
     @Test
@@ -136,13 +137,13 @@ class PageCoverTest {
             downloadProgressMap settings isBottomBarVisible activeThemeColor activeBottomThemeColor
             isMenuExpanded isVideoPlaying playingTabIds isFullscreenCustomView isPageFullscreen isPullPillVisible fullscreenCustomView fullscreenRequestedOrientation
             linkContextMenuUrl selectedImageUrl imageContextMenuLinkUrl contextMenuAnchor isDefaultBrowser
-            isFeedbackCardVisible isFeedbackSheetVisible isTutorialVisible isFolderSheetVisible folderSheetTargetTabId
+            isFeedbackCardVisible activeSheet isTutorialVisible isReaderSheetVisible isZoomBannerVisible folderSheetTargetTabId
             folderSheetEditingFolderId showAddFavoritePrompt showClearHistoryPrompt searchEngines
             showAddEditSearchEnginePrompt editingSearchEngine isSearchEngineSwitcherEditExpanded blockedAdsCount
             blockedTrackersCount cleanPlayerVideoId cleanPlayerOriginalUrl cleanPlayerStartSeconds insecureHttpPrompt
             blockedAdNavigation allowedAdNavigationUrls documentAllowedHostsByTab certificateErrorsByTab popupBlocked
             allowedInsecureHosts siteAllowlist contentBlocking siteBlockingPromptHost siteBlockingPromptWorkspaceId userScripts
-            backupStatus isPageActionsSheetVisible settingsInitialCategory tabTranslationStates readerOverlayState
+            backupStatus settingsInitialCategory tabTranslationStates readerOverlayState
         """.trim().split(Regex("\\s+"))
         val fields = BrowserUiState::class.java.declaredFields
             .filterNot { Modifier.isStatic(it.modifiers) }

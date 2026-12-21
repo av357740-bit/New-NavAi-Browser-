@@ -8,6 +8,11 @@ enum class ReaderTheme {
     DARK,
 }
 
+enum class ReaderFontFamily {
+    SANS_SERIF,
+    SERIF,
+}
+
 enum class ReaderFailureReason {
     UNAVAILABLE_PAGE,
     PDF_UNSUPPORTED,
@@ -43,6 +48,7 @@ data class ReaderOverlayState(
     val contentHtml: String,
     val theme: ReaderTheme,
     val fontPercent: Int,
+    val fontFamily: ReaderFontFamily = ReaderFontFamily.SERIF,
     val isForumMainOnly: Boolean = false,
 )
 

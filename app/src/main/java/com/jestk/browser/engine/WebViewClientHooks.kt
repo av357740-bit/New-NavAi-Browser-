@@ -41,4 +41,6 @@ data class WebViewClientHooks(
     /** A main-frame app link loaded nothing; [page] is what the WebView still shows, if anything. */
     val onAppLinkCancelled: ((tabId: String, page: PageUnderneath?) -> Unit)? = null,
     val onHostResolved: ((tabId: String, host: String) -> Unit)? = null,
+    /** Runs in shouldOverrideUrlLoading before a main-frame web navigation is fetched (never calls reload). */
+    val onBeforeMainFrameNavigation: ((tabId: String, url: String, isRedirect: Boolean) -> Unit)? = null,
 )

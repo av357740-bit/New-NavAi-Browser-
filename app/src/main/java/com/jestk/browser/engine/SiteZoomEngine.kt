@@ -76,12 +76,16 @@ class SiteZoomStore {
         _incognitoFlow.value = next
     }
 
-    fun resolveForUrl(urlOrHost: String?, isIncognito: Boolean): Int =
+    fun resolveForUrl(
+        urlOrHost: String?,
+        isIncognito: Boolean,
+        globalDefaultOverride: Int? = null,
+    ): Int =
         SiteZoomPolicy.resolvePercent(
             urlOrHost = urlOrHost,
             persistedMap = persisted.get(),
             incognitoMap = incognito.get(),
-            globalDefault = defaultZoom.get(),
+            globalDefault = globalDefaultOverride ?: defaultZoom.get(),
             isIncognito = isIncognito,
         )
 
@@ -269,9 +273,8 @@ internal fun onZoomPageCommitVisible(
 }
 
 /**
- * Re-registers document-start CSS zoom maps and updates all live WebViews immediately.
- * Active tabs update right away; background tabs currently mid-load also hold a pendingZoom
- * that applies on onPageCommitVisible. Also re-applies the combined 200% textZoom cap.
+ * Re-registers document-start CSS zoom maps and updates all live WebViews immediately
+ * (including active Reader WebViews registered in [WebViewPool.readerWebViews]).
  */
 fun WebViewPool.broadcastSiteZoom(
     activeTabId: String?,
@@ -290,5 +293,12 @@ fun WebViewPool.broadcastSiteZoom(
         } else {
             store.setPendingZoom(tabId, zoomPct)
         }
+    }
+    readerWebViews.forEach { (tabId, readerView) ->
+        val isIncognito = IncognitoProfile.isIncognito(tabProfiles[tabId])
+        val readerUrl = readerView.url?.takeIf { it.isNotBlank() && it != "about:blank" }
+            ?: pool[tabId]?.let { (it as? NestedWebView)?.loadedUrl ?: it.url }
+        val zoomPct = store.resolveForUrl(readerUrl, isIncognito)
+        refreshEffectiveTextZoom(readerView, zoomPct)
     }
 }

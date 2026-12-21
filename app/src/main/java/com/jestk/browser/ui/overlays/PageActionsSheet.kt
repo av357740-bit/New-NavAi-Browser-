@@ -28,11 +28,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,16 +44,16 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jestk.browser.R
 import com.jestk.browser.ai.AiConnectorStore
 import com.jestk.browser.ai.AiRunPauseController
-import com.jestk.browser.domain.model.SiteZoomPolicy
+import com.jestk.browser.engine.DesktopModeExemptions
+import com.jestk.browser.engine.NestedWebView
+import com.jestk.browser.engine.PageDesktopOverrides
+import com.jestk.browser.engine.desktopReloadTargetUrl
 import com.jestk.browser.engine.SiteZoomStore
-import com.jestk.browser.engine.SiteZoomSync
 import com.jestk.browser.engine.WebViewPool
-import com.jestk.browser.engine.broadcastSiteZoom
 import com.jestk.browser.engine.reader.ReaderOverlayState
 import com.jestk.browser.engine.reader.ReaderResult
 import com.jestk.browser.engine.translate.TabTranslationState
 import com.jestk.browser.engine.translate.TranslateLanguages
-import com.jestk.browser.engine.translate.TranslatePolicy
 import com.jestk.browser.engine.webPrefsFor
 import com.jestk.browser.ui.navigation.resolveTabDisplayInfo
 import com.jestk.browser.ui.navigation.shareWebpageUrl
@@ -65,25 +61,22 @@ import com.jestk.browser.ui.screens.SettingsCategory
 import com.jestk.browser.ui.viewmodel.AddToHomeScreen
 import com.jestk.browser.ui.viewmodel.BrowserUiEvent
 import com.jestk.browser.ui.viewmodel.BrowserUiState
-import com.jestk.browser.ui.viewmodel.EnableBlockingForSite
 import com.jestk.browser.ui.viewmodel.GoBackInTab
-import com.jestk.browser.ui.viewmodel.OpenDisableBlockingPrompt
 import com.jestk.browser.ui.viewmodel.OpenFindInPage
 import com.jestk.browser.ui.viewmodel.OpenHistory
 import com.jestk.browser.ui.viewmodel.OpenReaderOverlay
 import com.jestk.browser.ui.viewmodel.OpenSettingsCategory
+import com.jestk.browser.ui.viewmodel.OpenShieldSheet
+import com.jestk.browser.ui.viewmodel.OpenTranslateSheet
+import com.jestk.browser.ui.viewmodel.OpenZoomBanner
 import com.jestk.browser.ui.viewmodel.ReloadTab
-import com.jestk.browser.ui.viewmodel.SetDomainDesktopMode
 import com.jestk.browser.ui.viewmodel.SetTabWebPrefs
-import com.jestk.browser.ui.viewmodel.SetTranslateTargetLang
 import com.jestk.browser.ui.viewmodel.ToggleTabFavorite
-import com.jestk.browser.ui.viewmodel.ToggleTranslateNeverLang
-import com.jestk.browser.ui.viewmodel.ToggleTranslateNeverSite
-import com.jestk.browser.ui.viewmodel.UpdateTabTranslationState
 import com.jestk.browser.ui.viewmodel.favoritablePageUrl
 import com.jestk.browser.ui.viewmodel.favoriteOf
 import com.jestk.browser.ui.viewmodel.isSiteAllowlisted
 import com.jestk.browser.ui.viewmodel.webPageUrl
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 /**
@@ -94,6 +87,8 @@ import kotlinx.coroutines.launch
 internal fun PageActionsSheetHost(
     uiState: BrowserUiState,
     webViewPool: WebViewPool,
+    sheetScope: CoroutineScope,
+    onSetDefaultBrowser: () -> Unit,
     onEvent: (BrowserUiEvent) -> Unit,
 ) {
     val sessionState by AiConnectorStore.sessionState.collectAsStateWithLifecycle()
@@ -111,6 +106,8 @@ internal fun PageActionsSheetHost(
     PageActionsSheet(
         uiState = uiState,
         webViewPool = webViewPool,
+        sheetScope = sheetScope,
+        onSetDefaultBrowser = onSetDefaultBrowser,
         onEvent = onEvent,
     )
 }
@@ -120,54 +117,62 @@ internal fun PageActionsSheetHost(
 internal fun PageActionsSheet(
     uiState: BrowserUiState,
     webViewPool: WebViewPool,
+    sheetScope: CoroutineScope,
+    onSetDefaultBrowser: () -> Unit,
     onEvent: (BrowserUiEvent) -> Unit,
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val isAiEnabled by AiConnectorStore.isAiEnabled.collectAsStateWithLifecycle()
     val favoritesFocusRequester = remember { FocusRequester() }
-    var zoomExpanded by remember { mutableStateOf(false) }
-    var showTranslateDialog by remember { mutableStateOf(false) }
-    var secondaryReady by remember { mutableStateOf(false) }
 
     val activeTab = uiState.activeTab
     val webUrl = activeTab?.let { uiState.webPageUrl(it) }
-    val normalizedHost = SiteZoomPolicy.normalizeHost(webUrl)
+    val desktopUrl =
+        activeTab?.let { (webViewPool.getWebView(it.id) as? NestedWebView)?.desktopReloadTargetUrl() }
+            ?: webUrl
     val isHttpPage = webUrl != null
     val isIncognito = activeTab?.isIncognito == true
     val canFavorite = activeTab != null && uiState.favoritablePageUrl(activeTab) != null
     val isFavorite = activeTab != null && canFavorite && uiState.favoriteOf(activeTab) != null
-    val webPrefs = activeTab?.let { webPrefsFor(it, uiState.workspaces, it.workspaceId) }
+    val desktopOverrideVersion by PageDesktopOverrides.version.collectAsStateWithLifecycle()
+    val effectiveTab =
+        if (activeTab != null && desktopUrl != null && desktopUrl != activeTab.url) activeTab.copy(url = desktopUrl) else activeTab
+    val webPrefs =
+        if (desktopOverrideVersion >= 0) {
+            effectiveTab?.let { webPrefsFor(it, uiState.workspaces, it.workspaceId) }
+        } else {
+            null
+        }
+    val isDesktopExempt = isHttpPage && DesktopModeExemptions.isExempt(desktopUrl)
+    val isDesktopSupported = remember(webViewPool) { webViewPool.isUserAgentMetadataSupported() }
+    val desktopEnabled = isHttpPage && isDesktopSupported && !isDesktopExempt
+    val desktopSubtitle =
+        when {
+            !isHttpPage -> null
+            isDesktopExempt -> stringResource(R.string.page_actions_desktop_exempt)
+            !isDesktopSupported -> stringResource(R.string.page_actions_desktop_unsupported)
+            else -> null
+        }
 
     val persistedZooms by SiteZoomStore.shared.persistedFlow.collectAsStateWithLifecycle()
     val incognitoZooms by SiteZoomStore.shared.incognitoFlow.collectAsStateWithLifecycle()
-    val resolvedPageZoom = SiteZoomPolicy.resolvePercent(
-        urlOrHost = webUrl,
-        persistedMap = persistedZooms,
-        incognitoMap = incognitoZooms,
-        globalDefault = uiState.settings.defaultPageZoomPercent,
-        isIncognito = isIncognito,
+    val resolvedPageZoom = remember(webUrl, persistedZooms, incognitoZooms, uiState.settings.defaultPageZoomPercent, isIncognito) {
+        SiteZoomStore.shared.resolveForUrl(
+            urlOrHost = webUrl,
+            isIncognito = isIncognito,
+            globalDefaultOverride = uiState.settings.defaultPageZoomPercent,
+        )
+    }
+
+    val (translateLabel, translateSubtitle) = rememberTranslateRowText(
+        tabTxState = activeTab?.let { uiState.tabTranslationStates[it.id] } ?: TabTranslationState.Idle,
+        targetLang = uiState.settings.translateTargetLang,
     )
-    var localPageZoom by remember(activeTab?.id, webUrl, resolvedPageZoom) { mutableIntStateOf(resolvedPageZoom) }
 
-    val tabTxState = activeTab?.let { uiState.tabTranslationStates[it.id] } ?: TabTranslationState.Idle
-    val targetLang = uiState.settings.translateTargetLang
-    val targetLangName = TranslateLanguages.displayName(targetLang)
-    val translateLabel = when (tabTxState) {
-        is TabTranslationState.Translated -> stringResource(R.string.translate_show_original)
-        is TabTranslationState.Downloading -> stringResource(R.string.translate_downloading_short, targetLangName)
-        is TabTranslationState.Translating -> stringResource(R.string.translate_translating_short, targetLangName)
-        else -> stringResource(R.string.page_actions_translate_to, targetLangName)
-    }
-    val translateSubtitle = when (tabTxState) {
-        is TabTranslationState.Translated -> stringResource(R.string.translate_badge_translated, TranslateLanguages.displayName(tabTxState.targetLang))
-        is TabTranslationState.Failed -> stringResource(R.string.translate_badge_failed)
-        else -> null
-    }
-
+    // Immediate first-frame shield state (no delayed flip).
     val isSiteAllowlisted =
-        if (secondaryReady && activeTab != null && webUrl != null) {
+        if (activeTab != null && webUrl != null) {
             uiState.isSiteAllowlisted(webUrl, activeTab.workspaceId)
         } else {
             false
@@ -185,69 +190,14 @@ internal fun PageActionsSheet(
     val paneTitleText = stringResource(R.string.page_actions_sheet_pane_title)
 
     LaunchedEffect(Unit) {
-        secondaryReady = true
         runCatching { favoritesFocusRequester.requestFocus() }
     }
 
-    val dismissWith: (() -> Unit) -> Unit = { after ->
-        scope.launch {
-            runCatching { sheetState.hide() }
-            onEvent(BrowserUiEvent.ClosePageActionsSheet)
-            after()
-        }
-    }
-
-    val runTranslate: (String, Boolean) -> Unit = { langCode, allowDownload ->
-        val tabId = activeTab?.id
-        val page = webUrl
-        val wv = tabId?.let { webViewPool.getWebView(it) }
-        if (tabId != null && page != null && wv != null) {
-            PageActionsEngines.ioScope().launch {
-                PageActionsEngines.translate(context).translateWebView(
-                    webView = wv,
-                    pageUrl = page,
-                    targetLang = langCode,
-                    allowModelDownload = allowDownload,
-                    isReaderActive = uiState.isReaderVisible,
-                    onState = { st -> onEvent(UpdateTabTranslationState(tabId, st)) },
-                )
-            }
-        }
-    }
-
-    if (showTranslateDialog) {
-        PageTranslateDialog(
-            siteHost = normalizedHost,
-            targetLang = targetLang,
-            tabState = tabTxState,
-            neverSites = uiState.settings.translateNeverSites,
-            neverLangs = uiState.settings.translateNeverLangs,
-            onSelectTargetLang = { onEvent(SetTranslateTargetLang(it)) },
-            onTranslate = runTranslate,
-            onShowOriginal = {
-                val tabId = activeTab?.id
-                val wv = tabId?.let { webViewPool.getWebView(it) }
-                if (tabId != null && wv != null) {
-                    PageActionsEngines.ioScope().launch {
-                        PageActionsEngines.translate(context).restoreOriginal(wv)
-                        onEvent(UpdateTabTranslationState(tabId, TabTranslationState.Idle))
-                    }
-                }
-                showTranslateDialog = false
-            },
-            onOpenInGoogleTranslate = { langCode ->
-                val page = webUrl
-                showTranslateDialog = false
-                if (page != null) {
-                    val fallback = TranslatePolicy.buildGoogleTranslateFallbackUrl(page, langCode)
-                    dismissWith { onEvent(BrowserUiEvent.LoadUrl(fallback)) }
-                }
-            },
-            onToggleNeverSite = { host, never -> onEvent(ToggleTranslateNeverSite(host, never)) },
-            onToggleNeverLang = { lang, never -> onEvent(ToggleTranslateNeverLang(lang, never)) },
-            onDismiss = { showTranslateDialog = false },
-        )
-    }
+    val dismissWith = rememberSheetDismisser(
+        scope = sheetScope,
+        sheetState = sheetState,
+        onClosed = { onEvent(BrowserUiEvent.ClosePageActionsSheet) },
+    )
 
     ModalBottomSheet(
         onDismissRequest = { onEvent(BrowserUiEvent.ClosePageActionsSheet) },
@@ -280,94 +230,37 @@ internal fun PageActionsSheet(
                     isIncognito = isIncognito,
                     isSiteAllowlisted = isSiteAllowlisted,
                     desktopUa = webPrefs?.desktopUa == true,
-                    pageZoom = localPageZoom,
+                    desktopEnabled = desktopEnabled,
+                    desktopSubtitle = desktopSubtitle,
+                    pageZoom = resolvedPageZoom,
                     textZoom = webPrefs?.textZoom ?: PAGE_ZOOM_DEFAULT,
                     translateLabel = translateLabel,
                     translateSubtitle = translateSubtitle,
-                    zoomExpanded = zoomExpanded,
+                    showDefaultBrowserRow = shouldShowDefaultBrowserRow(uiState.isDefaultBrowser),
                     favoritesFocusRequester = favoritesFocusRequester,
                     onFavorites = { dismissWith { onEvent(BrowserUiEvent.OpenFavorites) } },
                     onHistory = { dismissWith { onEvent(OpenHistory) } },
                     onDownloads = { dismissWith { onEvent(BrowserUiEvent.OpenDownloads) } },
                     onWorkspaces = { dismissWith { onEvent(BrowserUiEvent.OpenWorkspacesOverview) } },
+                    onSetDefaultBrowser = { dismissWith { onSetDefaultBrowser() } },
                     onSettings = { dismissWith { onEvent(BrowserUiEvent.OpenSettings) } },
-                    onToggleShield = {
-                        if (activeTab != null && webUrl != null) {
-                            onEvent(
-                                if (isSiteAllowlisted) EnableBlockingForSite(webUrl, activeTab.workspaceId)
-                                else OpenDisableBlockingPrompt(webUrl, activeTab.workspaceId),
-                            )
-                        }
-                    },
-                    onShare = { if (webUrl != null) shareWebpageUrl(context, webUrl) },
-                    onTranslateClick = { showTranslateDialog = true },
+                    onToggleShield = { if (activeTab != null && webUrl != null) dismissWith { onEvent(OpenShieldSheet) } },
+                    onShare = { if (webUrl != null) dismissWith { shareWebpageUrl(context, webUrl) } },
+                    onTranslateClick = { dismissWith { onEvent(OpenTranslateSheet) } },
                     onTranslateGear = { dismissWith { onEvent(OpenSettingsCategory(SettingsCategory.TRANSLATE)) } },
                     onReaderClick = {
-                        val tabId = activeTab?.id
-                        val page = webUrl
-                        val wv = tabId?.let { webViewPool.getWebView(it) }
-                        if (tabId != null && page != null && wv != null) {
-                            PageActionsEngines.ioScope().launch {
-                                when (val result = PageActionsEngines.reader(context).extractArticle(wv, page)) {
-                                    is ReaderResult.Success -> {
-                                        val art = result.article
-                                        dismissWith {
-                                            onEvent(
-                                                OpenReaderOverlay(
-                                                    ReaderOverlayState(
-                                                        tabId = tabId,
-                                                        pageUrl = art.pageUrl,
-                                                        title = art.title,
-                                                        byline = art.byline,
-                                                        siteName = art.siteName,
-                                                        contentHtml = art.contentHtml,
-                                                        theme = uiState.settings.readerTheme,
-                                                        fontPercent = uiState.settings.readerFontPercent,
-                                                        isForumMainOnly = art.isForumMainOnly,
-                                                    ),
-                                                ),
-                                            )
-                                        }
-                                    }
-                                    is ReaderResult.Failure -> {
-                                        Toast.makeText(context, context.getString(readerFailureMessageRes(result.reason)), Toast.LENGTH_LONG).show()
-                                    }
-                                }
-                            }
-                        } else {
-                            Toast.makeText(context, context.getString(R.string.reader_error_unavailable), Toast.LENGTH_SHORT).show()
+                        dismissWith {
+                            launchReaderExtraction(context, activeTab?.id, webUrl, webViewPool, uiState.settings, onEvent)
                         }
                     },
                     onReaderGear = { dismissWith { onEvent(OpenSettingsCategory(SettingsCategory.READER)) } },
-                    onToggleZoomExpanded = { zoomExpanded = !zoomExpanded },
-                    onPageZoomChange = { newZoom ->
-                        val snapped = SiteZoomPolicy.snapToStep(newZoom)
-                        localPageZoom = snapped
-                        val hostKey = normalizedHost
-                        if (isIncognito) {
-                            SiteZoomStore.shared.setIncognitoZoom(hostKey ?: webUrl, snapped)
-                        } else if (hostKey != null) {
-                            PageActionsEngines.ioScope().launch {
-                                if (snapped == SiteZoomPolicy.DEFAULT_PERCENT) SiteZoomSync.removeHostZoom(hostKey)
-                                else SiteZoomSync.setHostZoom(hostKey, snapped)
-                            }
-                        } else {
-                            SiteZoomStore.shared.setGlobalDefault(snapped)
-                        }
-                        webViewPool.broadcastSiteZoom(activeTab?.id)
-                    },
-                    onTextZoomChange = { newZoom ->
-                        if (activeTab != null && webPrefs != null) {
-                            onEvent(SetTabWebPrefs(activeTab.id, webPrefs.copy(textZoom = clampTextZoom(newZoom))))
-                        }
-                    },
+                    onOpenZoomBanner = { dismissWith { onEvent(OpenZoomBanner) } },
                     onFindOnPage = { if (activeTab != null) dismissWith { onEvent(OpenFindInPage(activeTab.id)) } },
                     onToggleDesktopUa = {
-                        if (activeTab != null && webPrefs != null) {
+                        if (activeTab != null && webPrefs != null && desktopEnabled) {
                             val nextDesktop = !webPrefs.desktopUa
-                            onEvent(SetTabWebPrefs(activeTab.id, webPrefs.copy(desktopUa = nextDesktop)))
-                            if (!isIncognito && !normalizedHost.isNullOrEmpty()) {
-                                onEvent(SetDomainDesktopMode(normalizedHost, nextDesktop))
+                            dismissWith {
+                                onEvent(SetTabWebPrefs(activeTab.id, webPrefs.copy(desktopUa = nextDesktop)))
                             }
                         }
                     },
@@ -379,7 +272,6 @@ internal fun PageActionsSheet(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(24.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                    tonalElevation = 1.dp,
                 ) {
                     PageActionsBottomToolbar(
                         canGoBack = uiState.canGoBack && activeTab != null,
@@ -390,12 +282,14 @@ internal fun PageActionsSheet(
                         isLoading = uiState.isLoading,
                         isHttpPage = isHttpPage,
                         onBack = { if (activeTab != null) dismissWith { onEvent(GoBackInTab(activeTab.id)) } },
-                        onToggleFavorite = { if (activeTab != null) onEvent(ToggleTabFavorite(activeTab.id)) },
+                        onToggleFavorite = { if (activeTab != null) dismissWith { onEvent(ToggleTabFavorite(activeTab.id)) } },
                         onExitApp = { dismissWith { onEvent(BrowserUiEvent.RequestExitApp) } },
                         onOpenAi = { dismissWith { AiConnectorStore.openSheet() } },
                         onRefreshOrStop = {
                             if (activeTab != null) {
-                                onEvent(if (uiState.isLoading) BrowserUiEvent.StopLoading else ReloadTab(activeTab.id))
+                                dismissWith {
+                                    onEvent(if (uiState.isLoading) BrowserUiEvent.StopLoading else ReloadTab(activeTab.id))
+                                }
                             }
                         },
                     )
@@ -412,16 +306,19 @@ private fun PageActionsSheetBody(
     isIncognito: Boolean,
     isSiteAllowlisted: Boolean,
     desktopUa: Boolean,
+    desktopEnabled: Boolean,
+    desktopSubtitle: String?,
     pageZoom: Int,
     textZoom: Int,
     translateLabel: String,
     translateSubtitle: String?,
-    zoomExpanded: Boolean,
+    showDefaultBrowserRow: Boolean,
     favoritesFocusRequester: FocusRequester,
     onFavorites: () -> Unit,
     onHistory: () -> Unit,
     onDownloads: () -> Unit,
     onWorkspaces: () -> Unit,
+    onSetDefaultBrowser: () -> Unit,
     onSettings: () -> Unit,
     onToggleShield: () -> Unit,
     onShare: () -> Unit,
@@ -429,9 +326,7 @@ private fun PageActionsSheetBody(
     onTranslateGear: () -> Unit,
     onReaderClick: () -> Unit,
     onReaderGear: () -> Unit,
-    onToggleZoomExpanded: () -> Unit,
-    onPageZoomChange: (Int) -> Unit,
-    onTextZoomChange: (Int) -> Unit,
+    onOpenZoomBanner: () -> Unit,
     onFindOnPage: () -> Unit,
     onToggleDesktopUa: () -> Unit,
     onAddToHomeScreen: () -> Unit,
@@ -441,13 +336,12 @@ private fun PageActionsSheetBody(
         modifier = modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        PageActionsTopCard(favoritesFocusRequester, onFavorites, onHistory, onDownloads, onWorkspaces, onSettings)
+        PageActionsTopCard(showDefaultBrowserRow, favoritesFocusRequester, onFavorites, onHistory, onDownloads, onWorkspaces, onSetDefaultBrowser, onSettings)
 
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLowest,
-            tonalElevation = 1.dp,
         ) {
             Column(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
                 PageActionsSiteRow(siteLabel, isHttpPage, isSiteAllowlisted, onToggleShield, onShare)
@@ -455,14 +349,16 @@ private fun PageActionsSheetBody(
                     isHttpPage = isHttpPage,
                     isIncognito = isIncognito,
                     desktopUa = desktopUa,
+                    desktopEnabled = desktopEnabled,
+                    desktopSubtitle = desktopSubtitle,
                     pageZoom = pageZoom,
                     textZoom = textZoom,
                     translateLabel = translateLabel,
                     translateSubtitle = translateSubtitle,
-                    zoomExpanded = zoomExpanded,
-                    onToggleZoomExpanded = onToggleZoomExpanded,
-                    onPageZoomChange = onPageZoomChange,
-                    onTextZoomChange = onTextZoomChange,
+                    zoomExpanded = false,
+                    onToggleZoomExpanded = onOpenZoomBanner,
+                    onPageZoomChange = {},
+                    onTextZoomChange = {},
                     onTranslateClick = onTranslateClick,
                     onTranslateGear = onTranslateGear,
                     onReaderClick = onReaderClick,
@@ -474,5 +370,65 @@ private fun PageActionsSheetBody(
             }
         }
         Spacer(modifier = Modifier.height(2.dp))
+    }
+}
+
+@Composable
+private fun rememberTranslateRowText(
+    tabTxState: TabTranslationState,
+    targetLang: String,
+): Pair<String, String?> {
+    val targetLangName = TranslateLanguages.displayName(targetLang)
+    val label = when (tabTxState) {
+        is TabTranslationState.Translated -> stringResource(R.string.translate_show_original)
+        is TabTranslationState.Downloading -> stringResource(R.string.translate_downloading_short, targetLangName)
+        is TabTranslationState.Translating -> stringResource(R.string.translate_translating_short, targetLangName)
+        else -> stringResource(R.string.page_actions_translate_to, targetLangName)
+    }
+    val subtitle = when (tabTxState) {
+        is TabTranslationState.Translated -> stringResource(R.string.translate_badge_translated, TranslateLanguages.displayName(tabTxState.targetLang))
+        is TabTranslationState.Failed -> stringResource(R.string.translate_badge_failed)
+        else -> null
+    }
+    return label to subtitle
+}
+
+private fun launchReaderExtraction(
+    context: android.content.Context,
+    tabId: String?,
+    pageUrl: String?,
+    webViewPool: WebViewPool,
+    settings: com.jestk.browser.domain.model.BrowserSettings,
+    onEvent: (BrowserUiEvent) -> Unit,
+) {
+    val wv = tabId?.let { webViewPool.getWebView(it) }
+    if (tabId == null || pageUrl == null || wv == null) {
+        Toast.makeText(context, context.getString(R.string.reader_error_unavailable), Toast.LENGTH_SHORT).show()
+        return
+    }
+    PageActionsEngines.ioScope().launch {
+        when (val result = PageActionsEngines.reader(context).extractArticle(wv, pageUrl)) {
+            is ReaderResult.Success -> {
+                val art = result.article
+                onEvent(
+                    OpenReaderOverlay(
+                        ReaderOverlayState(
+                            tabId = tabId,
+                            pageUrl = art.pageUrl,
+                            title = art.title,
+                            byline = art.byline,
+                            siteName = art.siteName,
+                            contentHtml = art.contentHtml,
+                            theme = settings.readerTheme,
+                            fontPercent = settings.readerFontPercent,
+                            isForumMainOnly = art.isForumMainOnly,
+                        ),
+                    ),
+                )
+            }
+            is ReaderResult.Failure -> {
+                Toast.makeText(context, context.getString(readerFailureMessageRes(result.reason)), Toast.LENGTH_LONG).show()
+            }
+        }
     }
 }
