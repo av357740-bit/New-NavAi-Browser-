@@ -160,29 +160,47 @@ object DomBridgeController {
         }
 
         scrollAndMeasure(webView, selector, label) { target ->
-            if (target == null || !target.isVisible) {
-                AiConnectorStore.updateVisualTarget(target)
-                HumanStepPause.triggerPause(
-                    reason = HumanStepPause.PauseReason.FINAL_SUBMIT,
-                    selector = selector,
-                    label = "$label (not visible in viewport)",
-                    onAllow = { runStep(webView, items, index + 1, filledCount, onComplete) },
-                    onStop = { finishRun(webView, false, "Target element not visible", onComplete) },
-                )
+            val value = item.optString("value", "")
+            if (target == null) {
+                // Element absent — advance gracefully instead of blocking with a false submission popup.
+                runStep(webView, items, index + 1, filledCount, onComplete)
                 return@scrollAndMeasure
             }
 
-            AiConnectorStore.updateVisualTarget(target)
-            val value = item.optString("value", "")
-            val speed = AiConnectorStore.automationSpeed.value
-            applyFieldValue(webView, selector, value, speed.typingDelayMs) { ok ->
-                val nextCount = if (ok) filledCount + 1 else filledCount
-                val delayMs = AiConnectorStore.automationSpeed.value.delayMs
-                if (delayMs > 0L && index + 1 < items.length()) {
-                    mainHandler.postDelayed({ runStep(webView, items, index + 1, nextCount, onComplete) }, delayMs)
-                } else {
-                    runStep(webView, items, index + 1, nextCount, onComplete)
+            // Check DOM type directly so an unflagged password/file input never leaks in previewText.
+            val escSelCheck = escapeJs(selector)
+            webView.evaluateJavascript("(function(){var el=document.querySelector('$escSelCheck');return el?(el.type||'').toLowerCase():'';})();") { rawType ->
+                val elType = cleanJsResult(rawType)
+                if (elType == "password" || elType == "file") {
+                    val reason = if (elType == "password") HumanStepPause.PauseReason.PASSWORD else HumanStepPause.PauseReason.FILE_UPLOAD
+                    AiConnectorStore.updateVisualTarget(target.copy(previewText = null))
+                    HumanStepPause.triggerPause(
+                        reason = reason, selector = selector, label = label,
+                        onAllow = { webView.evaluateJavascript(HumanStepPause.buildRemoveHighlightScript(), null); runStep(webView, items, index + 1, filledCount, onComplete) },
+                        onStop = { finishRun(webView, false, "Operation halted by user", onComplete) },
+                    )
+                    webView.evaluateJavascript(HumanStepPause.buildHighlightScript(selector), null)
+                    return@evaluateJavascript
                 }
+                // Show upcoming value right beside the arrow briefly BEFORE filling (faster than a human).
+                AiConnectorStore.updateVisualTarget(target.copy(previewText = value.take(60)))
+                AiActionBannerController.show("Filling field")
+                val speed = AiConnectorStore.automationSpeed.value
+                val previewWaitMs = when (speed) {
+                    AiAutomationSpeed.FAST -> 220L; AiAutomationSpeed.NORMAL -> 360L; AiAutomationSpeed.SLOW -> 620L
+                }
+                mainHandler.postDelayed({
+                    applyFieldValue(webView, selector, value, speed.typingDelayMs) { ok ->
+                        AiConnectorStore.updateVisualTarget(target.copy(previewText = null))
+                        val nextCount = if (ok) filledCount + 1 else filledCount
+                        val delayMs = AiConnectorStore.automationSpeed.value.delayMs
+                        if (delayMs > 0L && index + 1 < items.length()) {
+                            mainHandler.postDelayed({ runStep(webView, items, index + 1, nextCount, onComplete) }, delayMs)
+                        } else {
+                            runStep(webView, items, index + 1, nextCount, onComplete)
+                        }
+                    }
+                }, previewWaitMs)
             }
         }
     }
@@ -246,7 +264,24 @@ object DomBridgeController {
             (function() {
                 var el = document.querySelector('$escSel');
                 if (!el) return false;
-                el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+                var r = el.getBoundingClientRect();
+                var startY = window.pageYOffset || document.documentElement.scrollTop || 0;
+                var targetY = startY + r.top - ((window.innerHeight || 0) * 0.42);
+                var maxY = Math.max(0, (document.documentElement.scrollHeight || document.body.scrollHeight || 0) - (window.innerHeight || 0));
+                var endY = Math.max(0, Math.min(targetY, maxY));
+                var dist = endY - startY;
+                if (Math.abs(dist) < 20) return true;
+                var dur = 360;
+                var t0 = (window.performance && performance.now) ? performance.now() : Date.now();
+                function step(now) {
+                    var cur = (now !== undefined) ? now : ((window.performance && performance.now) ? performance.now() : Date.now());
+                    var p = Math.min(1, Math.max(0, (cur - t0) / dur));
+                    var e = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+                    window.scrollTo(0, startY + dist * e);
+                    if (p < 1) window.requestAnimationFrame(step);
+                }
+                if (window.requestAnimationFrame) window.requestAnimationFrame(step);
+                else el.scrollIntoView({ behavior: 'smooth', block: 'center' });
                 return true;
             })();
         """.trimIndent()
@@ -294,7 +329,7 @@ object DomBridgeController {
                         )
                     }
                 }
-            }, 220L)
+            }, 400L)
         }
     }
 
@@ -366,9 +401,19 @@ object DomBridgeController {
                     try {
                         var el = document.querySelector('$escSel');
                         if (!el) return 'not_found';
-                        var isSubmit = el.type === 'submit' || (el.tagName.toLowerCase() === 'button' && (!el.type || el.type === 'submit'));
-                        var isPayment = (el.innerText || '').toLowerCase().indexOf('pay') !== -1;
-                        if (isSubmit || isPayment) return isPayment ? 'needs_pause_payment' : 'needs_pause_submit';
+                        var tag = (el.tagName || '').toLowerCase();
+                        var txt = ((el.innerText || el.value || el.getAttribute('aria-label') || '') + '').toLowerCase().trim();
+                        var explicitType = (el.getAttribute('type') || '').toLowerCase();
+                        var inForm = !!(el.closest && el.closest('form'));
+                        var payRe = /\b(pay now|make payment|proceed to pay|complete payment|checkout|buy now|place order|upi pay|card payment)\b/i;
+                        var paySafeRe = /\b(cancel|back|close|help|info|menu|summary|history|faq|policy|details|terms|refund|status)\b/i;
+                        var safeRe = /\b(next|prev|previous|back|skip|check|hint|option|answer|save|draft|search|filter|sort|clear|reset|close|cancel|menu|toggle|tab|expand|collapse|show|hide|ok|got it|continue|start|retry|mark|review|explain|solution)\b/i;
+                        var finalSubmitRe = /\b(final submit|submit application|submit form|place order|confirm order|confirm booking|complete purchase|register now|send message|apply now|finish\s*&\s*submit|submit test)\b/i;
+                        var isPayment = payRe.test(txt) && !paySafeRe.test(txt);
+                        var isExplicitFormSubmit = inForm && ((tag === 'input' && explicitType === 'submit') || (tag === 'button' && explicitType === 'submit'));
+                        var isSubmit = finalSubmitRe.test(txt) || (isExplicitFormSubmit && !safeRe.test(txt));
+                        if (isPayment) return 'needs_pause_payment';
+                        if (isSubmit) return 'needs_pause_submit';
                         el.click();
                         return 'clicked';
                     } catch(e) { return 'error'; }
@@ -441,7 +486,7 @@ object DomBridgeController {
     }
 
     private fun escapeJs(raw: String): String =
-        raw.replace("\\", "\\\\").replace("'", "\\'").replace("\n", "")
+        raw.replace("\\", "\\\\").replace("'", "\\'").replace("\n", "").replace("\r", "")
 
     private fun cleanJsResult(raw: String?): String {
         if (raw == null || raw == "null") return ""

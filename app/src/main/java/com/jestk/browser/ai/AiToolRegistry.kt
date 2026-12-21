@@ -21,7 +21,7 @@ data class AiToolSpec(
     }
 }
 
-/** Registry of all 37 NavAI browser automation tools (32 bridge + 5 UI controls). */
+/** Registry of all 38 NavAI browser automation tools (32 bridge + 6 UI controls). */
 internal object AiToolRegistry {
 
     private val specs: Map<String, AiToolSpec> by lazy {
@@ -72,6 +72,7 @@ internal object AiToolRegistry {
             AiToolSpec("ui-press-back", requiresMainThread = true, handler = AiUiTools::uiPressBack),
             AiToolSpec("ui-focus-address", requiresMainThread = true, handler = AiUiTools::uiFocusAddress),
             AiToolSpec("ui-open-menu", requiresMainThread = true, handler = AiUiTools::uiOpenMenu),
+            AiToolSpec("page-zoom", requiresMainThread = true, handler = AiUiTools::pageZoom),
         ).associateBy { it.name }
     }
 

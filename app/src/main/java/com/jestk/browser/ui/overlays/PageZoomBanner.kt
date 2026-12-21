@@ -38,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jestk.browser.R
+import com.jestk.browser.ai.AiActionBannerController
 import com.jestk.browser.ai.AiConnectorStore
 import com.jestk.browser.ai.AiRunPauseController
 import com.jestk.browser.domain.model.SiteZoomPolicy
@@ -106,8 +107,18 @@ internal fun PageZoomBannerHost(
 
     val applyZoom: (Int) -> Unit = { rawPercent ->
         val snapped = SiteZoomPolicy.snapToStep(rawPercent)
+        val previous = livePercent
         val globalDefault = SiteZoomPolicy.clamp(uiState.settings.defaultPageZoomPercent)
         livePercent = snapped
+        if (snapped != previous) {
+            AiActionBannerController.show(
+                when {
+                    snapped == SiteZoomPolicy.DEFAULT_PERCENT -> "Zoom reset"
+                    snapped > previous -> "Zooming in"
+                    else -> "Zooming out"
+                },
+            )
+        }
         if (isIncognito) {
             SiteZoomStore.shared.setIncognitoZoom(normalizedHost ?: webUrl, snapped)
         } else if (normalizedHost != null) {

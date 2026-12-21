@@ -30,8 +30,8 @@ enum class AiAutomationSpeed(
     val tag: String,
 ) {
     FAST(delayMs = 0L, typingDelayMs = 0L, tag = "fast"),
-    NORMAL(delayMs = 450L, typingDelayMs = 25L, tag = "normal"),
-    SLOW(delayMs = 900L, typingDelayMs = 55L, tag = "slow");
+    NORMAL(delayMs = 200L, typingDelayMs = 15L, tag = "normal"),
+    SLOW(delayMs = 550L, typingDelayMs = 35L, tag = "slow");
 
     companion object {
         fun fromInstruction(text: String?): AiAutomationSpeed? {
@@ -114,6 +114,7 @@ data class AiVisualTarget(
     val heightFraction: Float,
     val label: String,
     val isVisible: Boolean = true,
+    val previewText: String? = null,
 )
 
 object AiProtocolConstants {
@@ -126,12 +127,13 @@ object AiProtocolConstants {
     const val LIST_TABS_PATH = "/api/v1/browser/list-tabs"
     const val APP_PROTOCOL_VERSION = "1.0.0"
 
-    const val HEARTBEAT_INTERVAL_MS = 20_000L
-    const val STALE_AFTER_MS = 45_000L
-    const val DISCONNECT_AFTER_STALE_MS = 75_000L
+    const val HEARTBEAT_INTERVAL_MS = 18_000L
+    const val STALE_AFTER_MS = 65_000L
+    const val DISCONNECT_AFTER_STALE_MS = 120_000L
     const val HEALTH_WATCHDOG_INTERVAL_MS = 5_000L
     const val BACKGROUND_AUTO_PAUSE_MS = 3_000L
-    const val MAX_PAUSE_HOLD_MS = 600_000L
+    const val MAX_PAUSE_HOLD_MS = 900_000L
+    const val RUN_IDLE_GRACE_MS = 15_000L
 
     /** Bridge accepts only tokens issued in this exact format. */
     val BRIDGE_TOKEN_REGEX = Regex("^navai_(live|cid|code|oat|ort)_[a-z0-9-]+_[a-f0-9]{12,}$")

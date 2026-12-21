@@ -20,8 +20,8 @@ import java.util.concurrent.atomic.AtomicLong
  * Delegates HTTP REST calls to [AiBridgeHttp] and manages:
  * - `device_hello` capability announcement on socket open
  * - Immediate `pong` reply to bridge `ping`
- * - 20s outgoing `ping` keepalive frame (answered with `pong`)
- * - 45s `Stale` watchdog + 75s forced reconnect with exponential backoff
+ * - 18s outgoing `ping` keepalive frame (answered with `pong`)
+ * - 65s `Stale` watchdog + 120s forced reconnect with exponential backoff (max 15s)
  * - Thread-safe `sendJson`, `recordFrameAnswered`, and honest `healthSnapshot`
  */
 internal object AiBridgeClient {
@@ -311,11 +311,18 @@ internal object AiBridgeClient {
     }
 
     private fun sendDeviceHello(webSocket: WebSocket, identity: AiDeviceKeyStore.DeviceIdentity) {
+        val guidance = JSONObject()
+            .put("askUpfrontOnce", true)
+            .put("completeTasksWithoutUnnecessaryStops", true)
+            .put("smoothScrollSupported", true)
+            .put("fastPreviewForms", true)
+            .put("note", "Gather all required task details upfront before starting. Avoid mid-task questions or unnecessary stops on normal multi-step tasks (forms, reading, practice/mock tests, quizzes, navigation). Pause only for genuine final submit, payment, OTP, CAPTCHA, password, or file upload.")
         val hello = JSONObject()
             .put("type", "device_hello")
             .put("deviceId", identity.deviceId)
             .put("version", AiProtocolConstants.APP_PROTOCOL_VERSION)
             .put("tools", JSONArray(AiToolRegistry.allToolNames()))
+            .put("guidance", guidance)
             .toString()
         webSocket.send(hello)
     }
@@ -383,7 +390,7 @@ internal object AiBridgeClient {
     ) {
         cancelPendingReconnect()
         val attempt = reconnectAttempt.getAndIncrement()
-        val delayMs = (1000L shl attempt.coerceAtMost(5)).coerceAtMost(30_000L)
+        val delayMs = (1000L shl attempt.coerceAtMost(4)).coerceAtMost(15_000L)
         onReconnectScheduled?.invoke(attempt + 1)
         val task = Runnable {
             if (desiredOpen.get()) connectWebSocket(identity, onState, onToolMessage, onReconnectScheduled, force = true)

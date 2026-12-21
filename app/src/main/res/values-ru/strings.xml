@@ -789,4 +789,6 @@
     <string name="reader_font_sans">Без засечек</string>
     <string name="page_actions_desktop_exempt">Полная версия недоступна для этого сайта</string>
     <string name="page_actions_desktop_unsupported">Полная версия не поддерживается этой версией WebView</string>
+    <string name="ai_menu_stop_turn_off">Остановить и выключить ИИ</string>
+    <string name="ai_menu_connector_toggle">Переключить коннектор %1$s</string>
 </resources>

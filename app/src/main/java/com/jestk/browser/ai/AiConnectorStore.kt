@@ -118,17 +118,16 @@ object AiConnectorStore {
     }
 
     fun beginWork() {
-        pendingVisualClear?.cancel(); pendingVisualClear = null
+        pendingVisualClear?.cancel(); pendingVisualClear = null; AiActionBannerController.markWorkStarted()
         if (activeWorkCount.incrementAndGet() == 1) appContextRef?.let { AiAutomationService.start(it) }
         touchActiveLastUsed(); publishSessionState()
     }
-
     fun endWork() {
         while (true) {
             val current = activeWorkCount.get()
             if (current <= 0) break
             if (activeWorkCount.compareAndSet(current, current - 1)) {
-                if (current == 1) appContextRef?.let { AiAutomationService.stop(it) }
+                if (current == 1) { appContextRef?.let { AiAutomationService.stop(it) }; AiActionBannerController.scheduleRunIdle() }
                 break
             }
         }
@@ -176,7 +175,7 @@ object AiConnectorStore {
             activeWorkCount.set(0)
             AiRunPauseController.resume()
             clearEphemeralData()
-            clearVisualTarget()
+            clearVisualTarget(); AiActionBannerController.forceIdle()
             disconnectWebSocket()
         } else if (_isConnectorMode.value && hasActiveUsableConnector()) {
             connectWebSocket(context)
@@ -193,7 +192,7 @@ object AiConnectorStore {
         } else {
             activeWorkCount.set(0)
             _verifiedConnectorKeys.value = emptySet()
-            AiRunPauseController.resume()
+            AiRunPauseController.resume(); AiActionBannerController.forceIdle()
             disconnectWebSocket()
         }
     }
@@ -415,7 +414,7 @@ object AiConnectorStore {
     }
 
     fun disconnectWebSocket() {
-        _verifiedConnectorKeys.value = emptySet()
+        _verifiedConnectorKeys.value = emptySet(); AiActionBannerController.forceIdle()
         AiBridgeClient.disconnectWebSocket {
             lastWsState = AiSessionState.Disconnected
             publishSessionState()
@@ -434,7 +433,7 @@ object AiConnectorStore {
         AiDeviceKeyStore.clearAll(appContext)
         _connectors.value = emptyList(); _verifiedConnectorKeys.value = emptySet(); _connectorToken.value = ""
         _isConnectorMode.value = false; _isSheetVisible.value = false; activeWorkCount.set(0)
-        AiRunPauseController.resume(); clearVisualTarget(); clearEphemeralData()
+        AiRunPauseController.resume(); clearVisualTarget(); clearEphemeralData(); AiActionBannerController.forceIdle()
         appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().putBoolean(KEY_CONNECTOR_MODE, false).apply()
         disconnectWebSocket()
         _diagnostics.value = AiBridgeDiagnostics(errorKind = AiBridgeErrorKind.TOKEN_REVOKED)

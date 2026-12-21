@@ -1,5 +1,7 @@
 package com.jestk.browser.ai.tools
 
+import com.jestk.browser.ai.AiActionBannerController
+import com.jestk.browser.ai.AiAutomationSpeed
 import com.jestk.browser.ai.AiConnectorStore
 import com.jestk.browser.ai.AiVisualTarget
 import com.jestk.browser.ai.DomBridgeController
@@ -19,37 +21,58 @@ internal object AiActionTools {
         val wv = AiToolHelpers.requireWebView(tabId)
         val to = args.optString("to").lowercase()
         val deltaY = args.optInt("deltaY", args.optInt("pixels", 500))
-        val script = when (to) {
-            "top" -> "(function(){window.scrollTo({top:0,behavior:'smooth'});return Math.round(window.scrollY||0);})();"
-            "bottom" -> "(function(){var h=document.body?document.body.scrollHeight:0;window.scrollTo({top:h,behavior:'smooth'});return Math.round(window.scrollY||0);})();"
-            else -> "(function(){window.scrollBy({top:$deltaY,behavior:'smooth'});return Math.round(window.scrollY||0);})();"
+        val durMs = args.optInt("durationMs", 650).coerceIn(250, 1400)
+        val bannerText = when {
+            to == "top" -> "Scrolling up"
+            to == "bottom" -> "Scrolling down"
+            deltaY < 0 -> "Scrolling up"
+            else -> "Scrolling down"
         }
-        AiToolHelpers.evalJs(wv, script)
-        delay(220L)
-        val finalY = AiToolHelpers.evalJs(wv, "String(Math.round(window.scrollY||0))").toIntOrNull() ?: 0
+        AiActionBannerController.show(bannerText)
+        val targetExpr = when (to) {
+            "top" -> "0"
+            "bottom" -> "(document.documentElement.scrollHeight||document.body.scrollHeight||0)"
+            else -> "startY+($deltaY)"
+        }
+        AiToolHelpers.evalJs(wv, AiToolHelpers.smoothScrollToScript(targetExpr, durMs))
+        delay(durMs.toLong() + 120L)
+        val finalY = AiToolHelpers.evalJs(wv, "String(Math.round(window.pageYOffset||window.scrollY||0))").toIntOrNull() ?: 0
         return JSONObject().put("scrollY", finalY)
     }
 
     suspend fun scrollToElement(rawId: Any?, args: JSONObject): JSONObject {
         AiToolHelpers.pausePoint(rawId)
         val tabId = args.optString("tabId").ifBlank { null }
-        val selector = AiToolHelpers.escapeJs(args.optString("selector"))
+        val rawSelector = args.optString("selector")
+        val selector = AiToolHelpers.escapeJs(rawSelector)
         val wv = AiToolHelpers.requireWebView(tabId)
         val script = """
             (function(){
               var el=document.querySelector('$selector');
               if(!el) return JSON.stringify({found:false});
-              el.scrollIntoView({behavior:'smooth',block:'center'});
               var r=el.getBoundingClientRect();
-              return JSON.stringify({found:true,rect:{x:Math.round(r.left),y:Math.round(r.top),w:Math.round(r.width),h:Math.round(r.height)}});
+              var startY=window.pageYOffset||document.documentElement.scrollTop||0;
+              var endY=Math.max(0,startY+r.top-((window.innerHeight||0)*0.42));
+              var dur=520;
+              var t0=(window.performance&&performance.now)?performance.now():Date.now();
+              function step(now){
+                var cur=(now!==undefined)?now:((window.performance&&performance.now)?performance.now():Date.now());
+                var p=Math.min(1,Math.max(0,(cur-t0)/dur));
+                var e=p<0.5?4*p*p*p:1-Math.pow(-2*p+2,3)/2;
+                window.scrollTo(0,startY+(endY-startY)*e);
+                if(p<1) window.requestAnimationFrame(step);
+              }
+              if(window.requestAnimationFrame) window.requestAnimationFrame(step);
+              else el.scrollIntoView({behavior:'smooth',block:'center'});
+              return JSON.stringify({found:true,dir:endY<startY?'up':'down',rect:{x:Math.round(r.left),y:Math.round(r.top),w:Math.round(r.width),h:Math.round(r.height)}});
             })();
         """.trimIndent()
-        val rawSelector = args.optString("selector")
         val obj = runCatching { JSONObject(AiToolHelpers.evalJs(wv, script)) }.getOrElse { JSONObject() }
         if (!obj.optBoolean("found", false)) {
             throw ToolExecutionException("selector_not_found", "Element not found: $rawSelector")
         }
-        delay(220L)
+        AiActionBannerController.show(if (obj.optString("dir") == "up") "Scrolling up" else "Scrolling down")
+        delay(560L)
         AiToolHelpers.publishElementTarget(wv, rawSelector, "Scrolling to element")
         return obj
     }
@@ -91,9 +114,18 @@ internal object AiActionTools {
               var el=document.elementFromPoint($x,$y);
               if(!el)return 'missing';
               var tag=(el.tagName||'').toLowerCase();
-              var isSubmit=el.type==='submit'||(tag==='button'&&(!el.type||el.type==='submit'));
-              var isPayment=(el.innerText||'').toLowerCase().indexOf('pay')!==-1;
-              if(isSubmit||isPayment)return isPayment?'needs_pause_payment':'needs_pause_submit';
+              var txt=((el.innerText||el.value||el.getAttribute('aria-label')||'')+'').toLowerCase().trim();
+              var explicitType=(el.getAttribute('type')||'').toLowerCase();
+              var inForm=!!(el.closest&&el.closest('form'));
+              var payRe=/\b(pay now|make payment|proceed to pay|complete payment|checkout|buy now|place order|upi pay|card payment)\b/i;
+              var paySafeRe=/\b(cancel|back|close|help|info|menu|summary|history|faq|policy|details|terms|refund|status)\b/i;
+              var safeRe=/\b(next|prev|previous|back|skip|check|hint|option|answer|save|draft|search|filter|sort|clear|reset|close|cancel|menu|toggle|tab|expand|collapse|show|hide|ok|got it|continue|start|retry|mark|review|explain|solution)\b/i;
+              var finalSubmitRe=/\b(final submit|submit application|submit form|place order|confirm order|confirm booking|complete purchase|register now|send message|apply now|finish\s*&\s*submit|submit test)\b/i;
+              var isPayment=payRe.test(txt)&&!paySafeRe.test(txt);
+              var isExplicitFormSubmit=inForm&&((tag==='input'&&explicitType==='submit')||(tag==='button'&&explicitType==='submit'));
+              var isSubmit=finalSubmitRe.test(txt)||(isExplicitFormSubmit&&!safeRe.test(txt));
+              if(isPayment)return 'needs_pause_payment';
+              if(isSubmit)return 'needs_pause_submit';
               el.click();
               return 'clicked:'+tag;
             })();
@@ -134,12 +166,25 @@ internal object AiActionTools {
         }
         AiToolHelpers.evalJs(
             wv,
-            "(function(){var el=document.querySelector('$escSel');if(el)el.scrollIntoView({behavior:'smooth',block:'center'});})();",
+            "(function(){var el=document.querySelector('$escSel');if(!el)return;var r=el.getBoundingClientRect();var sy=window.pageYOffset||document.documentElement.scrollTop||0;var ey=Math.max(0,sy+r.top-((window.innerHeight||0)*0.42));var d=ey-sy;if(Math.abs(d)<16)return;var t0=(window.performance&&performance.now)?performance.now():Date.now();function st(n){var c=(n!==undefined)?n:((window.performance&&performance.now)?performance.now():Date.now());var p=Math.min(1,Math.max(0,(c-t0)/220));var e=p<0.5?4*p*p*p:1-Math.pow(-2*p+2,3)/2;window.scrollTo(0,sy+d*e);if(p<1)window.requestAnimationFrame(st);}if(window.requestAnimationFrame)window.requestAnimationFrame(st);else el.scrollIntoView({behavior:'smooth',block:'center'});})();",
         )
-        delay(300L)
-        AiToolHelpers.publishElementTarget(wv, selector, args.optString("label").ifBlank { "Typing text" })
-        val speedDelay = AiConnectorStore.automationSpeed.value.typingDelayMs
-        if (speedDelay > 0L) delay((speedDelay * text.length.coerceAtMost(12)).coerceAtMost(600L))
+        delay(240L)
+        AiToolHelpers.publishElementTarget(
+            webView = wv,
+            selector = selector,
+            label = args.optString("label").ifBlank { "Typing" },
+            previewText = text.take(60),
+        )
+        AiActionBannerController.show("Filling field")
+        val speed = AiConnectorStore.automationSpeed.value
+        val previewWaitMs = when (speed) {
+            AiAutomationSpeed.FAST -> 220L
+            AiAutomationSpeed.NORMAL -> 360L
+            AiAutomationSpeed.SLOW -> 600L
+        }
+        delay(previewWaitMs)
+        val speedDelay = speed.typingDelayMs
+        if (speedDelay > 0L) delay((speedDelay * text.length.coerceAtMost(8)).coerceAtMost(320L))
         val setScript = """
             (function(){
               var el=document.querySelector('$escSel'); if(!el)return JSON.stringify({ok:false});
@@ -153,7 +198,9 @@ internal object AiActionTools {
               return JSON.stringify({ok:true,length:(el.value||'').length});
             })();
         """.trimIndent()
-        return runCatching { JSONObject(AiToolHelpers.evalJs(wv, setScript)) }.getOrElse { JSONObject().put("ok", false) }
+        val result = runCatching { JSONObject(AiToolHelpers.evalJs(wv, setScript)) }.getOrElse { JSONObject().put("ok", false) }
+        AiConnectorStore.visualTarget.value?.let { AiConnectorStore.updateVisualTarget(it.copy(previewText = null)) }
+        return result
     }
 
     suspend fun fillFormSteps(rawId: Any?, args: JSONObject): JSONObject {

@@ -59,6 +59,7 @@ object AiStepLabelTable {
         "ui-press-back" to Triple("Going back", "पीछे जा रहे हैं", "Peeche ja rahe hain"),
         "ui-focus-address" to Triple("Focusing address bar", "पता बार खोल रहे", "Address bar khul raha"),
         "ui-open-menu" to Triple("Opening browser menu", "मेनू खोल रहे हैं", "Menu khul raha hai"),
+        "page-zoom" to Triple("Adjusting page zoom", "पेज ज़ूम बदल रहे", "Page zoom badal raha"),
         "resume-check" to Triple("Checking your edits", "आपके बदलाव जाँच रहे", "Aapke edits check"),
     )
 

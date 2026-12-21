@@ -1,0 +1,33 @@
+NavAI Browser — Changed-Only GitHub Upload Archive
+Archive: navai_all_changes_master_20261221.zip
+Start:   2026-12-21 09:17:45 PST (17:17:45 UTC)
+End:     2026-12-21 17:54:38 UTC
+Total changed/new files: 23 (+ ZIP_MANIFEST.txt)
+Includes follow-up hardening pass (DomBridgeController password/file preview guard, previewText clear after typing, RAF scroll in typeText, AiBridgeClient KDoc sync).
+Verification: guardrails.sh 6/6 PASS | check_invariants 0 | ratchet 0 | balance OK | EN/RU 727/727 (+8 plurals) | ES5+node--check PASS | regex harness 16/16 PASS
+Toolchain: NOT RUN — NO_ANDROID_TOOLCHAIN (Gradle/APK/device)
+
+Files:
+[NEW] app/src/main/java/com/jestk/browser/ai/AiActionBannerController.kt (2608 bytes)
+[MOD] app/src/main/java/com/jestk/browser/ai/AiModels.kt (4799 bytes)
+[MOD] app/src/main/java/com/jestk/browser/ai/AiBridgeClient.kt (17655 bytes)
+[MOD] app/src/main/java/com/jestk/browser/ai/AiStepLabelTable.kt (8161 bytes)
+[MOD] app/src/main/java/com/jestk/browser/ai/AiToolRegistry.kt (7099 bytes)
+[MOD] app/src/main/java/com/jestk/browser/ai/AiConnectorStore.kt (24250 bytes)
+[MOD] app/src/main/java/com/jestk/browser/ai/tools/AiToolHelpers.kt (7753 bytes)
+[MOD] app/src/main/java/com/jestk/browser/ai/DomBridgeController.kt (24700 bytes)
+[MOD] app/src/main/java/com/jestk/browser/ai/tools/AiActionTools.kt (18571 bytes)
+[MOD] app/src/main/java/com/jestk/browser/ai/tools/AiNavAndTabTools.kt (8647 bytes)
+[MOD] app/src/main/java/com/jestk/browser/ai/tools/AiUiTools.kt (8497 bytes)
+[MOD] app/src/main/java/com/navai/browser/ui/effects/AiActionOverlay.kt (13791 bytes)
+[MOD] app/src/main/java/com/jestk/browser/ui/components/AiPauseOverlay.kt (8178 bytes)
+[MOD] app/src/main/java/com/navai/browser/ui/effects/AiConnectedGlow.kt (7867 bytes)
+[MOD] app/src/main/java/com/navai/browser/ui/effects/AiStepStatusStrip.kt (10488 bytes)
+[MOD] app/src/main/java/com/jestk/browser/ui/overlays/PageZoomBanner.kt (11755 bytes)
+[MOD] app/src/main/java/com/jestk/browser/ui/overlays/AiFormAssistantSheet.kt (16488 bytes)
+[MOD] app/src/main/res/values/strings.xml (57324 bytes)
+[MOD] app/src/main/res/values-ru/strings.xml (76672 bytes)
+[MOD] app/src/test/java/com/jestk/browser/ai/AiBridgeAndToolsTest.kt (4622 bytes)
+[MOD] MISTAKES.md (16337 bytes)
+[MOD] WORKLOG.md (56602 bytes)
+[MOD] MEMORY.md (27321 bytes)

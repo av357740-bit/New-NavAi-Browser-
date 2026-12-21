@@ -773,4 +773,6 @@
     <string name="reader_font_sans">Sans-Serif</string>
     <string name="page_actions_desktop_exempt">Desktop site is not available on this site</string>
     <string name="page_actions_desktop_unsupported">Desktop site is not supported on this WebView</string>
+    <string name="ai_menu_stop_turn_off">Stop &amp; turn off AI</string>
+    <string name="ai_menu_connector_toggle">Toggle connector %1$s</string>
 </resources>

@@ -1,5 +1,6 @@
 package com.jestk.browser.ai.tools
 
+import com.jestk.browser.ai.AiActionBannerController
 import com.jestk.browser.ai.AiBrowserBridge
 import com.jestk.browser.ai.SensitiveDomainGuard
 import com.jestk.browser.ai.ToolExecutionException
@@ -38,6 +39,7 @@ internal object AiNavAndTabTools {
             }
         }
         if (!dispatched) throw ToolExecutionException("device_offline", "Could not dispatch loadUrl")
+        AiActionBannerController.show("Opening page")
         if (wv == null) {
             repeat(25) {
                 delay(120L)
@@ -75,6 +77,7 @@ internal object AiNavAndTabTools {
     suspend fun reloadPage(@Suppress("UNUSED_PARAMETER") rawId: Any?, args: JSONObject): JSONObject {
         val wv = AiToolHelpers.requireWebView(args.optString("tabId").ifBlank { null })
         withContext(Dispatchers.Main) { wv.reload() }
+        AiActionBannerController.show("Reloading page")
         delay(250L)
         AiToolHelpers.waitForPageCommit(wv, previousUrl = null, timeoutMs = 10_000L)
         val (finalUrl, title) = withContext(Dispatchers.Main) { wv.url.orEmpty() to wv.title.orEmpty() }
@@ -110,6 +113,7 @@ internal object AiNavAndTabTools {
             AiBrowserBridge.dispatchEvent(BrowserUiEvent.OpenNewTab(url = url))
         }
         if (!ok) throw ToolExecutionException("device_offline", "Browser not attached")
+        AiActionBannerController.show("Opening tab")
         var newId = ""
         repeat(20) {
             delay(100L)
@@ -130,6 +134,7 @@ internal object AiNavAndTabTools {
         withContext(Dispatchers.Main) {
             AiBrowserBridge.dispatchEvent(BrowserUiEvent.SelectTab(tabId))
         }
+        AiActionBannerController.show("Switching tab")
         repeat(20) {
             delay(80L)
             if (AiBrowserBridge.uiState()?.activeTabId == tabId) return@repeat
@@ -145,6 +150,7 @@ internal object AiNavAndTabTools {
         withContext(Dispatchers.Main) {
             AiBrowserBridge.dispatchEvent(BrowserUiEvent.CloseTab(tabId))
         }
+        AiActionBannerController.show("Closing tab")
         delay(200L)
         return JSONObject().put("closedTabId", tabId).put("remainingCount", AiBrowserBridge.allTabs().size)
     }

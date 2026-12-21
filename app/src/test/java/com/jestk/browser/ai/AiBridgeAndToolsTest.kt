@@ -10,9 +10,9 @@ import org.junit.Test
 class AiBridgeAndToolsTest {
 
     @Test
-    fun registryIncludesAll37ToolsAndNormalizesAllBridgeShapes() {
+    fun registryIncludesAll38ToolsAndNormalizesAllBridgeShapes() {
         val all = AiToolRegistry.allToolNames()
-        assertEquals(37, all.size)
+        assertEquals(38, all.size)
 
         // Direct kebab-case
         all.forEach { name ->
@@ -28,6 +28,8 @@ class AiBridgeAndToolsTest {
         assertEquals("read-full-page", AiToolRegistry.lookup("browser_read_full_page")?.name)
         assertEquals("browser-back-forward", AiToolRegistry.lookup("browser-back-forward")?.name)
         assertEquals("browser-back-forward", AiToolRegistry.lookup("navai_browser_back_forward")?.name)
+        assertEquals("page-zoom", AiToolRegistry.lookup("page_zoom")?.name)
+        assertEquals("page-zoom", AiToolRegistry.lookup("navai_pageZoom")?.name)
         assertEquals("list-tabs", AiToolRegistry.lookup("list tabs")?.name)
         assertEquals("ui-new-tab", AiToolRegistry.lookup("uiNewTab")?.name)
         assertNull(AiToolRegistry.lookup("nonexistent_tool_xyz"))
@@ -70,5 +72,27 @@ class AiBridgeAndToolsTest {
             assertTrue("No optional chaining allowed", !js.contains("?."))
             assertTrue("No arrow functions allowed", !js.contains("=>"))
         }
+    }
+
+    @Test
+    fun bannerAndPreviewAndSmoothScrollContractsHold() {
+        assertEquals(5_000L, AiActionBannerController.DISPLAY_DURATION_MS)
+        assertTrue(AiProtocolConstants.RUN_IDLE_GRACE_MS >= 10_000L)
+        assertTrue(AiProtocolConstants.STALE_AFTER_MS >= 60_000L)
+        val preview = AiVisualTarget(
+            centerXFraction = 0.5f,
+            centerYFraction = 0.5f,
+            leftFraction = 0.2f,
+            topFraction = 0.4f,
+            widthFraction = 0.6f,
+            heightFraction = 0.1f,
+            label = "Filling field",
+            previewText = "Pravej",
+        )
+        assertEquals("Pravej", preview.previewText)
+        val scrollJs = com.jestk.browser.ai.tools.AiToolHelpers.smoothScrollToScript("300", 500)
+        assertTrue("No optional chaining allowed", !scrollJs.contains("?."))
+        assertTrue("No arrow functions allowed", !scrollJs.contains("=>"))
+        assertTrue(scrollJs.contains("requestAnimationFrame"))
     }
 }

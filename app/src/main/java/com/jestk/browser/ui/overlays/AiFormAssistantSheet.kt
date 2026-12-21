@@ -22,14 +22,18 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -43,13 +47,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jestk.browser.R
+import com.jestk.browser.ai.AiActionBannerController
 import com.jestk.browser.ai.AiConnectorProfile
 import com.jestk.browser.ai.AiConnectorStore
+import com.jestk.browser.ai.AiRunPauseController
 import com.jestk.browser.ai.AiSessionState
 import com.jestk.browser.ai.SensitiveDomainGuard
 
@@ -61,6 +69,8 @@ private val StatusGrey = Color(0xFF94A3B8)
  * Quick AI selector menu opened from the sparkle icon.
  * Shows only paired/connected AI models (zero manual copy/paste JSON UI):
  * - Tap row to activate (one active at a time).
+ * - Toggle Switch per connector ON/OFF directly.
+ * - Prominent "Stop & turn off AI" button (distinct from the floating Play/Pause button).
  * - Long-press row for Reconnect / Rotate token / Revoke.
  * - Shows first 2 models by default with an expandable "Show all (n)" toggle when > 2 exist.
  */
@@ -77,6 +87,8 @@ fun AiFormAssistantSheet(
     val connectors by AiConnectorStore.connectors.collectAsStateWithLifecycle()
     val sessionState by AiConnectorStore.sessionState.collectAsStateWithLifecycle()
     val verifiedKeys by AiConnectorStore.verifiedConnectorKeys.collectAsStateWithLifecycle()
+    val isConnectorMode by AiConnectorStore.isConnectorMode.collectAsStateWithLifecycle()
+    val isRunActive by AiActionBannerController.isRunActive.collectAsStateWithLifecycle()
     val isSensitive = remember(url, isIncognito) {
         SensitiveDomainGuard.isSensitive(url, isIncognito)
     }
@@ -84,6 +96,10 @@ fun AiFormAssistantSheet(
     val paired = remember(connectors, sessionState, verifiedKeys) {
         connectors.filter { AiConnectorStore.isConnectorConnectedAndWorking(it, sessionState, verifiedKeys) }
     }
+    val showStopButton = isConnectorMode ||
+        isRunActive ||
+        sessionState is AiSessionState.ConnectedIdle ||
+        sessionState is AiSessionState.Working
     var expanded by remember { mutableStateOf(false) }
 
     Surface(
@@ -120,6 +136,9 @@ fun AiFormAssistantSheet(
                                 sessionState = sessionState,
                                 onActivate = {
                                     AiConnectorStore.setActiveConnector(context, profile.id)
+                                },
+                                onToggleEnabled = { enabled ->
+                                    AiConnectorStore.setConnectorEnabled(context, profile.id, enabled)
                                 },
                                 onReconnect = {
                                     AiConnectorStore.setActiveConnector(context, profile.id)
@@ -160,6 +179,39 @@ fun AiFormAssistantSheet(
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(stringResource(R.string.ai_menu_open_settings))
                     }
+                }
+            }
+
+            if (showStopButton) {
+                Spacer(modifier = Modifier.height(10.dp))
+                OutlinedButton(
+                    onClick = {
+                        AiRunPauseController.resume()
+                        AiActionBannerController.forceIdle()
+                        AiConnectorStore.clearVisualTarget()
+                        AiConnectorStore.setConnectorMode(context, false)
+                        onDismiss()
+                    },
+                    shape = CircleShape,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.85f)),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.28f),
+                        contentColor = MaterialTheme.colorScheme.error,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.PowerSettingsNew,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.ai_menu_stop_turn_off),
+                        fontWeight = FontWeight.SemiBold,
+                    )
                 }
             }
         }
@@ -228,11 +280,13 @@ private fun ConnectorMenuRow(
     profile: AiConnectorProfile,
     sessionState: AiSessionState,
     onActivate: () -> Unit,
+    onToggleEnabled: (Boolean) -> Unit,
     onReconnect: () -> Unit,
     onRotate: () -> Unit,
     onRevoke: () -> Unit,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
+    val toggleLabel = stringResource(R.string.ai_menu_connector_toggle, profile.name)
     val dotColor = when {
         !profile.enabled -> StatusGrey
         sessionState is AiSessionState.ConnectedIdle || sessionState is AiSessionState.Working -> StatusGreen
@@ -264,7 +318,7 @@ private fun ConnectorMenuRow(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
             ) {
                 Box(
                     modifier = Modifier
@@ -294,9 +348,15 @@ private fun ConnectorMenuRow(
                         imageVector = Icons.Default.Check,
                         contentDescription = stringResource(R.string.ai_connector_state_active),
                         tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier.size(18.dp),
                     )
+                    Spacer(modifier = Modifier.width(6.dp))
                 }
+                Switch(
+                    checked = profile.enabled,
+                    onCheckedChange = onToggleEnabled,
+                    modifier = Modifier.semantics { contentDescription = toggleLabel },
+                )
             }
         }
 

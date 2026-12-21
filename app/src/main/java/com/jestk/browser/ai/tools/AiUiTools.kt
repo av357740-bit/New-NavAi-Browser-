@@ -7,7 +7,7 @@ import com.jestk.browser.ui.viewmodel.BrowserUiEvent
 import kotlinx.coroutines.delay
 import org.json.JSONObject
 
-/** Tools 33..37: Safe browser UI automation controls (V6 F9). */
+/** Tools 33..38: Safe browser UI automation controls (V6 F9 + page-zoom). */
 internal object AiUiTools {
 
     suspend fun uiNewTab(@Suppress("UNUSED_PARAMETER") rawId: Any?, args: JSONObject): JSONObject {
@@ -75,5 +75,79 @@ internal object AiUiTools {
             .put("ok", true)
             .put("action", "ui-open-menu")
             .put("expanded", open)
+    }
+
+    suspend fun pageZoom(@Suppress("UNUSED_PARAMETER") rawId: Any?, args: JSONObject): JSONObject {
+        val tabId = args.optString("tabId").ifBlank { null }
+        val active = if (tabId != null) {
+            AiBrowserBridge.allTabs().find { it.id == tabId }
+                ?: throw ToolExecutionException("tab_missing", "Tab not found: $tabId")
+        } else {
+            AiBrowserBridge.activeTab() ?: throw ToolExecutionException("tab_missing", "No active tab")
+        }
+        val wv = AiToolHelpers.requireWebView(active.id)
+        val (url, title) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+            wv.url.orEmpty() to wv.title.orEmpty()
+        }
+        val host = com.jestk.browser.domain.model.SiteZoomPolicy.normalizeHost(url)
+        val store = com.jestk.browser.engine.SiteZoomStore.shared
+        val globalDefault = com.jestk.browser.domain.model.SiteZoomPolicy.clamp(store.getGlobalDefault())
+        val current = store.resolveForUrl(url, active.isIncognito)
+        val steps = com.jestk.browser.domain.model.SiteZoomPolicy.STEPS
+        val action = args.optString("action").lowercase().trim()
+        val parsedPercent = if (args.has("percent") && !args.isNull("percent")) {
+            args.optString("percent").replace("%", "").trim().toDoubleOrNull()?.toInt()
+                ?: args.optInt("percent", current)
+        } else {
+            null
+        }
+        val target = when {
+            parsedPercent != null -> com.jestk.browser.domain.model.SiteZoomPolicy.snapToStep(parsedPercent)
+            action == "in" || action == "zoom_in" || action == "increase" -> {
+                val idx = (steps.indexOf(com.jestk.browser.domain.model.SiteZoomPolicy.snapToStep(current)).coerceAtLeast(0) + 1).coerceAtMost(steps.lastIndex)
+                steps[idx]
+            }
+            action == "out" || action == "zoom_out" || action == "decrease" -> {
+                val idx = (steps.indexOf(com.jestk.browser.domain.model.SiteZoomPolicy.snapToStep(current)).coerceAtLeast(0) - 1).coerceAtLeast(0)
+                steps[idx]
+            }
+            action == "reset" -> com.jestk.browser.domain.model.SiteZoomPolicy.DEFAULT_PERCENT
+            else -> throw ToolExecutionException("invalid_arguments", "Provide action (in/out/reset) or percent (50..200)")
+        }
+        if (active.isIncognito) {
+            store.setIncognitoZoom(host ?: url, target)
+        } else if (host != null) {
+            val removeRule = target == com.jestk.browser.domain.model.SiteZoomPolicy.DEFAULT_PERCENT &&
+                globalDefault == com.jestk.browser.domain.model.SiteZoomPolicy.DEFAULT_PERCENT
+            if (removeRule) store.removePersistedZoomImmediate(host)
+            else store.setPersistedZoomImmediate(host, target)
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                if (removeRule) com.jestk.browser.engine.SiteZoomSync.removeHostZoom(host)
+                else com.jestk.browser.engine.SiteZoomSync.setHostZoom(host, target)
+            }
+        } else {
+            store.setGlobalDefault(target)
+        }
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+            val isDesktop = com.jestk.browser.engine.isWebViewDesktopMode(wv)
+            com.jestk.browser.engine.syncSiteZoomScript(wv, active.isIncognito, store, forceDesktopUa = isDesktop)
+            if (com.jestk.browser.engine.PageEnhancementPolicy.shouldSkipPageEnhancements(url, title)) {
+                com.jestk.browser.engine.refreshEffectiveTextZoom(wv, com.jestk.browser.domain.model.SiteZoomPolicy.DEFAULT_PERCENT, url)
+            } else {
+                com.jestk.browser.engine.refreshEffectiveTextZoom(wv, target, url)
+                if (!com.jestk.browser.engine.PageEnhancementPolicy.shouldSkipViewportOverride(url, title)) {
+                    val forceDesktopVp = com.jestk.browser.domain.model.SiteZoomPolicy.shouldForceDesktopViewport(target, isDesktop)
+                    com.jestk.browser.engine.applyLiveViewportMode(wv, forceDesktopVp, url)
+                }
+            }
+        }
+        val banner = when {
+            target == com.jestk.browser.domain.model.SiteZoomPolicy.DEFAULT_PERCENT && action == "reset" -> "Zoom reset"
+            target > current -> "Zooming in"
+            target < current -> "Zooming out"
+            else -> "Zoom $target%"
+        }
+        com.jestk.browser.ai.AiActionBannerController.show(banner)
+        return JSONObject().put("ok", true).put("action", "page-zoom").put("percent", target).put("previous", current)
     }
 }

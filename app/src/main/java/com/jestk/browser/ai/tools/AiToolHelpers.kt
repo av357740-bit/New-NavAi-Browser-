@@ -68,7 +68,12 @@ internal object AiToolHelpers {
         } ?: ""
 
     /** Measures a DOM element by CSS selector and publishes normalized coords to the AI arrow overlay. */
-    suspend fun publishElementTarget(webView: WebView, selector: String, label: String) {
+    suspend fun publishElementTarget(
+        webView: WebView,
+        selector: String,
+        label: String,
+        previewText: String? = null,
+    ) {
         if (selector.isBlank()) return
         val escSel = escapeJs(selector)
         val script = """
@@ -96,9 +101,34 @@ internal object AiToolHelpers {
                 heightFraction = obj.optDouble("h", 0.0).toFloat().coerceIn(0f, 1f),
                 label = label,
                 isVisible = obj.optBoolean("vis", false),
+                previewText = previewText?.take(60),
             ),
         )
     }
+
+    /** Pure ES5 human-like cubic ease-in-out scroll script using requestAnimationFrame. */
+    fun smoothScrollToScript(targetExpr: String, durationMs: Int = 600): String = """
+        (function(){
+          var startY=window.pageYOffset||document.documentElement.scrollTop||0;
+          var endY=$targetExpr;
+          var maxY=Math.max(0,(document.documentElement.scrollHeight||document.body.scrollHeight||0)-(window.innerHeight||0));
+          endY=Math.max(0,Math.min(endY,maxY));
+          var dist=endY-startY;
+          if(Math.abs(dist)<2){window.scrollTo(0,endY);return Math.round(endY);}
+          var dur=$durationMs;
+          var t0=(window.performance&&performance.now)?performance.now():Date.now();
+          function step(now){
+            var cur=(now!==undefined)?now:((window.performance&&performance.now)?performance.now():Date.now());
+            var p=Math.min(1,Math.max(0,(cur-t0)/dur));
+            var e=p<0.5?4*p*p*p:1-Math.pow(-2*p+2,3)/2;
+            window.scrollTo(0,startY+dist*e);
+            if(p<1) window.requestAnimationFrame(step);
+          }
+          if(window.requestAnimationFrame) window.requestAnimationFrame(step);
+          else window.scrollTo(0,endY);
+          return Math.round(endY);
+        })();
+    """.trimIndent()
 
     suspend fun waitForPageCommit(webView: WebView, previousUrl: String?, timeoutMs: Long = 10_000L) {
         val deadline = System.currentTimeMillis() + timeoutMs

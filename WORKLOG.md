@@ -264,3 +264,35 @@ Live QA verification log (`time — item — status — files touched`).
   - WebP binary verification: `RIFF/WEBP`, `216×65`, `129` frames, `24206 ms`, `589654` bytes, `DOM_ES5_FIX=OK`, `GLOW_ALPHA_0.40f=OK`.
   - Gradle build / APK / Robolectric / live WebSocket / device tests: **`NOT RUN — NO_ANDROID_TOOLCHAIN`**.
 - **Master Zip Archive**: `navai_all_changes_master_20261221.zip` (all Round 1 + Round 2 + Fast Download Engine + AI Automation + WebP + 3 tracking docs).
+
+### 2026-12-21 (17:17–17:31 UTC / 09:17–09:31 PST) — AI False-Popup Fix, Typing Preview, Continuous Overlays, Sliding Banner & Sparkle Controls
+- **Changes implemented**:
+  1. `AiActionBannerController.kt` *(new)*: `BannerEvent(id, text, fromRight)`, `5_000L` hold, plus sticky `isRunActive` (`15_000L` grace, immediate `forceIdle()`).
+  2. `AiModels.kt`: `AiVisualTarget.previewText`, faster `AiAutomationSpeed` (`FAST 0/0`, `NORMAL 200/15`, `SLOW 550/35`), longer uptime (`HEARTBEAT=18s`, `STALE=65s`, `DISCONNECT=120s`, `MAX_PAUSE_HOLD=900s`, `RUN_IDLE_GRACE=15s`).
+  3. `AiBridgeClient.kt`: `device_hello` upfront `guidance` + `15s` max reconnect backoff.
+  4. `AiConnectorStore.kt` (`495` lines ≤ `500`): wired `markWorkStarted()`, `scheduleRunIdle()`, and `forceIdle()` on stop/disable/disconnect/terminate.
+  5. `DomBridgeController.kt` & `AiActionTools.kt`: eliminated false `FINAL_SUBMIT`/`PAYMENT` popups (strict `inForm` + explicit `type="submit"` + word-boundary `finalSubmitRe`/`payRe`/`safeRe`, removed offscreen-element `FINAL_SUBMIT`); added `previewText` + `"Filling field"` banner + crisp preview wait; upgraded scroll to pure ES5 `requestAnimationFrame` cubic ease-in-out (`AiToolHelpers.smoothScrollToScript`).
+  6. `AiToolRegistry.kt` (`38` tools), `AiStepLabelTable.kt`, `AiUiTools.kt`, `AiNavAndTabTools.kt`: added **`page-zoom`** tool (`in`/`out`/`reset`/`percent`) + action banner emitters for navigation, tabs, zoom, scroll, and typing.
+  7. `AiActionOverlay.kt`: continuous via `isRunActive`, calm glide (`420/780/1200ms`), clamped neon-bordered **`previewText`** pill right beside arrow/field.
+  8. `AiPauseOverlay.kt`: permanently visible via `isRunActive`, **40% fade (`alpha = 0.60f`)**, neon cyan/emerald pulsing halo.
+  9. `AiConnectedGlow.kt`: continuous via `isRunActive`, **4.5 s (`4500ms`) breathing glow** up to `0.40f` max opacity over `24206ms` slow-motion WebP.
+  10. `AiStepStatusStrip.kt`: continuous top strip + **thin glowing sliding capsule action banner** (`22%` height, right/left slide, `5s` hold, delayed `lastBanner` clear so exit animation completes).
+  11. `PageZoomBanner.kt`: emits zoom banner on manual zoom changes.
+  12. `AiFormAssistantSheet.kt`: per-connector **ON/OFF `Switch`** + prominent **Stop & turn off AI** button (keeps `isAiEnabled` ON so user can re-enable from Sparkle).
+  13. `values/strings.xml` + `values-ru/strings.xml`: added `ai_menu_stop_turn_off`, `ai_menu_connector_toggle` (`727/727` + `8` plurals).
+  14. `AiBridgeAndToolsTest.kt`: updated `37 → 38` tools, added `page-zoom`, `previewText`, `DISPLAY_DURATION_MS`, `RUN_IDLE_GRACE_MS`, and `AiToolHelpers.smoothScrollToScript` ES5 tests.
+- **Verification**:
+  - `check_invariants.py` → `INV_EXIT=0`
+  - `file_size_ratchet.py` → `RATCHET_EXIT=0`
+  - `guardrails.sh` → `GUARD_EXIT=0` (6/6 PASS; Room `VERSION=22, migrations=15`)
+  - 18/18 modified/new `.kt` files: string/comment-aware balance `OK`, all `app/src/main/` files `≤ 500` lines (`AiConnectorStore.kt` = `495`).
+  - EN/RU `strings.xml`: `727/727`, `8/8` plurals, `DUP=[]`, `DIFF=[]`, `MISSING_R_STRING_REFS=[]`.
+  - 14/14 extracted injected JS blocks: `BAD_ES5=[]`, `BAD_SYNTAX=[]` (`node --check`).
+  - Node.js submit/payment regex harness: `PASS=16 FAIL=0`.
+  - Gradle build / APK / Robolectric / live WebSocket / device tests: **`NOT RUN — NO_ANDROID_TOOLCHAIN`**.
+- **Follow-up hardening pass (`09:51–09:54 PST` / `17:51–17:54 UTC`)**:
+  - `DomBridgeController.kt` (`500` lines OK): added direct DOM `el.type` check before showing `previewText` so an unflagged `password`/`file` input pauses immediately without leaking plaintext; clears `previewText = null` right after `applyFieldValue`.
+  - `AiActionTools.kt` (`317` lines OK): upgraded `typeText` scroll-into-view to pure ES5 `requestAnimationFrame` cubic ease-in-out and clears `previewText = null` right after writing.
+  - `AiBridgeClient.kt` (`406` lines OK): synced KDoc timing comments (`18s`/`65s`/`120s`, max backoff `15s`).
+  - Re-verified: `check_invariants.py` (`0`), `file_size_ratchet.py` (`0`), `guardrails.sh` (`6/6 PASS`), balance `OK`, ES5 + `node --check` `OK`.
+- **Master Zip Archive**: `navai_all_changes_master_20261221.zip` (23 changed/new files + `ZIP_MANIFEST.txt`, deduplicated, `testzip()` verified `BAD=None`).
