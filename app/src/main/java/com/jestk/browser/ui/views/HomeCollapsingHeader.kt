@@ -235,39 +235,32 @@ internal fun HomePreviewHeader(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 4.dp),
     ) {
+        // A preview card is only ~120x175dp: the full-size hero pushed the workspace name out of the
+        // card, so the miniature uses a compact hero and no subtitle.
         Image(
             painter = painterResource(id = R.drawable.navai_logo),
             contentDescription = stringResource(R.string.app_name),
             modifier = Modifier
-                .size(60.dp)
+                .size(32.dp)
                 .clip(CircleShape),
         )
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = stringResource(R.string.home_hero_wordmark),
             style = LocalProstoTypography.current.headlineXl.copy(
-                fontSize = 30.sp,
-                lineHeight = 36.sp,
+                fontSize = 18.sp,
+                lineHeight = 22.sp,
                 fontWeight = FontWeight.ExtraBold,
-                letterSpacing = 6.sp,
+                letterSpacing = 2.sp,
             ),
             color = accentColor,
             textAlign = TextAlign.Center,
             maxLines = 1,
         )
-        Spacer(modifier = Modifier.height(2.dp))
-        Text(
-            text = stringResource(R.string.home_hero_subtitle),
-            style = LocalProstoTypography.current.labelSm,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
-    Spacer(modifier = Modifier.height(8.dp))
+    Spacer(modifier = Modifier.height(4.dp))
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier

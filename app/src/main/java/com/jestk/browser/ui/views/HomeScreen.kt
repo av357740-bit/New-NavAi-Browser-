@@ -31,6 +31,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -146,14 +148,21 @@ private fun HomeScrollableContent(
         }
     }
 
-    // Snap cleanly at the 0.5 threshold once scrolling settles (zero bounce).
+    // Snap cleanly at the 0.5 threshold once scrolling settles (zero bounce). It may run only once
+    // per scroll stop: without the guard the animation itself flipped isScrollInProgress back to
+    // false, the effect re-ran, and the header animated forever (that hung a UI test for 240s).
+    var snappedForThisStop by remember { mutableStateOf(false) }
     LaunchedEffect(gridState.isScrollInProgress, expandedHeightPx, collapsedHeightPx) {
-        if (!gridState.isScrollInProgress) {
-            val fraction = collapseFraction
-            if (fraction > 0.01f && fraction < 0.99f) {
-                val targetOffset = computeHomeHeaderSnapOffsetPx(fraction, expandedHeightPx, collapsedHeightPx)
-                gridState.animateScrollToItem(index = 0, scrollOffset = targetOffset)
-            }
+        if (gridState.isScrollInProgress) {
+            snappedForThisStop = false
+            return@LaunchedEffect
+        }
+        if (snappedForThisStop) return@LaunchedEffect
+        val fraction = collapseFraction
+        if (fraction > 0.01f && fraction < 0.99f) {
+            snappedForThisStop = true
+            val targetOffset = computeHomeHeaderSnapOffsetPx(fraction, expandedHeightPx, collapsedHeightPx)
+            gridState.animateScrollToItem(index = 0, scrollOffset = targetOffset)
         }
     }
 

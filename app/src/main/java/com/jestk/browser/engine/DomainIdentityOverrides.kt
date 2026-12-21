@@ -73,21 +73,20 @@ object DomainIdentityOverrides {
         nativeMetadata: UserAgentMetadata?,
         applyMetadata: (WebSettings, UserAgentMetadata) -> Unit,
     ) {
-        val useOverride = isEnabledForUrl(url)
-        if (useOverride) {
-            settings.userAgentString = UserAgentSanitizer.sanitize(rawUserAgent)
-            val updated = UserAgentMetadataProvider.buildOrUpdateMetadata(
-                currentMetadata = nativeMetadata,
-                userAgent = settings.userAgentString.orEmpty(),
-                rawUserAgent = rawUserAgent,
-            )
-            // Chrome for Android sends an empty Sec-CH-UA-Model header.
-            val androidChromeMeta = UserAgentMetadata.Builder(updated).setModel("").build()
-            applyMetadata(settings, androidChromeMeta)
-        } else {
-            settings.userAgentString = null
-            if (nativeMetadata != null) applyMetadata(settings, nativeMetadata)
-        }
+        // The User-Agent and the client hints must always describe the same browser. Restoring the
+        // raw WebView UA (`userAgentString = null`, which carries `; wv` and `Version/4.0`) while the
+        // hints still said "Google Chrome" made Google show a "verify you are not a robot" loop, and
+        // the next applyWebPrefs saw a different UA and reloaded the page again.
+        val sanitized = UserAgentSanitizer.sanitize(rawUserAgent)
+        settings.userAgentString = sanitized
+        val updated = UserAgentMetadataProvider.buildOrUpdateMetadata(
+            currentMetadata = nativeMetadata,
+            userAgent = sanitized,
+            rawUserAgent = rawUserAgent,
+        )
+        // Chrome for Android sends an empty Sec-CH-UA-Model header.
+        val chromeMeta = UserAgentMetadata.Builder(updated).setModel("").build()
+        applyMetadata(settings, chromeMeta)
     }
 
     fun normalizeDomain(raw: String?): String? {
