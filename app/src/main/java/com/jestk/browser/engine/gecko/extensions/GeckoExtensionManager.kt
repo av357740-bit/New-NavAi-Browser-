@@ -1,0 +1,331 @@
+package com.jestk.browser.engine.gecko.extensions
+
+import com.jestk.browser.domain.model.BrowserExtension
+import com.jestk.browser.domain.repository.ExtensionRepository
+import com.jestk.browser.engine.core.BrowserExtensionSummary
+import com.jestk.browser.engine.core.ExtensionActionState
+import com.jestk.browser.engine.core.ExtensionInstallError
+import com.jestk.browser.engine.core.ExtensionInstallResult
+import com.jestk.browser.engine.core.ExtensionManager
+import com.jestk.browser.engine.core.ExtensionSource
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.suspendCancellableCoroutine
+import org.mozilla.geckoview.GeckoResult
+import org.mozilla.geckoview.GeckoSession
+import org.mozilla.geckoview.WebExtension
+import org.mozilla.geckoview.WebExtensionController
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.coroutines.resume
+
+/**
+ * GeckoView 153 implementation of [ExtensionManager].
+ *
+ * Keeps live [WebExtension] objects mapped by ID, persists metadata into Room via
+ * [ExtensionRepository], tracks toolbar/page action badges, and exposes all 11 GeckoView
+ * install failure reasons (Q9). Lazily resolves [WebExtensionController] so app cold start
+ * stays fast (Q4).
+ */
+class GeckoExtensionManager(
+    private val repository: ExtensionRepository,
+    private val controllerProvider: () -> WebExtensionController,
+    private val clockMs: () -> Long = System::currentTimeMillis,
+    private val onOpenPopupRequested: (extensionId: String, tabId: String) -> Unit = { _, _ -> },
+    private val onOpenOptionsRequested: (extensionId: String) -> Unit = {},
+) : ExtensionManager {
+
+    private val _extensions = MutableStateFlow<List<BrowserExtensionSummary>>(emptyList())
+    override val extensions: StateFlow<List<BrowserExtensionSummary>> = _extensions.asStateFlow()
+
+    private val liveExtensions = ConcurrentHashMap<String, WebExtension>()
+    private val actionStates = ConcurrentHashMap<String, ExtensionActionState>()
+
+    /** Loads persisted rows immediately so UI renders extensions before Gecko finishes warming up. */
+    suspend fun loadCachedFromRepository() {
+        publishSummaries(repository.getAll())
+    }
+
+    /** Synchronizes the live GeckoView extension list with Room and attaches badge delegates. */
+    suspend fun syncFromRuntime(): List<BrowserExtensionSummary> {
+        val controller = runCatching { controllerProvider() }.getOrNull() ?: run {
+            val cached = repository.getAll()
+            publishSummaries(cached)
+            return _extensions.value
+        }
+        val installed = controller.list().awaitResult().getOrNull().orEmpty()
+        liveExtensions.clear()
+        val now = clockMs()
+        for (ext in installed) {
+            liveExtensions[ext.id] = ext
+            attachActionDelegate(ext)
+            val existing = repository.getById(ext.id)
+            val record = toDomainRecord(
+                ext = ext,
+                source = existing?.source ?: GeckoExtensionErrorMapper.classifySource(ext.location),
+                installUri = existing?.installUri ?: ext.location,
+                pinnedToMenu = existing?.pinnedToMenu ?: false,
+                installedAt = existing?.installedAt ?: now,
+                updatedAt = now,
+            )
+            repository.upsert(record)
+        }
+        publishSummaries(repository.getAll())
+        return _extensions.value
+    }
+
+    override suspend fun installFromUrl(url: String): ExtensionInstallResult {
+        if (!GeckoExtensionErrorMapper.isAllowedRemoteInstallUrl(url)) {
+            return ExtensionInstallResult.Failure(
+                reason = ExtensionInstallError.SIGNATURE_INVALID,
+                detail = "Only HTTPS extension URLs are allowed.",
+            )
+        }
+        return installInternal(
+            uri = url.trim(),
+            method = WebExtensionController.INSTALLATION_METHOD_MANAGER,
+            source = GeckoExtensionErrorMapper.classifySource(url),
+        )
+    }
+
+    override suspend fun installFromFile(pathOrUri: String): ExtensionInstallResult {
+        if (!GeckoExtensionErrorMapper.isAllowedLocalFileUri(pathOrUri)) {
+            return ExtensionInstallResult.Failure(
+                reason = ExtensionInstallError.STORAGE_ERROR,
+                detail = "Expected a file:// or content:// URI.",
+            )
+        }
+        return installInternal(
+            uri = pathOrUri.trim(),
+            method = WebExtensionController.INSTALLATION_METHOD_FROM_FILE,
+            source = ExtensionSource.LOCAL_FILE,
+        )
+    }
+
+    /** Installs or verifies a bundled built-in extension (used for `navai-bridge` in Phase 7). */
+    suspend fun ensureBuiltIn(uri: String, extensionId: String): ExtensionInstallResult {
+        val controller = runCatching { controllerProvider() }.getOrElse {
+            return GeckoExtensionErrorMapper.fromThrowable(it)
+        }
+        val result = controller.ensureBuiltIn(uri, extensionId).awaitResult()
+        val ext = result.getOrElse { return GeckoExtensionErrorMapper.fromThrowable(it) }
+        return persistAndPublish(ext, ExtensionSource.BUILTIN, uri)
+    }
+
+    override suspend fun setEnabled(extensionId: String, enabled: Boolean): Boolean {
+        val ext = liveExtensions[extensionId]
+        if (ext != null) {
+            val controller = runCatching { controllerProvider() }.getOrNull() ?: return false
+            val call = if (enabled) {
+                controller.enable(ext, WebExtensionController.EnableSource.USER)
+            } else {
+                controller.disable(ext, WebExtensionController.EnableSource.USER)
+            }
+            val updated = call.awaitResult().getOrNull() ?: return false
+            liveExtensions[extensionId] = updated
+        } else if (repository.getById(extensionId) == null) {
+            return false
+        }
+        repository.setEnabled(extensionId, enabled, clockMs())
+        publishSummaries(repository.getAll())
+        return true
+    }
+
+    override suspend fun setAllowedInPrivateBrowsing(extensionId: String, allowed: Boolean): Boolean {
+        val ext = liveExtensions[extensionId]
+        if (ext != null) {
+            val controller = runCatching { controllerProvider() }.getOrNull() ?: return false
+            val updated = controller.setAllowedInPrivateBrowsing(ext, allowed).awaitResult().getOrNull()
+                ?: return false
+            liveExtensions[extensionId] = updated
+        } else if (repository.getById(extensionId) == null) {
+            return false
+        }
+        repository.setAllowedInPrivateBrowsing(extensionId, allowed, clockMs())
+        publishSummaries(repository.getAll())
+        return true
+    }
+
+    /** Pins or unpins an extension inside the quick Page Actions / extensions menu. */
+    suspend fun setPinnedToMenu(extensionId: String, pinned: Boolean): Boolean {
+        if (repository.getById(extensionId) == null) return false
+        repository.setPinnedToMenu(extensionId, pinned, clockMs())
+        publishSummaries(repository.getAll())
+        return true
+    }
+
+    override suspend fun uninstall(extensionId: String): Boolean {
+        val record = repository.getById(extensionId)
+        val ext = liveExtensions[extensionId]
+        if (record?.isBuiltIn == true || ext?.isBuiltIn == true) {
+            return false
+        }
+        if (ext != null) {
+            val controller = runCatching { controllerProvider() }.getOrNull() ?: return false
+            if (controller.uninstall(ext).awaitVoid().isFailure) return false
+            liveExtensions.remove(extensionId)
+        } else if (record == null) {
+            return false
+        }
+        actionStates.remove(extensionId)
+        repository.deleteById(extensionId)
+        publishSummaries(repository.getAll())
+        return true
+    }
+
+    override suspend fun checkForUpdate(extensionId: String): ExtensionInstallResult {
+        val ext = liveExtensions[extensionId]
+            ?: return ExtensionInstallResult.Failure(
+                reason = ExtensionInstallError.DOWNLOAD_ERROR,
+                detail = "Extension is not loaded: $extensionId",
+            )
+        val controller = runCatching { controllerProvider() }.getOrElse {
+            return GeckoExtensionErrorMapper.fromThrowable(it)
+        }
+        val updated = controller.update(ext).awaitResult().getOrElse {
+            return GeckoExtensionErrorMapper.fromThrowable(it)
+        }
+        val existing = repository.getById(extensionId)
+        return persistAndPublish(
+            ext = updated,
+            source = existing?.source ?: GeckoExtensionErrorMapper.classifySource(updated.location),
+            installUri = existing?.installUri ?: updated.location,
+            pinnedToMenu = existing?.pinnedToMenu ?: false,
+        )
+    }
+
+    override fun openPopup(extensionId: String, tabId: String) {
+        onOpenPopupRequested(extensionId, tabId)
+    }
+
+    override fun openOptions(extensionId: String) {
+        onOpenOptionsRequested(extensionId)
+    }
+
+    /** Updates live toolbar badge state reported by a WebExtension `ActionDelegate`. */
+    internal suspend fun updateActionState(extensionId: String, action: ExtensionActionState) {
+        actionStates[extensionId] = action
+        publishSummaries(repository.getAll())
+    }
+
+    /** Returns the live [WebExtension] handle if loaded (used by popup/bridge wiring in PR #12/16). */
+    fun getLiveExtension(extensionId: String): WebExtension? = liveExtensions[extensionId]
+
+    private suspend fun installInternal(
+        uri: String,
+        method: String,
+        source: ExtensionSource,
+    ): ExtensionInstallResult {
+        val controller = runCatching { controllerProvider() }.getOrElse {
+            return GeckoExtensionErrorMapper.fromThrowable(it)
+        }
+        val installed = controller.install(uri, method).awaitResult().getOrElse {
+            return GeckoExtensionErrorMapper.fromThrowable(it)
+        }
+        return persistAndPublish(installed, source, uri)
+    }
+
+    private suspend fun persistAndPublish(
+        ext: WebExtension,
+        source: ExtensionSource,
+        installUri: String,
+        pinnedToMenu: Boolean = false,
+    ): ExtensionInstallResult.Success {
+        val now = clockMs()
+        liveExtensions[ext.id] = ext
+        attachActionDelegate(ext)
+        val existing = repository.getById(ext.id)
+        val record = toDomainRecord(
+            ext = ext,
+            source = source,
+            installUri = installUri,
+            pinnedToMenu = existing?.pinnedToMenu ?: pinnedToMenu,
+            installedAt = existing?.installedAt ?: now,
+            updatedAt = now,
+        )
+        repository.upsert(record)
+        publishSummaries(repository.getAll())
+        return ExtensionInstallResult.Success(record.toSummary().copy(action = actionStates[ext.id]))
+    }
+
+    private fun attachActionDelegate(ext: WebExtension) {
+        ext.setActionDelegate(
+            object : WebExtension.ActionDelegate {
+                override fun onBrowserAction(
+                    extension: WebExtension,
+                    session: GeckoSession?,
+                    action: WebExtension.Action,
+                ) {
+                    val state = ExtensionActionState(
+                        title = action.title,
+                        badgeText = action.badgeText,
+                        badgeBackgroundColorArgb = action.badgeBackgroundColor,
+                        enabled = action.enabled ?: true,
+                    )
+                    actionStates[extension.id] = state
+                    _extensions.value = _extensions.value.map { summary ->
+                        if (summary.id == extension.id) summary.copy(action = state) else summary
+                    }
+                }
+            },
+        )
+    }
+
+    private fun toDomainRecord(
+        ext: WebExtension,
+        source: ExtensionSource,
+        installUri: String,
+        pinnedToMenu: Boolean,
+        installedAt: Long,
+        updatedAt: Long,
+    ): BrowserExtension = BrowserExtension(
+        id = ext.id,
+        name = ext.metaData?.name?.takeIf { it.isNotBlank() } ?: ext.id,
+        version = ext.metaData?.version?.takeIf { it.isNotBlank() } ?: "0.0",
+        source = source,
+        installUri = installUri,
+        enabled = ext.metaData?.enabled ?: true,
+        allowPrivateBrowsing = ext.metaData?.allowedInPrivateBrowsing ?: false,
+        pinnedToMenu = pinnedToMenu,
+        isBuiltIn = ext.isBuiltIn,
+        description = ext.metaData?.description.orEmpty(),
+        homepageUrl = ext.metaData?.homepageUrl,
+        installedAt = installedAt,
+        updatedAt = updatedAt,
+    )
+
+    private fun publishSummaries(records: List<BrowserExtension>) {
+        _extensions.value = records.map { record ->
+            record.toSummary().copy(action = actionStates[record.id])
+        }
+    }
+}
+
+private suspend fun <T> GeckoResult<T>.awaitResult(): Result<T> =
+    suspendCancellableCoroutine { cont ->
+        accept(
+            { value ->
+                if (cont.isActive) {
+                    if (value != null) cont.resume(Result.success(value))
+                    else cont.resume(Result.failure(IllegalStateException("Null GeckoResult value")))
+                }
+            },
+            { error ->
+                if (cont.isActive) {
+                    cont.resume(Result.failure(error ?: IllegalStateException("Unknown GeckoResult error")))
+                }
+            },
+        )
+    }
+
+private suspend fun GeckoResult<Void>.awaitVoid(): Result<Unit> =
+    suspendCancellableCoroutine { cont ->
+        accept(
+            { if (cont.isActive) cont.resume(Result.success(Unit)) },
+            { error ->
+                if (cont.isActive) {
+                    cont.resume(Result.failure(error ?: IllegalStateException("Unknown GeckoResult error")))
+                }
+            },
+        )
+    }

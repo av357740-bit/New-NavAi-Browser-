@@ -40,8 +40,11 @@ import com.jestk.browser.engine.FaviconManager
 import com.jestk.browser.engine.SnapshotEngine
 import com.jestk.browser.engine.WebViewPool
 import com.jestk.browser.engine.core.BrowserEnginePool
+import com.jestk.browser.engine.core.ExtensionManager
 import com.jestk.browser.engine.download.DownloadLocations
 import com.jestk.browser.engine.download.HoriDownloadManager
+import com.jestk.browser.engine.gecko.GeckoRuntimeHolder
+import com.jestk.browser.engine.gecko.extensions.GeckoExtensionManager
 import com.jestk.browser.engine.webview.WebViewEnginePool
 import com.jestk.browser.ui.viewmodel.BrowserViewModel
 
@@ -55,6 +58,7 @@ interface AppContainer {
     val siteZoomRepository: SiteZoomRepository
     val userScriptRepository: UserScriptRepository
     val extensionRepository: ExtensionRepository
+    val extensionManager: ExtensionManager
     val historyRepository: HistoryRepository
     val favoriteRepository: FavoriteRepository
     val settingsRepository: SettingsRepository
@@ -136,6 +140,13 @@ class DefaultAppContainer(
 
     override val extensionRepository: ExtensionRepository by lazy {
         ExtensionRepositoryImpl(database.installedExtensionDao())
+    }
+
+    override val extensionManager: ExtensionManager by lazy {
+        GeckoExtensionManager(
+            repository = extensionRepository,
+            controllerProvider = { GeckoRuntimeHolder.getOrCreate(context).webExtensionController },
+        )
     }
 
     override val historyRepository: HistoryRepository by lazy {
