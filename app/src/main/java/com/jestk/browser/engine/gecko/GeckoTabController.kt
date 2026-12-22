@@ -36,6 +36,7 @@ class GeckoTabController(
     private val onLoadErrorClassified: ((uri: String?, error: GeckoClassifiedError) -> Unit)? = null,
     val permissionBridge: GeckoPermissionBridge = GeckoPermissionBridge(),
     val promptBridge: GeckoPromptBridge = GeckoPromptBridge(),
+    val mediaBridge: GeckoMediaBridge = GeckoMediaBridge(),
 ) : BrowserTabController {
     override val engineType: BrowserEngineType = BrowserEngineType.GECKOVIEW
 
@@ -236,6 +237,7 @@ class GeckoTabController(
 
         session.setPermissionDelegate(permissionBridge)
         session.setPromptDelegate(promptBridge)
+        session.setMediaSessionDelegate(mediaBridge)
     }
 
     private fun handleContentTermination(isFatal: Boolean) {
