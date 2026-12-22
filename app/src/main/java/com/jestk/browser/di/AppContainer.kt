@@ -7,6 +7,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.jestk.browser.data.backup.BackupRepositoryImpl
 import com.jestk.browser.data.local.AppDatabase
 import com.jestk.browser.data.repository.DownloadRepositoryImpl
+import com.jestk.browser.data.repository.ExtensionRepositoryImpl
 import com.jestk.browser.data.repository.FavoriteRepositoryImpl
 import com.jestk.browser.data.repository.HistoryRepositoryImpl
 import com.jestk.browser.data.repository.IncognitoAwareTabRepository
@@ -22,6 +23,7 @@ import com.jestk.browser.data.repository.TabFolderRepositoryImpl
 import com.jestk.browser.data.repository.TabRepositoryImpl
 import com.jestk.browser.data.repository.WorkspaceRepositoryImpl
 import com.jestk.browser.domain.repository.DownloadRepository
+import com.jestk.browser.domain.repository.ExtensionRepository
 import com.jestk.browser.domain.repository.FavoriteRepository
 import com.jestk.browser.domain.repository.HistoryRepository
 import com.jestk.browser.domain.repository.SearchEngineRepository
@@ -52,6 +54,7 @@ interface AppContainer {
     val siteDesktopModeRepository: com.jestk.browser.domain.repository.SiteDesktopModeRepository
     val siteZoomRepository: SiteZoomRepository
     val userScriptRepository: UserScriptRepository
+    val extensionRepository: ExtensionRepository
     val historyRepository: HistoryRepository
     val favoriteRepository: FavoriteRepository
     val settingsRepository: SettingsRepository
@@ -129,6 +132,10 @@ class DefaultAppContainer(
 
     override val userScriptRepository: UserScriptRepository by lazy {
         UserScriptRepositoryImpl(database.userScriptDao())
+    }
+
+    override val extensionRepository: ExtensionRepository by lazy {
+        ExtensionRepositoryImpl(database.installedExtensionDao())
     }
 
     override val historyRepository: HistoryRepository by lazy {
