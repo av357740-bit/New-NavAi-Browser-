@@ -11,10 +11,12 @@ import com.jestk.browser.data.local.dao.BackupDao
 import com.jestk.browser.data.local.dao.DownloadDao
 import com.jestk.browser.data.local.dao.FavoriteDao
 import com.jestk.browser.data.local.dao.HistoryDao
+import com.jestk.browser.data.local.dao.InstalledExtensionDao
 import com.jestk.browser.data.local.dao.SettingDao
 import com.jestk.browser.data.local.dao.SiteAllowlistDao
 import com.jestk.browser.data.local.dao.SiteDesktopModeDao
 import com.jestk.browser.data.local.dao.SiteZoomDao
+import com.jestk.browser.data.local.entity.InstalledExtensionEntity
 import com.jestk.browser.data.local.entity.SiteAllowlistEntity
 import com.jestk.browser.data.local.entity.SiteDesktopModeEntity
 import com.jestk.browser.data.local.entity.SiteZoomEntity
@@ -47,6 +49,7 @@ import com.jestk.browser.domain.model.Workspace
         SiteAllowlistEntity::class, UserScriptEntity::class,
         SiteDesktopModeEntity::class,
         SiteZoomEntity::class,
+        InstalledExtensionEntity::class,
     ],
     version = AppDatabase.VERSION,
     exportSchema = true
@@ -66,13 +69,14 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun siteDesktopModeDao(): SiteDesktopModeDao
     abstract fun siteZoomDao(): SiteZoomDao
     abstract fun userScriptDao(): UserScriptDao
+    abstract fun installedExtensionDao(): InstalledExtensionDao
     abstract fun backupDao(): BackupDao
 
     companion object {
         private const val DATABASE_NAME = "jestk_browser.db"
 
         /** Current schema version; `@Database(version = ...)` and the migration-chain test both read it. */
-        const val VERSION = 22
+        const val VERSION = 23
 
         val MIGRATION_7_8 = object : Migration(7, 8) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -287,12 +291,38 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** Phase 4.1: persistent metadata table for installed WebExtensions. */
+        val MIGRATION_22_23 = object : Migration(22, 23) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `installed_extensions` (
+                        `id` TEXT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `version` TEXT NOT NULL,
+                        `source` TEXT NOT NULL,
+                        `installUri` TEXT NOT NULL,
+                        `enabled` INTEGER NOT NULL,
+                        `allowPrivateBrowsing` INTEGER NOT NULL,
+                        `pinnedToMenu` INTEGER NOT NULL,
+                        `isBuiltIn` INTEGER NOT NULL,
+                        `description` TEXT NOT NULL,
+                        `homepageUrl` TEXT,
+                        `installedAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         /** Every migration in order; add a new one here (the migration-chain test picks it up). */
         val ALL_MIGRATIONS: Array<Migration> = arrayOf(
             MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11,
             MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15,
             MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20,
-            MIGRATION_20_21, MIGRATION_21_22,
+            MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23,
         )
 
         fun seedDefaultWorkspaces(db: SupportSQLiteDatabase, personalColor: Int = Workspace.DEFAULT_PERSONAL.color) {
