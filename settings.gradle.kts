@@ -20,16 +20,16 @@ pluginManagement {
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
-        google()
-        // Same mirror first, so a Maven Central rate limit cannot fail the test classpath.
-        maven("https://maven-central.storage-download.googleapis.com/maven2/")
-        mavenCentral()
-        // Scoped to GeckoView only so unrelated artifact lookups never wait on Mozilla's Maven server.
+        // Check Mozilla first for GeckoView only so Maven Central rate limits (429) never abort resolution.
         maven("https://maven.mozilla.org/maven2/") {
             content {
                 includeGroup("org.mozilla.geckoview")
             }
         }
+        google()
+        // Same mirror first, so a Maven Central rate limit cannot fail the test classpath.
+        maven("https://maven-central.storage-download.googleapis.com/maven2/")
+        mavenCentral()
     }
 }
 
