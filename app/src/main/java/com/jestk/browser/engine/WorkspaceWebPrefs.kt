@@ -103,10 +103,16 @@ internal fun refreshEffectiveTextZoom(webView: WebView, pageZoomPercent: Int, pa
  * returning false when `state.prefs == prefs`.
  */
 @SuppressLint("SetJavaScriptEnabled")
-internal fun WebViewPool.applyWebPrefs(webView: WebView, prefs: WebPrefs): Boolean {
+internal fun WebViewPool.applyWebPrefs(
+    webView: WebView,
+    prefs: WebPrefs,
+    isIncognitoOverride: Boolean? = null,
+): Boolean {
     val state = webView.getTag(R.id.web_prefs) as? WebPrefsState ?: return false
     val nested = webView as? NestedWebView
-    val isIncognito = nested?.isIncognito == true
+    val tabId = webView.tag as? String
+    val isIncognito = isIncognitoOverride
+        ?: ((tabId != null && IncognitoProfile.isIncognito(tabProfiles[tabId])) || nested?.isIncognito == true)
     val fontScale = webView.resources?.configuration?.fontScale ?: 1f
     val pageUrl = nested?.desktopReloadTargetUrl() ?: nested?.loadedUrl ?: webView.url
     val skipEnhancements = PageEnhancementPolicy.shouldSkipPageEnhancements(pageUrl)
