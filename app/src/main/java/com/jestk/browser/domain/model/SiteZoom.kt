@@ -97,8 +97,14 @@ object SiteZoomPolicy {
             .trimEnd('.')
             .lowercase(Locale.ROOT)
 
-        if (ascii.isEmpty() || isIpAddress(ascii)) return null
-        return ascii
+        val normalized = if (ascii.startsWith("www.") && ascii.indexOf('.', 4) > 4) {
+            ascii.removePrefix("www.")
+        } else {
+            ascii
+        }
+
+        if (normalized.isEmpty() || isIpAddress(normalized)) return null
+        return normalized
     }
 
     /** Detects IPv4 and IPv6 literals without Android framework dependencies (JVM-test safe). */

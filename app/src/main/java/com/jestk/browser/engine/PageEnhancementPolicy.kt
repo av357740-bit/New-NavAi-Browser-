@@ -221,7 +221,7 @@ object PageEnhancementPolicy {
               var forceUa = $forceUaFlag;
               var threshold = $thresholdPercent;
               var targetW = $targetWidthPx;
-              var host = (location && location.hostname ? String(location.hostname) : "").toLowerCase().replace(/\.$/, "");
+              var host = (location && location.hostname ? String(location.hostname) : "").toLowerCase().replace(/^www\./, "").replace(/\.$/, "");
               var pct = (host && Object.prototype.hasOwnProperty.call(map, host)) ? map[host] : defZoom;
               var force = forceUa || (pct < threshold);
               if (!force) return;

@@ -364,7 +364,7 @@ class WebViewPool(
         }
 
         currentIsDark?.let { applyThemeMode(webView, it) }
-        webPrefs?.let { applyWebPrefs(webView, it) }
+        webPrefs?.let { applyWebPrefs(webView, it, isIncognitoOverride = IncognitoProfile.isIncognito(profileName)) }
         syncSiteZoomScript(webView, IncognitoProfile.isIncognito(profileName))
         webView.tag = tabId
         pool[tabId] = webView
