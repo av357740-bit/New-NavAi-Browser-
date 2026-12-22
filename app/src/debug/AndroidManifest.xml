@@ -20,5 +20,17 @@
                 <data android:scheme="prosto-debug" android:host="secure" />
             </intent-filter>
         </activity>
+
+        <!-- Debug-only GeckoView proof-of-life screen (Phase 1.3). Not BROWSABLE; reachable via adb only. -->
+        <activity
+            android:name=".debug.GeckoSmokeActivity"
+            android:exported="true"
+            android:label="GeckoView Smoke">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="prosto-debug" android:host="gecko-smoke" />
+            </intent-filter>
+        </activity>
     </application>
 </manifest>
