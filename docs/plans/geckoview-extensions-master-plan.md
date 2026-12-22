@@ -1,7 +1,34 @@
-# NavAI Browser — MEGA ULTRA MASTER PLAN (v2.0)
+# NavAI Browser — MEGA ULTRA MASTER PLAN (v2.1 — FINAL)
 ## GeckoView + Real Extensions + Sync + Proxy/VPN + Password Vault + Split-Screen + Future Windows `.exe` Ready
 
-> **स्थिति (Status):** अनुमोदित मास्टर रोडमैप (Saved in GitHub at `docs/plans/geckoview-extensions-master-plan.md`).
+---
+
+# 🚫💰 **सख्त नियम #1: ₹0 BUDGET — ZERO INVESTMENT (एक पैसा भी खर्च नहीं करना है!)**
+
+> ## **इस पूरे प्रोजेक्ट में ₹1 भी खर्च नहीं होगा — सब कुछ 100% मुफ़्त (FREE) में ही बनेगा!**
+> - **कोई पेड सर्वर नहीं** · **कोई पेड SDK नहीं** · **कोई पेड API नहीं** · **कोई पेड VPN सर्वर नहीं** · **कोई पेड स्टोर शुल्क (\$25 Play Store भी ज़रूरी नहीं — GitHub Releases से सीधा फ्री APK!)**
+> - **अगर भविष्य में कभी कोई काम बिना पैसे के संभव न हो, तो उसे ज़बरदस्ती पेड बनाने के बजाय साफ़ रोककर यूज़र को 100% फ्री विकल्प ही देना है!**
+
+| ज़रूरत | हमारा 100% मुफ़्त (₹0) समाधान | खर्च |
+| :--- | :--- | :-: |
+| **ब्राउज़र इंजन (Android)** | Mozilla GeckoView (MPL-2.0, `maven.mozilla.org`) | **₹0** |
+| **असली एक्सटेंशन स्टोर** | Firefox Add-ons (`addons.mozilla.org` / `.xpi`) | **₹0** |
+| **कोड होस्टिंग + Auto Build/Test CI** | GitHub + GitHub Actions Free Tier | **₹0** |
+| **ऐप रिलीज़ / डाउनलोड** | GitHub Releases (सीधा signed APK — \$25 Play शुल्क नहीं!) | **₹0** |
+| **ऐप साइनिंग चाबी (Keystore)** | खुद की `keytool` से बनी स्थायी `.jks` फ़ाइल | **₹0** |
+| **AI Automation Bridge** | अपना Cloudflare Worker Free Tier (`workers.dev`) | **₹0** |
+| **Cloud E2EE Sync** | Cloudflare Free Tier / Google Drive AppData / WebDAV | **₹0** |
+| **Proxy / DNS-over-HTTPS (DoH)** | HTTP/HTTPS/SOCKS5/Orbot + Cloudflare/Quad9/AdGuard DoH | **₹0** |
+| **VPN सपोर्ट** | User-owned WireGuard config import (`VpnService`, Zero paid servers!) | **₹0** |
+| **Password Vault** | Local AES-256-GCM + Android Keystore + Argon2id + Biometric | **₹0** |
+| **Offline Translation** | Google ML Kit On-Device Translate (No API bill!) | **₹0** |
+| **Reader Mode** | Mozilla Readability v0.6.0 (On-device JS!) | **₹0** |
+| **भविष्य का Windows `.exe`** | Kotlin + Compose Multiplatform Desktop + `jpackage` | **₹0** |
+| **Telemetry / Analytics** | **NONE** (Zero tracking!) | **₹0** |
+
+---
+
+> **स्थिति (Status):** फाइनल अनुमोदित मास्टर रोडमैप — Saved in GitHub at `docs/plans/geckoview-extensions-master-plan.md`.
 >
 > **चार बड़े लक्ष्य (4 Core Goals):**
 > 1. **असली एक्सटेंशन सपोर्ट** (uBlock Origin, Dark Reader, Bitwarden, SponsorBlock, Violentmonkey आदि) — **Mozilla GeckoView** इंजन लगाकर।
@@ -461,7 +488,7 @@ flowchart TB
 
 ## 🚦 7. पूरा PR-by-PR रोडमैप (छोटे-छोटे सुरक्षित कदम)
 
-- **PR #2 (अभी):** इस **Mega Ultra Master Plan (v2.0)** को `docs/plans/` में सेव और मर्ज करना।
+- **PR #2 (अभी):** इस **Mega Ultra Master Plan (v2.1 — FINAL)** को `docs/plans/` में सेव और मर्ज करना।
 - **PR #3 (Phase 0 + 1.1):** Mozilla Maven + Per-ABI GeckoView + `-PfastBuild` + ProGuard + 16 KB check + CI हरा + असली MB साइज़ रिपोर्ट।
 - **PR #4 (Phase 1.2 + 1.3):** `GeckoRuntimeHolder` + debug-only `GeckoSmokeActivity` (`example.com`)।
 - **PR #5 (Phase 2.1):** `engine/core/` Universal Interfaces + `SettingKeys.BROWSER_ENGINE` (`BackupData` synced!)।
@@ -484,3 +511,183 @@ flowchart TB
 - **PR #22 (Phase 16):** Split-Screen / Dual Pane (Portrait/Landscape/Tablet)।
 - **PR #23 (Phase 10):** Cold-start benchmark, RAM/Battery tuning, APK size trim।
 - **PR #24 (Phase 11 + 12):** Full Security Audit, 24-Point Device QA, `v2.0.0-alpha` → `beta` → `2.0.0`!
+
+---
+
+## ✅ 8. काम करने का सख्त नियम: अनिवार्य डिटेल्ड चेकलिस्ट सिस्टम (Zero-Mistake Execution Protocol)
+
+> **हर PR / हर टास्क शुरू करने से पहले और खत्म करने से पहले यह चेकलिस्ट पूरी करना 100% अनिवार्य है!**
+> कोई भी कदम छोड़ा नहीं जाएगा — जब तक **सभी बॉक्स `[x]`** न हों, अगला PR शुरू नहीं होगा।
+
+### 8.1 हर PR के लिए 5-Stage Universal Checklist (अनिवार्य!)
+
+#### Stage A — काम शुरू करने से पहले (Pre-Flight)
+- [ ] `git fetch origin main` करके ताज़ा `main` से नई सुरक्षित ब्रांच बनाई (कभी सीधे `main` पर काम नहीं!)।
+- [ ] संबंधित फ़ाइलें और `MISTAKES.md` / `LESSONS.md` पढ़ ली हैं।
+- [ ] उस PR की **अलग, छोटी, साफ़ चेकलिस्ट** तैयार कर ली है (एक PR में केवल एक छोटा काम!)।
+- [ ] **₹0 Budget Check:** क्या इसमें कोई पेड सेवा/API/SDK/सर्वर लग रहा है? (**जवाब हमेशा: नहीं!**)
+- [ ] **Windows `.exe` Check:** क्या कोई नया `android.*` import `domain/` या `engine/core/` में तो नहीं जा रहा? (**हमेशा: नहीं!**)
+
+#### Stage B — कोड लिखते समय (Implementation Rules)
+- [ ] हर नई फ़ाइल `≤ 500` lines (पुरानी फ़ाइलें जैसे `AiConnectorStore.kt`, `JestkApp.kt`, `NestedWebView.kt` को और न बढ़ाएँ!)।
+- [ ] हर नया user-facing टेक्स्ट `res/values/strings.xml` **और** `res/values-ru/strings.xml` दोनों में (exact parity!)।
+- [ ] Compose UI में सही typography token (`headlineSm`, कभी `titleMd` नहीं), no fixed height around text, no `Modifier.blur()`।
+- [ ] कोई नया `SettingKeys.*` हो तो उसे `BackupData.kt` (`PORTABLE_SETTINGS` या `SERVICE_SETTINGS`) में जोड़ा।
+- [ ] कोई नया `org.json.JSONObject` यूनिट टेस्ट हो तो `@RunWith(RobolectricTestRunner::class)` लगाया।
+- [ ] कोई भी KDoc/comment में raw URL, `window` dot double-underscore pattern, या local `/home/` path नहीं लिखा।
+- [ ] कोई commented-out code या unused import नहीं छोड़ा।
+- [ ] Debug-only code केवल `src/debug/` में रखा (कभी `src/main/` में नहीं)।
+
+#### Stage C — लोकल और CI जाँच (Verification)
+- [ ] `bash tools/guardrails.sh` → **6/6 PASS** (`check_invariants`, `file_size_ratchet`, `room_migration_gate`, manifest permissions, `LICENSE`, banned types)।
+- [ ] प्रभावित यूनिट टेस्ट लोकल/CI पर **PASS** (और नए कोड के लिए नए यूनिट टेस्ट लिखे गए!)।
+- [ ] Room DB बदला हो तो `app/schemas/.../<VERSION>.json` अपडेट और migration test PASS।
+- [ ] GitHub Actions पर **`CI (Test & Lint)`** पूरी तरह **हरा (PASS)** — Guardrails + सभी 2664+ Tests + Android Lint।
+- [ ] GitHub Actions पर **`Build Android APKs`** पूरी तरह **हरा (PASS)** — Debug + Release APK बने।
+- [ ] अगर `.so`/native libs बदली हों: **16 KB ELF alignment PASS** और नया `arm64-v8a` APK साइज़ (MB) दर्ज किया।
+
+#### Stage D — सुरक्षा और प्राइवेसी जाँच (Security Gate)
+- [ ] Zero telemetry / zero tracking बना रहा।
+- [ ] कोई secret/token/password/keystore चैट, कोड, लॉग या GitHub में लीक नहीं हुआ।
+- [ ] Challenge/CAPTCHA pages और `.gov.in`/banking guardrails सुरक्षित हैं।
+- [ ] Incognito isolation और SSL certificate errors (no bypass) सुरक्षित हैं।
+
+#### Stage E — डिलीवरी और पढ़ाई (Handoff & Non-Coder Explanation)
+- [ ] साफ अंग्रेजी commit message + Pull Request (`PR`) लिंक यूज़र को दिया।
+- [ ] यूज़र को **आसान हिंदी में (4–6 लाइनों में)** समझाया: *क्या बनाया, क्यों बनाया, इससे क्या फायदा हुआ, और अगली बार क्या करेंगे*।
+- [ ] इस प्लान में उस PR के सामने `[x]` अपडेट किया (प्रगति साफ दिखे!)।
+- [ ] **अगला काम शुरू करने से पहले यूज़र के PR Merge / हरी झंडी की पुष्टि ली।**
+
+---
+
+### 8.2 Phase-by-Phase डिटेल्ड चेकलिस्ट (Phase 0 → Phase 16)
+
+#### Phase 0 — नींव, ₹0 पुष्टि और फ़ैसले
+- [ ] Mozilla Maven से लेटेस्ट Stable GeckoView वर्ज़न चुना और लॉक किया
+- [ ] `geckoview` बनाम `geckoview-omni` साइज़ व फीचर की तुलना दर्ज की
+- [ ] `play-services-fido` (Passkeys ON) + `dependenciesInfo = false` तय रखा
+- [ ] MPL-2.0 Open Source Notice योजना (Proprietary `LICENSE` के साथ) दर्ज की
+- [ ] 16 KB ELF alignment चेक (Feb 2027 deadline!) CI प्लान में जोड़ा
+- [ ] Per-ABI साइज़ बजट (`arm64-v8a` ≤ 110 MB) व `-PfastBuild` प्लान पक्का
+- [ ] GitHub Secrets (स्थायी `.jks` signing key — ₹0!) की चेकलिस्ट तैयार
+- [ ] ₹0 Budget नियम 100% सत्यापित
+
+#### Phase 1 — Gradle, R8, `GeckoRuntime` & Proof-of-Life
+- [ ] `settings.gradle.kts` में Mozilla Maven (`includeGroup("org.mozilla.geckoview")`) जोड़ा (no `foojay`!)
+- [ ] `app/build.gradle.kts` में Per-ABI GeckoView + `-PfastBuild` जोड़ा
+- [ ] सभी dependency व `META-INF` conflicts ठीक किए
+- [ ] `app/proguard-rules.pro` में `org.mozilla.geckoview.**` keep rules जोड़े
+- [ ] `GeckoRuntimeHolder.kt` strict singleton + lazy background warmup + crash/shutdown delegate बनाया
+- [ ] Telemetry OFF, `aboutConfigEnabled(false)`, `extensionsProcessEnabled(true)`, `extensionsWebAPIEnabled(true)`
+- [ ] `src/debug/GeckoSmokeActivity` में `https://example.com` खुला और `WebExtensionController.list()` लॉग हुआ
+- [ ] Debug + Release असली APK साइज़ (MB) मापा और दर्ज किया
+- [ ] सभी `.so` फ़ाइलें **16 KB aligned** verified
+- [ ] CI (`CI (Test & Lint)` + `Build Android APKs`) **100% हरा**
+
+#### Phase 2 — Universal Engine Bridge (`engine/core/`)
+- [ ] `BrowserEngineType`, `BrowserTabController`, `BrowserTabEvents`, `BrowserEnginePool` pure interfaces बने
+- [ ] `BrowserCookieBridge`, `PageScriptBridge`, `ExtensionManager`, `BrowserProxyBridge` interfaces बने
+- [ ] `SettingKeys.BROWSER_ENGINE` जोड़ा और `BackupData.kt` में classify किया
+- [ ] `engine/webview/` में पुराना WebView सुरक्षित तरीके से wrap हुआ (0 behavior change!)
+- [ ] `AppContainer.kt`, `WebViewContainer.kt`, `WebViewContainerHost.kt`, `WebViewClientBinder.kt` अडैप्टर पर आए
+- [ ] सभी पुराने **2664+ यूनिट टेस्ट** और `guardrails.sh` **PASS**
+
+#### Phase 3 — GeckoView Core Engine (`engine/gecko/`)
+- [ ] `GeckoSessionPool` LRU cap (3–5 live sessions) + `saveState()` / `close()` / `restoreState()` + `onTrimMemory`
+- [ ] Incognito (`usePrivateMode(true)`) और Workspace isolation (`contextId(workspaceId)`)
+- [ ] `GeckoViewHost` (`BACKEND_SURFACE_VIEW` default, `onFirstComposite`, `capturePixels()`)
+- [ ] `ScrollDelegate` + Pull-3-Action Pill + `WindowInsets.ime` / `setDynamicToolbarMaxHeight` (no keyboard gap!)
+- [ ] `rebind(activityProvider)` pattern सभी delegates पर (rotation/theme recreate safe!)
+- [ ] `GeckoNavigationDelegate`: server redirects (`301/302/303/307/308`) ALLOW, `.gov.in` HTTPS upgrade, `ExternalAppResolver`, `PopupGate`, SSL error screen (no bypass!)
+- [ ] `GeckoProgressDelegate` + `GeckoContentDelegate` (long-click menu, fullscreen, crash/kill recovery)
+- [ ] `GeckoPromptDelegate` (JS dialogs, file picker, `<select>`, date/time, basic auth, share)
+- [ ] `GeckoPermissionDelegate` (camera, mic, location, notifications, autoplay, Widevine DRM)
+- [ ] Autofill delegate + Dark Mode (`preferredColorScheme`) + Desktop `1024px` + Site Zoom (`www.` safe)
+- [ ] Favicon (`isSameDomain` safe!), `session.finder`, `session.pdfFileSaver`, Print
+
+#### Phase 4 — Real WebExtensions System
+- [ ] Pure Kotlin `BrowserExtension` + `ExtensionInstallError` (सभी 11 प्रकार!)
+- [ ] Room DB `v22 → v23` (`installed_extensions` + `MIGRATION_22_23` + `23.json` + migration test + `room_migration_gate.py`)
+- [ ] `GeckoExtensionManager`: `controller.list()`, AMO 1-click install, `.xpi` file/URL install, `ensureBuiltIn`
+- [ ] Signature check ON (release), Install Permission Dialog, Private Browsing toggle, Enable/Disable, Uninstall
+- [ ] `WorkManager` Auto-Update (24h Wi-Fi/idle) + `onUpdatePrompt` + `onOptionalPrompt`
+- [ ] `ActionDelegate` (Icon + Badge + `ExtensionPopupSheet` maxHeight 80%, `imePadding()`, scrollable)
+- [ ] `TabDelegate` / `SessionTabDelegate` (`tabs.*`, `options_ui`, Capability Matrix documented!)
+- [ ] `DownloadDelegate` → Phase 5 Downloader
+- [ ] `ExtensionsScreen.kt` + `PageActionsSheet` Pinned Row + Chrome Web Store Helper Banner + EN/RU parity
+- [ ] Top 10 Extension Test Matrix (uBlock Origin, Dark Reader, Bitwarden, SponsorBlock, Violentmonkey आदि) PASS
+
+#### Phase 5 — Cookie Jar, Atomic Burn, Downloads & Media
+- [ ] सभी 3 `CookieManager` callers (`WebViewPoolProfiles.kt`, `DownloadHttpClient.kt`, `CleanVideoPlayerOverlay.kt`) माइग्रेट
+- [ ] Atomic Burn All Data (active sessions close → `StorageController.clearData` → disk caches wipe)
+- [ ] `onExternalResponse` → `HoriDownloadManager` / `SegmentedDownloadRunner` (4/8/12 connections, immediate write safe!)
+- [ ] Authenticated stream passthrough + `blob:`/`data:` + `.ics`/`.apk`/100 MB+ test
+- [ ] `GeckoMediaSessionDelegate` → `BackgroundPlaybackService` + Fullscreen + PiP + Widevine DRM + referrer policy
+
+#### Phase 6 — Ad Blocking, Smart Coexistence, Stealth, Translate & Reader
+- [ ] GeckoView ETP (`AD`, `ANALYTIC`, `SOCIAL`, `CRYPTOMINING`, `FINGERPRINTING`, dFPI) → `SiteShieldSheet`
+- [ ] Optional built-in blocker WebExtension + uBlock Origin Smart Coexistence Auto-Pause
+- [ ] CAPTCHA/Challenge pages (`challenges.cloudflare.com`, `hcaptcha.com`, `arkose.com`, `/recaptcha/`) exempt verified
+- [ ] Offline ML Kit Translate + Readability v0.6.0 Reader Mode दोनों GeckoView में काम करें
+
+#### Phase 7 — NavAI AI Automation (38 Tools + 21 `evaluateJavascript` फ़ाइलें)
+- [ ] Shared `assets/extensions/navai-bridge/` (`manifest.json`, `background.js`, `content/*.js`) तैयार (Windows-ready!)
+- [ ] `GeckoDomBridge.kt` (`WebExtension.PortDelegate`) + सभी 21 `evaluateJavascript` फ़ाइलें migrated
+- [ ] सभी **38 AI Tools** + `"ok": true/false` contract + `12s` timeout + word-boundary payment/submit guard verified
+- [ ] Security Wall test: बाहरी एक्सटेंशन `navai_ai` port और `AiDeviceKeyStore` को नहीं छू सकता
+- [ ] AI द्वारा extension install/disable/uninstall से पहले Human Approval Pause verified
+- [ ] Compose Overlays (arrow, typing preview, glowing banner, play/pause, slow glow) untouched & working
+
+#### Phase 8 — Future Windows `.exe` Design Hygiene (आज हर PR पर)
+- [ ] `domain/`, `engine/core/`, `core-crypto/` में zero `android.*` imports verified
+- [ ] Backup JSON में कोई Android-only absolute path नहीं
+- [ ] `navai-bridge` JS Desktop-compatible रखा गया
+- [ ] Cloud AI Bridge में `platform` फ़ील्ड के लिए रास्ता खुला
+
+#### Phase 9 — UserScripts, Settings, Accessibility & Polish
+- [ ] `UserScriptRepository` scripts चल रहे हैं + Violentmonkey export/import
+- [ ] Settings में Engine Switch, Extensions, Sync, Proxy/VPN, Password Vault, MPL-2.0 Notices
+- [ ] Light/Dark, Font Scale `1.3–2.0`, TalkBack, `headlineSm`, EN ↔ RU exact parity verified
+
+#### Phase 10 — Performance, Size, RAM & Battery
+- [ ] `arm64-v8a` APK analyzer audit (`libxul.so`, assets, ML Kit, Compose)
+- [ ] On-demand filter/model downloads से बेस APK हल्का किया गया (जहाँ संभव हो)
+- [ ] Cold start benchmark (`benchmark` buildType) WebView बनाम GeckoView दर्ज
+- [ ] 10+ tabs + 5 extensions RAM & battery test (3–4 GB और 6–8 GB फ़ोन)
+
+#### Phase 11 & 12 — Ultra Security Audit, Full Device QA & Release
+- [ ] 24-Point Real Device Smoke Test Matrix 100% PASS
+- [ ] Play Protect + 16 KB ELF + Zero Telemetry + No Key Leak audit PASS
+- [ ] `v2.0.0-alpha.1` → `v2.0.0-beta.1` → `v2.0.0` (GitHub Releases, ₹0!)
+- [ ] स्थायी `.jks` signing key से `v1+v2+v3` signed release verified
+
+#### Phase 13 — Cloud Sync (₹0 E2EE Zero-Knowledge)
+- [ ] `core-crypto/` AES-256-GCM + Argon2id unit tests PASS
+- [ ] Pluggable backend (Cloudflare Free Tier / WebDAV / Google Drive AppData)
+- [ ] Bookmarks, Workspaces, History, Site Zoom, Settings, Search Engines, Extension IDs, Vault sync toggles
+- [ ] Tombstone conflict resolution (`id`, `updatedAt`, `deletedAt`, `deviceId`) tested
+- [ ] QR Code device pairing + WorkManager background sync (Wi-Fi/charging)
+
+#### Phase 14 — Built-in Proxy, DoH & User-Owned WireGuard VPN (₹0)
+- [ ] Global & Per-Workspace HTTP/HTTPS/SOCKS5 proxy + Orbot preset (`127.0.0.1:9050`) + bypass list
+- [ ] DoH presets (Cloudflare, Quad9, AdGuard, Custom)
+- [ ] WebRTC IP leak protection + optional Fail-Closed ("Kill Switch") tested
+- [ ] `VpnService` WireGuard `.conf`/QR import + connect/disconnect + split tunneling + zero shady servers
+
+#### Phase 15 — Encrypted Password Vault + Passkeys (₹0)
+- [ ] Room DB `v23 → v24` (`vault_entries` ciphertext-only + `vault_meta` + migration test)
+- [ ] Hardware-backed Android Keystore + Argon2id + AES-256-GCM + Biometric unlock
+- [ ] `FLAG_SECURE` (no screenshot!), auto-lock timer, 30s clipboard auto-clear, recovery key
+- [ ] Password Generator, Strength Meter, TOTP (bonus), Encrypted CSV/JSON export & import
+- [ ] Autofill/Save prompt + Passkeys (`play-services-fido` ON) + Bitwarden/Proton Pass coexistence
+
+#### Phase 16 — Split-Screen / Dual Pane Browsing
+- [ ] Pure Kotlin `SplitScreenState` + `minWidth < 320dp` auto single-pane fallback
+- [ ] Portrait vertical & Landscape/Tablet/Windows horizontal split + draggable divider + double-tap 50/50
+- [ ] Focused-pane glow (address bar/back/AI/extensions केवल सक्रिय pane पर!)
+- [ ] Long-press "Open in Split Screen" + Swap Panes + Close Split + Low-RAM throttle
+
+---
+
+> **📌 अगला कदम:** जब आप **PR #2** को मर्ज करके कहें **"शुरू करो"**, तभी हम **PR #3 (Phase 0 + 1.1)** की पहली छोटी चेकलिस्ट के साथ कोडिंग शुरू करेंगे! उससे पहले कोई कोड नहीं छुआ जाएगा।
+
