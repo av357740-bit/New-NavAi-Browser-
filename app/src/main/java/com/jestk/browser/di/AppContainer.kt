@@ -37,8 +37,10 @@ import com.jestk.browser.engine.AdBlockerEngine
 import com.jestk.browser.engine.FaviconManager
 import com.jestk.browser.engine.SnapshotEngine
 import com.jestk.browser.engine.WebViewPool
+import com.jestk.browser.engine.core.BrowserEnginePool
 import com.jestk.browser.engine.download.DownloadLocations
 import com.jestk.browser.engine.download.HoriDownloadManager
+import com.jestk.browser.engine.webview.WebViewEnginePool
 import com.jestk.browser.ui.viewmodel.BrowserViewModel
 
 interface AppContainer {
@@ -57,6 +59,7 @@ interface AppContainer {
     val downloadManager: HoriDownloadManager
     val searchEngineRepository: SearchEngineRepository
     val webViewPool: WebViewPool
+    val browserEnginePool: BrowserEnginePool
     val viewModelFactory: ViewModelProvider.Factory
 
     /**
@@ -95,6 +98,10 @@ class DefaultAppContainer(
         }
 
     override val webViewPool: WebViewPool by webViewPoolDelegate
+
+    override val browserEnginePool: BrowserEnginePool by lazy {
+        WebViewEnginePool(webViewPool)
+    }
 
     override val tabRepository: TabRepository by lazy {
         IncognitoAwareTabRepository(TabRepositoryImpl(database.tabDao()))
