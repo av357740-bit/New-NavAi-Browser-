@@ -9,8 +9,12 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.mozilla.geckoview.AllowOrDeny
+import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSessionSettings
+import org.mozilla.geckoview.WebRequestError
+import org.mozilla.geckoview.WebResponse
 import java.lang.ref.WeakReference
 
 /**
@@ -26,6 +30,10 @@ class GeckoTabController(
     val contextId: String?,
     private val onThemeChanged: (Boolean) -> Unit = {},
     private val onDestroyRequested: (String) -> Unit = {},
+    private val navigationPolicy: GeckoNavigationPolicy = GeckoNavigationPolicy(),
+    private val crashRecovery: GeckoCrashRecovery = GeckoCrashRecovery(),
+    private val onNewSessionRequested: ((uri: String, isUserGesture: Boolean) -> GeckoSession?)? = null,
+    private val onLoadErrorClassified: ((uri: String?, error: GeckoClassifiedError) -> Unit)? = null,
 ) : BrowserTabController {
     override val engineType: BrowserEngineType = BrowserEngineType.GECKOVIEW
 
@@ -92,6 +100,57 @@ class GeckoTabController(
                 override fun onCanGoForward(session: GeckoSession, canGoForward: Boolean) {
                     _canGoForward.value = canGoForward
                 }
+
+                override fun onLoadRequest(
+                    session: GeckoSession,
+                    request: GeckoSession.NavigationDelegate.LoadRequest,
+                ): GeckoResult<AllowOrDeny> {
+                    val decision = navigationPolicy.evaluateLoad(
+                        uri = request.uri,
+                        triggerUri = request.triggerUri,
+                        target = request.target,
+                        isRedirect = request.isRedirect,
+                        hasUserGesture = request.hasUserGesture,
+                    )
+                    when (decision) {
+                        is GeckoLoadDecision.OpenExternalApp ->
+                            _events.tryEmit(BrowserTabEvent.ExternalAppRequested(decision.uri, decision.isUserGesture))
+                        is GeckoLoadDecision.OpenNewTab ->
+                            _events.tryEmit(BrowserTabEvent.NewTabRequested(decision.uri, decision.isUserGesture))
+                        GeckoLoadDecision.Allow,
+                        GeckoLoadDecision.Deny,
+                        -> Unit
+                    }
+                    return GeckoResult.fromValue(navigationPolicy.toAllowOrDeny(decision))
+                }
+
+                override fun onNewSession(
+                    session: GeckoSession,
+                    uri: String,
+                ): GeckoResult<GeckoSession>? {
+                    _events.tryEmit(BrowserTabEvent.NewTabRequested(url = uri, isUserGesture = true))
+                    val target = onNewSessionRequested?.invoke(uri, true) ?: return null
+                    return GeckoResult.fromValue(target)
+                }
+
+                override fun onLoadError(
+                    session: GeckoSession,
+                    uri: String?,
+                    error: WebRequestError,
+                ): GeckoResult<String>? {
+                    val classified = navigationPolicy.classifyError(error)
+                    if (classified.kind == GeckoLoadErrorKind.CERT_ERROR) {
+                        _events.tryEmit(
+                            BrowserTabEvent.SecurityChanged(
+                                isSecure = false,
+                                sslError = classified.sslError,
+                            ),
+                        )
+                    }
+                    onLoadErrorClassified?.invoke(uri, classified)
+                    // Never bypass untrusted certificates automatically (Q16).
+                    return null
+                }
             },
         )
 
@@ -103,6 +162,9 @@ class GeckoTabController(
                 }
 
                 override fun onPageStop(session: GeckoSession, success: Boolean) {
+                    if (success) {
+                        crashRecovery.onPageLoaded(tabId)
+                    }
                     val url = _currentUrl.value.orEmpty()
                     _events.tryEmit(BrowserTabEvent.PageFinished(url))
                 }
@@ -146,12 +208,16 @@ class GeckoTabController(
                     _events.tryEmit(BrowserTabEvent.FirstFrameRendered)
                 }
 
+                override fun onExternalResponse(session: GeckoSession, response: WebResponse) {
+                    _events.tryEmit(navigationPolicy.toDownloadEvent(response))
+                }
+
                 override fun onCrash(session: GeckoSession) {
-                    _events.tryEmit(BrowserTabEvent.ProcessCrashed(isFatal = false))
+                    handleContentTermination(isFatal = false)
                 }
 
                 override fun onKill(session: GeckoSession) {
-                    _events.tryEmit(BrowserTabEvent.ProcessCrashed(isFatal = true))
+                    handleContentTermination(isFatal = true)
                 }
             },
         )
@@ -167,6 +233,20 @@ class GeckoTabController(
         )
     }
 
+    private fun handleContentTermination(isFatal: Boolean) {
+        val action = crashRecovery.onCrash(tabId)
+        _events.tryEmit(BrowserTabEvent.ProcessCrashed(isFatal = isFatal))
+        if (action == CrashRecoveryAction.RECOVER) {
+            val saved = latestSessionState
+            val url = _currentUrl.value
+            if (saved != null) {
+                session.restoreState(saved)
+            } else if (!url.isNullOrBlank()) {
+                session.loadUri(url)
+            }
+        }
+    }
+
     /** Lets tests or delegates forward an event without touching private flows. */
     internal fun emitEvent(event: BrowserTabEvent) {
         when (event) {
@@ -178,8 +258,9 @@ class GeckoTabController(
     }
 
     override fun loadUrl(url: String) {
-        _currentUrl.value = url
-        session.loadUri(url)
+        val safeUrl = navigationPolicy.upgradeGovInIfApplicable(url, isRedirect = false)
+        _currentUrl.value = safeUrl
+        session.loadUri(safeUrl)
     }
 
     override fun reload() {
@@ -244,6 +325,7 @@ class GeckoTabController(
     }
 
     override fun destroy() {
+        crashRecovery.removeTab(tabId)
         activeActivityRef = null
         onDestroyRequested(tabId)
     }
