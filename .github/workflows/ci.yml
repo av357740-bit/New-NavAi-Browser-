@@ -34,10 +34,10 @@ jobs:
         run: bash tools/guardrails.sh
 
       - name: Run Unit & Visual Tests
-        run: bash ./gradlew testDebugUnitTest --no-daemon --stacktrace
+        run: bash ./gradlew testDebugUnitTest -PfastBuild --no-daemon --stacktrace
 
       - name: Run Android Lint
-        run: bash ./gradlew :app:lintDebug --no-daemon --stacktrace
+        run: bash ./gradlew :app:lintDebug -PfastBuild --no-daemon --stacktrace
 
       - name: Upload Test Reports (on failure)
         if: failure()

@@ -90,12 +90,20 @@ android {
         compose = true
     }
 
+    val fastBuild = providers.gradleProperty("fastBuild").isPresent
+    val includeUniversal = providers.gradleProperty("includeUniversal").isPresent
+
     splits {
         abi {
             isEnable = true
             reset()
-            include("arm64-v8a", "armeabi-v7a", "x86_64")
-            isUniversalApk = true
+            if (fastBuild) {
+                include("arm64-v8a")
+                isUniversalApk = false
+            } else {
+                include("arm64-v8a", "armeabi-v7a", "x86_64")
+                isUniversalApk = includeUniversal
+            }
         }
     }
 
@@ -175,15 +183,27 @@ dependencies {
     implementation("com.materialkolor:material-kolor:2.0.0")
     implementation("androidx.compose.material:material-icons-extended")
 
-    // Android WebKit & System WebView
+    // Android WebKit & System WebView (kept as fallback during GeckoView migration)
     implementation("androidx.webkit:webkit:1.18.0")
     implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
+
+    // Mozilla GeckoView Engine (MPL-2.0; Passkeys via play-services-fido kept ON).
+    // Pinned to 153.x while the repo stays on compileSdk 36 / AGP 8.13.2 (154+ requires core 1.19 / SDK 37 / AGP 9.1).
+    val geckoViewVersion = "153.0.20260810162159"
+    val fastGeckoBuild = providers.gradleProperty("fastBuild").isPresent
+    implementation(
+        if (fastGeckoBuild) {
+            "org.mozilla.geckoview:geckoview-arm64-v8a:$geckoViewVersion"
+        } else {
+            "org.mozilla.geckoview:geckoview:$geckoViewVersion"
+        },
+    )
 
     // On-device Translation (ML Kit — standalone, no play-services variant)
     implementation("com.google.mlkit:translate:17.0.3")
 
-    // Room Database
-    val roomVersion = "2.6.1"
+    // Room Database (2.8.5 required for KSP2 + Kotlin 2.3.21)
+    val roomVersion = "2.8.5"
     implementation("androidx.room:room-runtime:$roomVersion")
     implementation("androidx.room:room-ktx:$roomVersion")
     ksp("androidx.room:room-compiler:$roomVersion")

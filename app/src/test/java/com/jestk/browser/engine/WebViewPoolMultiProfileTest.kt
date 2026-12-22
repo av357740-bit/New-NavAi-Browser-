@@ -38,15 +38,15 @@ class WebViewPoolMultiProfileTest {
         override fun prefetchUrlAsync(
             url: String,
             cancellationSignal: CancellationSignal?,
-            callbackExecutor: Executor,
-            callback: WebViewOutcomeReceiver<Void, PrefetchException>,
+            callbackExecutor: Executor?,
+            callback: WebViewOutcomeReceiver<Void?, PrefetchException>,
         ) = Unit
         override fun prefetchUrlAsync(
             url: String,
             cancellationSignal: CancellationSignal?,
-            callbackExecutor: Executor,
+            callbackExecutor: Executor?,
             speculativeLoadingParameters: SpeculativeLoadingParameters,
-            callback: WebViewOutcomeReceiver<Void, PrefetchException>,
+            callback: WebViewOutcomeReceiver<Void?, PrefetchException>,
         ) = Unit
         override fun setSpeculativeLoadingConfig(speculativeLoadingConfig: SpeculativeLoadingConfig) = Unit
         override fun warmUpRendererProcess() = Unit
