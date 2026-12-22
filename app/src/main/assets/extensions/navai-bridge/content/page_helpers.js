@@ -1,0 +1,52 @@
+(function () {
+  "use strict";
+
+  function isChallengePath() {
+    var path = (location.pathname || "").toLowerCase();
+    return path.indexOf("/cdn-cgi/challenge-platform") !== -1 || path.indexOf("/recaptcha/") !== -1;
+  }
+
+  function dispatch(action, payload) {
+    if (isChallengePath()) {
+      return { ok: false, error: "challenge_page_blocked" };
+    }
+    var query = globalThis.__navaiDomQuery;
+    var actions = globalThis.__navaiDomActions;
+    var guard = globalThis.__navaiFormGuard;
+
+    switch (action) {
+      case "ping":
+        return { ok: true, result: { pong: true, platform: payload.platform || "shared" } };
+      case "page_summary":
+        return { ok: true, result: query.getPageSummary(payload.maxTextLength) };
+      case "query_elements":
+        return { ok: true, result: query.queryElements(payload.selector, payload.limit) };
+      case "find_by_text":
+        return { ok: true, result: query.findByText(payload.query, payload.limit) };
+      case "form_safety":
+        return { ok: true, result: guard.inspectFormSafety() };
+      case "click":
+        return actions.clickElement(payload);
+      case "fill":
+        return actions.fillInput(payload);
+      case "scroll":
+        return actions.scrollPage(payload);
+      default:
+        return { ok: false, error: "unknown_action:" + action };
+    }
+  }
+
+  if (typeof browser !== "undefined" && browser.runtime && browser.runtime.onMessage) {
+    browser.runtime.onMessage.addListener(function (message) {
+      if (!message || message.navaiBridge !== true) return undefined;
+      try {
+        return Promise.resolve(dispatch(String(message.action || ""), message.payload || {}));
+      } catch (err) {
+        return Promise.resolve({
+          ok: false,
+          error: err && err.message ? String(err.message) : "dispatch_error"
+        });
+      }
+    });
+  }
+})();

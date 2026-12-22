@@ -1,0 +1,53 @@
+{
+  "manifest_version": 2,
+  "name": "NavAI Bridge",
+  "version": "1.0.0",
+  "description": "Internal native messaging bridge shared by Android GeckoView and future desktop builds.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "navai-bridge@navai.browser",
+      "strict_min_version": "120.0"
+    },
+    "gecko_android": {
+      "strict_min_version": "120.0"
+    }
+  },
+  "permissions": [
+    "nativeMessaging",
+    "tabs",
+    "activeTab",
+    "<all_urls>"
+  ],
+  "background": {
+    "scripts": ["background.js"],
+    "persistent": true
+  },
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "exclude_matches": [
+        "*://*.challenges.cloudflare.com/*",
+        "*://challenges.cloudflare.com/*",
+        "*://*.cloudflarecaptcha.com/*",
+        "*://cloudflarecaptcha.com/*",
+        "*://*.hcaptcha.com/*",
+        "*://hcaptcha.com/*",
+        "*://*.recaptcha.net/*",
+        "*://recaptcha.net/*",
+        "*://*.arkoselabs.com/*",
+        "*://arkoselabs.com/*",
+        "*://*.arkose.com/*",
+        "*://arkose.com/*",
+        "*://*/cdn-cgi/challenge-platform/*"
+      ],
+      "js": [
+        "content/form_guard.js",
+        "content/dom_query.js",
+        "content/dom_actions.js",
+        "content/page_helpers.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ]
+}
