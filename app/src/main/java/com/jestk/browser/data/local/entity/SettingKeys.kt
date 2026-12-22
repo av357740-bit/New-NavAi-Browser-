@@ -36,4 +36,5 @@ object SettingKeys {
     const val READER_THEME = "reader_theme"
     const val READER_FONT_PERCENT = "reader_font_percent"
     const val DEFAULT_PAGE_ZOOM_PERCENT = "default_page_zoom_percent"
+    const val BROWSER_ENGINE = "browser_engine"
 }

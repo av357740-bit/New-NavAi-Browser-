@@ -70,6 +70,7 @@ internal val SERVICE_SETTINGS =
         SettingKeys.TUTORIAL_COMPLETED,
         SettingKeys.DOCK_SWIPE_COUNT,
         SettingKeys.DOCK_LAYOUT_DEFAULT_TOP_V1,
+        SettingKeys.BROWSER_ENGINE,
     )
 
 /** Only web pages travel: a Home tab has nothing to restore, and other schemes are unsafe from a foreign file. */
