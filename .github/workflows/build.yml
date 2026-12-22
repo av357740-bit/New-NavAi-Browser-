@@ -40,7 +40,14 @@ jobs:
           bash tools/guardrails.sh
 
       - name: Assemble Debug & Release APKs
-        run: bash ./gradlew assembleDebug assembleRelease --no-daemon --stacktrace
+        run: |
+          GRADLE_FLAGS="-PfastBuild"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            GRADLE_FLAGS=""
+          fi
+          bash ./gradlew assembleDebug assembleRelease $GRADLE_FLAGS --no-daemon --stacktrace
+          echo "=== Produced APK sizes ==="
+          ls -lh app/build/outputs/apk/debug/*.apk app/build/outputs/apk/release/*.apk
 
       - name: Sign & Verify Release APK (v1+v2+v3, no debug fallback)
         env:
@@ -59,12 +66,17 @@ jobs:
 
           RELEASE_RAW=$(find app/build/outputs/apk/release -name '*universal*.apk' | head -1)
           if [ -z "$RELEASE_RAW" ]; then
+            RELEASE_RAW=$(find app/build/outputs/apk/release -name '*arm64-v8a*.apk' | head -1)
+          fi
+          if [ -z "$RELEASE_RAW" ]; then
             RELEASE_RAW=$(find app/build/outputs/apk/release -name '*.apk' | head -1)
           fi
           if [ -z "$RELEASE_RAW" ]; then
             echo "No release APK produced!"
             exit 1
           fi
+          echo "=== Checking 16 KB ELF alignment ==="
+          python3 tools/check_16kb_alignment.py "$RELEASE_RAW"
 
           BUILD_TOOLS_DIR=$(find "${ANDROID_HOME}/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)
           APKSIGNER_BIN="${BUILD_TOOLS_DIR}/apksigner"

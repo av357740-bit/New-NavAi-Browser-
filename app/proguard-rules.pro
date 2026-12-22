@@ -31,5 +31,15 @@
 
 # Optional Readability / ML Kit hooks (Part 2 safe)
 -dontwarn com.google.mlkit.**
+
+# Mozilla GeckoView (preserve JNI bindings, delegates, and WebExtension callbacks)
+-keep class org.mozilla.gecko.** { *; }
+-keep class org.mozilla.geckoview.** { *; }
+-keepclassmembers class * {
+    @org.mozilla.gecko.annotation.WrapForJNI *;
+}
+-dontwarn org.mozilla.geckoview.**
+-dontwarn org.yaml.snakeyaml.**
+
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
