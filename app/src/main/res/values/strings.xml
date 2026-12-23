@@ -824,5 +824,6 @@
     <string name="licenses_entry_license">License: %1$s</string>
     <string name="licenses_view_source">View source</string>
     <string name="licenses_entry_header">%1$s (%2$s)</string>
+    <string name="settings_category_extensions_summary">Install uBlock Origin, Dark Reader, Bitwarden and .xpi add-ons.</string>
     <string name="licenses_close">Close</string>
 </resources>

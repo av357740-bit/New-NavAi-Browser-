@@ -840,5 +840,6 @@
     <string name="licenses_entry_license">Лицензия: %1$s</string>
     <string name="licenses_view_source">Исходный код</string>
     <string name="licenses_entry_header">%1$s (%2$s)</string>
+    <string name="settings_category_extensions_summary">Установка uBlock Origin, Dark Reader, Bitwarden и файлов .xpi.</string>
     <string name="licenses_close">Закрыть</string>
 </resources>
