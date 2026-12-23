@@ -826,4 +826,19 @@
     <string name="extensions_error_enterprise">Это расширение может установить только администратор.</string>
     <string name="extensions_error_cancelled">Установка отменена.</string>
     <string name="extensions_error_restart">Перезапустите браузер для завершения установки.</string>
+    <string name="settings_group_engine">Движок браузера</string>
+    <string name="engine_webview_title">WebView (лёгкий)</string>
+    <string name="engine_webview_summary">Системный WebView: минимум памяти и быстрый запуск.</string>
+    <string name="engine_geckoview_title">GeckoView (WebExtensions)</string>
+    <string name="engine_geckoview_summary">Движок Mozilla с настоящими расширениями Firefox и Violentmonkey.</string>
+    <string name="engine_extensions_row_summary">Управление расширениями, окнами и стартовым каталогом.</string>
+    <string name="engine_restart_notice">Перезапустите браузер после смены движка, чтобы изменения вступили в силу.</string>
+    <string name="settings_licenses_title">Лицензии открытого ПО</string>
+    <string name="settings_licenses_summary">Уведомление MPL-2.0 для GeckoView 153 и сторонних библиотек.</string>
+    <string name="licenses_dialog_title">Лицензии открытого ПО</string>
+    <string name="licenses_mpl_notice">Приложение использует неизменённые библиотеки Mozilla GeckoView %1$s под лицензией MPL-2.0. Исходный код доступен у Mozilla.</string>
+    <string name="licenses_entry_license">Лицензия: %1$s</string>
+    <string name="licenses_view_source">Исходный код</string>
+    <string name="licenses_entry_header">%1$s (%2$s)</string>
+    <string name="licenses_close">Закрыть</string>
 </resources>

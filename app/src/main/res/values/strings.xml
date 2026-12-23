@@ -810,4 +810,19 @@
     <string name="extensions_error_enterprise">This extension can only be installed by an administrator.</string>
     <string name="extensions_error_cancelled">Installation was cancelled.</string>
     <string name="extensions_error_restart">Restart the browser to finish installing this extension.</string>
+    <string name="settings_group_engine">Browser engine</string>
+    <string name="engine_webview_title">WebView (Lightweight)</string>
+    <string name="engine_webview_summary">Uses Android WebView for low memory usage and fast startup.</string>
+    <string name="engine_geckoview_title">GeckoView (WebExtensions)</string>
+    <string name="engine_geckoview_summary">Mozilla engine with real Firefox and Violentmonkey extension support.</string>
+    <string name="engine_extensions_row_summary">Manage installed extensions, popups, and starter add-ons.</string>
+    <string name="engine_restart_notice">Restart the browser after switching engines for the change to take effect.</string>
+    <string name="settings_licenses_title">Open source licenses</string>
+    <string name="settings_licenses_summary">MPL-2.0 notice for GeckoView 153 and third-party libraries.</string>
+    <string name="licenses_dialog_title">Open source licenses</string>
+    <string name="licenses_mpl_notice">This app includes unmodified Mozilla GeckoView %1$s binaries licensed under MPL-2.0. Source code is available from Mozilla.</string>
+    <string name="licenses_entry_license">License: %1$s</string>
+    <string name="licenses_view_source">View source</string>
+    <string name="licenses_entry_header">%1$s (%2$s)</string>
+    <string name="licenses_close">Close</string>
 </resources>
