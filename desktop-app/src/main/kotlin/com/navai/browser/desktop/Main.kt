@@ -1,6 +1,20 @@
 package com.navai.browser.desktop
 
-/** JVM desktop entrypoint prepared for future Windows `.exe` packaging via `jpackage` (W-PR #8). */
-fun main() {
+import java.awt.GraphicsEnvironment
+import javax.swing.SwingUtilities
+import javax.swing.UIManager
+
+/**
+ * JVM desktop entrypoint packaged into Windows `.exe` via `jpackage`.
+ * Opens [NavAiDesktopWindow] when running with a graphical display; exits cleanly under `--headless`.
+ */
+fun main(args: Array<String>) {
     println(DesktopBootstrap.buildStartupBanner())
+    if ("--headless" in args || GraphicsEnvironment.isHeadless()) {
+        return
+    }
+    runCatching { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()) }
+    SwingUtilities.invokeLater {
+        NavAiDesktopWindow().isVisible = true
+    }
 }

@@ -34,6 +34,12 @@ import kotlin.coroutines.resume
  * and exposes all 11 GeckoView install failure reasons (Q9). Lazily resolves
  * [WebExtensionController] so app cold start stays fast (Q4).
  */
+/** Holds the active live `GeckoSession` rendering a WebExtension popup inside the bottom sheet. */
+data class GeckoPopupSessionState(
+    val extensionId: String,
+    val session: GeckoSession,
+)
+
 class GeckoExtensionManager(
     private val repository: ExtensionRepository,
     private val controllerProvider: () -> WebExtensionController,
@@ -50,8 +56,15 @@ class GeckoExtensionManager(
     /** Decoded extension icons keyed by extension ID (loaded from GeckoView or disk cache). */
     val icons: StateFlow<Map<String, Bitmap>> = _icons.asStateFlow()
 
+    private val _activePopupSession = MutableStateFlow<GeckoPopupSessionState?>(null)
+    /** Currently opened live WebExtension popup session (if any). */
+    val activePopupSession: StateFlow<GeckoPopupSessionState?> = _activePopupSession.asStateFlow()
+
     private val liveExtensions = ConcurrentHashMap<String, WebExtension>()
+    private val liveActions = ConcurrentHashMap<String, WebExtension.Action>()
     private val actionStates = ConcurrentHashMap<String, ExtensionActionState>()
+    @Volatile
+    private var popupSessionFactory: (() -> GeckoSession?)? = null
 
     /** Loads persisted rows and cached icons immediately before Gecko finishes warming up. */
     suspend fun loadCachedFromRepository() {
@@ -270,6 +283,22 @@ class GeckoExtensionManager(
         return ExtensionInstallResult.Success(record.toSummary().copy(action = actionStates[ext.id]))
     }
 
+    /** Triggers an extension's live `browser_action`/`page_action` popup if loaded. */
+    fun triggerPopup(extensionId: String, sessionFactory: () -> GeckoSession?): Boolean {
+        val action = liveActions[extensionId] ?: return false
+        clearActivePopup()
+        popupSessionFactory = sessionFactory
+        return runCatching { action.click(); true }.getOrDefault(false)
+    }
+
+    /** Closes and releases the active extension popup `GeckoSession` safely. */
+    fun clearActivePopup(extensionId: String? = null) {
+        val current = _activePopupSession.value ?: return
+        if (extensionId != null && current.extensionId != extensionId) return
+        _activePopupSession.value = null
+        runCatching { current.session.close() }
+    }
+
     private fun attachActionDelegate(ext: WebExtension) {
         ext.setActionDelegate(
             object : WebExtension.ActionDelegate {
@@ -277,28 +306,54 @@ class GeckoExtensionManager(
                     extension: WebExtension,
                     session: GeckoSession?,
                     action: WebExtension.Action,
-                ) {
-                    val state = ExtensionActionState(
-                        title = action.title,
-                        badgeText = action.badgeText,
-                        badgeBackgroundColorArgb = action.badgeBackgroundColor,
-                        enabled = action.enabled ?: true,
-                    )
-                    actionStates[extension.id] = state
-                    _extensions.value = _extensions.value.map { summary ->
-                        if (summary.id == extension.id) summary.copy(action = state) else summary
-                    }
-                    action.icon?.let { icon ->
-                        icon.getBitmap(ICON_SIZE_PX).accept(
-                            { bitmap ->
-                                if (bitmap != null) storeIconBitmap(extension.id, bitmap)
-                            },
-                            {},
-                        )
-                    }
-                }
+                ) = recordAction(extension, action)
+
+                override fun onPageAction(
+                    extension: WebExtension,
+                    session: GeckoSession?,
+                    action: WebExtension.Action,
+                ) = recordAction(extension, action)
+
+                override fun onOpenPopup(
+                    extension: WebExtension,
+                    action: WebExtension.Action,
+                ): GeckoResult<GeckoSession>? = openPopupFor(extension)
+
+                override fun onTogglePopup(
+                    extension: WebExtension,
+                    action: WebExtension.Action,
+                ): GeckoResult<GeckoSession>? = openPopupFor(extension)
             },
         )
+    }
+
+    private fun recordAction(extension: WebExtension, action: WebExtension.Action) {
+        liveActions[extension.id] = action
+        val state = ExtensionActionState(
+            title = action.title,
+            badgeText = action.badgeText,
+            badgeBackgroundColorArgb = action.badgeBackgroundColor,
+            enabled = action.enabled ?: true,
+        )
+        actionStates[extension.id] = state
+        _extensions.value = _extensions.value.map { summary ->
+            if (summary.id == extension.id) summary.copy(action = state) else summary
+        }
+        action.icon?.let { icon ->
+            icon.getBitmap(ICON_SIZE_PX).accept(
+                { bitmap ->
+                    if (bitmap != null) storeIconBitmap(extension.id, bitmap)
+                },
+                {},
+            )
+        }
+    }
+
+    private fun openPopupFor(extension: WebExtension): GeckoResult<GeckoSession>? {
+        val factory = popupSessionFactory ?: return null
+        val session = runCatching { factory() }.getOrNull() ?: return null
+        _activePopupSession.value = GeckoPopupSessionState(extension.id, session)
+        return GeckoResult.fromValue(session)
     }
 
     private suspend fun fetchAndCacheIcon(extensionId: String, icon: GeckoImage?) {
