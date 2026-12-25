@@ -17,29 +17,22 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.OpenInFull
 import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -66,16 +59,18 @@ import androidx.compose.ui.unit.sp
 import com.jestk.browser.JestkApplication
 import com.jestk.browser.R
 import com.jestk.browser.engine.core.BrowserExtensionSummary
+import com.jestk.browser.engine.gecko.GeckoRuntimeHolder
 import com.jestk.browser.engine.gecko.extensions.GeckoExtensionManager
+import com.jestk.browser.engine.gecko.extensions.GeckoPopupSessionState
 import com.jestk.browser.engine.gecko.extensions.StarterExtensionCatalog
 import com.jestk.browser.ui.components.ExtensionIconView
 import com.jestk.browser.ui.screens.SettingsCategory
 import com.jestk.browser.ui.theme.LocalProstoTypography
 import com.jestk.browser.ui.viewmodel.BrowserUiEvent
 import com.jestk.browser.ui.viewmodel.OpenSettingsCategory
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import org.mozilla.geckoview.GeckoSession
 
 /** State machine matching the user's Extensions Panel specification (`closed -> list -> popup`). */
 internal sealed interface ExtensionsPanelState {
@@ -144,8 +139,10 @@ internal fun QuickExtensionsBarSheet(
     val geckoManager = manager as? GeckoExtensionManager
     val fallback = remember { MutableStateFlow(emptyList<BrowserExtensionSummary>()) }
     val fallbackIcons = remember { MutableStateFlow(emptyMap<String, Bitmap>()) }
+    val fallbackPopup = remember { MutableStateFlow<GeckoPopupSessionState?>(null) }
     val installed by (manager?.extensions ?: fallback).collectAsState()
     val icons by (geckoManager?.icons ?: fallbackIcons).collectAsState()
+    val activePopup by (geckoManager?.activePopupSession ?: fallbackPopup).collectAsState()
     var panelState by remember { mutableStateOf<ExtensionsPanelState>(ExtensionsPanelState.List) }
 
     LaunchedEffect(geckoManager) {
@@ -154,7 +151,10 @@ internal fun QuickExtensionsBarSheet(
 
     BackHandler {
         when (panelState) {
-            is ExtensionsPanelState.Popup -> panelState = ExtensionsPanelState.List
+            is ExtensionsPanelState.Popup -> {
+                geckoManager?.clearActivePopup()
+                panelState = ExtensionsPanelState.List
+            }
             ExtensionsPanelState.List -> onDismiss()
         }
     }
@@ -162,6 +162,7 @@ internal fun QuickExtensionsBarSheet(
     LaunchedEffect(installed, panelState) {
         val currentPopup = panelState as? ExtensionsPanelState.Popup ?: return@LaunchedEffect
         if (installed.none { it.id == currentPopup.extensionId }) {
+            geckoManager?.clearActivePopup(currentPopup.extensionId)
             panelState = ExtensionsPanelState.List
         }
     }
@@ -203,9 +204,23 @@ internal fun QuickExtensionsBarSheet(
                         ExtensionPopupSheetView(
                             extension = ext,
                             iconBitmap = icons[ext.id],
+                            livePopupSession = activePopup?.takeIf { it.extensionId == ext.id }?.session,
+                            onRequestLivePopup = {
+                                if (ext.enabled && geckoManager != null) {
+                                    geckoManager.triggerPopup(ext.id) {
+                                        val runtime = GeckoRuntimeHolder.getOrCreate(context)
+                                        GeckoSession().apply { open(runtime) }
+                                    }
+                                }
+                            },
+                            onDisposeLivePopup = { geckoManager?.clearActivePopup(ext.id) },
                             optionsUrl = geckoManager?.resolveOptionsUrl(ext.id),
-                            onBackToList = { panelState = ExtensionsPanelState.List },
+                            onBackToList = {
+                                geckoManager?.clearActivePopup(ext.id)
+                                panelState = ExtensionsPanelState.List
+                            },
                             onOpenInTab = { url ->
+                                geckoManager?.clearActivePopup(ext.id)
                                 onDismiss()
                                 container?.extensionInstallCoordinator?.resolveTabOpener(url)
                                     ?: onManageExtensions()
@@ -214,6 +229,7 @@ internal fun QuickExtensionsBarSheet(
                                 scope.launch { manager?.setEnabled(ext.id, true) }
                             },
                             onManageExtensions = {
+                                geckoManager?.clearActivePopup(ext.id)
                                 onDismiss()
                                 onManageExtensions()
                             },
@@ -350,123 +366,3 @@ private fun ExtensionsPanelStrip(
     }
 }
 
-@Composable
-private fun ExtensionPopupSheetView(
-    extension: BrowserExtensionSummary,
-    iconBitmap: Bitmap?,
-    optionsUrl: String?,
-    onBackToList: () -> Unit,
-    onOpenInTab: (String) -> Unit,
-    onEnableExtension: () -> Unit,
-    onManageExtensions: () -> Unit,
-) {
-    var isLoading by remember(extension.id) { mutableStateOf(extension.enabled) }
-    LaunchedEffect(extension.id, extension.enabled) {
-        if (extension.enabled) {
-            delay(350)
-            isLoading = false
-        }
-    }
-
-    Surface(
-        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 6.dp,
-        shadowElevation = 12.dp,
-        modifier = Modifier
-            .fillMaxWidth()
-            .fillMaxHeight(0.87f),
-    ) {
-        Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp)
-                    .padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ExtensionIconView(
-                    extensionId = extension.id,
-                    extensionName = extension.name,
-                    bitmap = iconBitmap,
-                    size = 28.dp,
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-                Text(
-                    text = extension.name,
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Medium,
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                IconButton(
-                    onClick = {
-                        if (!optionsUrl.isNullOrBlank()) {
-                            onOpenInTab(optionsUrl)
-                        } else {
-                            onManageExtensions()
-                        }
-                    },
-                    modifier = Modifier.size(48.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
-                        contentDescription = stringResource(R.string.extensions_panel_open_in_tab),
-                    )
-                }
-            }
-            if (isLoading) {
-                LinearProgressIndicator(
-                    modifier = Modifier.fillMaxWidth().height(3.dp),
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .padding(24.dp),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                if (!extension.enabled) {
-                    Text(
-                        text = stringResource(R.string.extensions_panel_disabled_message),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Button(onClick = onEnableExtension) {
-                        Text(stringResource(R.string.extensions_panel_enable))
-                    }
-                } else {
-                    Text(
-                        text = stringResource(R.string.extensions_panel_popup_fallback),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(modifier = Modifier.height(14.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedButton(onClick = onBackToList) {
-                            Text(stringResource(R.string.extensions_popup_close))
-                        }
-                        Button(
-                            onClick = {
-                                if (!optionsUrl.isNullOrBlank()) {
-                                    onOpenInTab(optionsUrl)
-                                } else {
-                                    onManageExtensions()
-                                }
-                            },
-                        ) {
-                            Text(stringResource(R.string.extensions_panel_open_in_tab))
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
