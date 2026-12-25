@@ -70,7 +70,7 @@ internal fun SettingsAboutSection(
                 fontWeight = FontWeight.Bold,
             )
             Text(
-                text = stringResource(R.string.credit_developed_by),
+                text = stringResource(R.string.credit_powered_by),
                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
                 color = MaterialTheme.colorScheme.primary,
             )

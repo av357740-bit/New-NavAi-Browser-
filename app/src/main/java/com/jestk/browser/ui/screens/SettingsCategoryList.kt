@@ -122,7 +122,7 @@ internal fun SettingsCategoryList(
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
-            text = stringResource(R.string.credit_developed_by),
+            text = stringResource(R.string.credit_powered_by),
             style = LocalProstoTypography.current.labelSm,
             color = MaterialTheme.colorScheme.primary,
             textAlign = TextAlign.Center,
