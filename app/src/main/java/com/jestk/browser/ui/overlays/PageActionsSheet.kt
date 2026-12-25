@@ -244,6 +244,7 @@ internal fun PageActionsSheet(
                     onHistory = { dismissWith { onEvent(OpenHistory) } },
                     onDownloads = { dismissWith { onEvent(BrowserUiEvent.OpenDownloads) } },
                     onWorkspaces = { dismissWith { onEvent(BrowserUiEvent.OpenWorkspacesOverview) } },
+                    onExtensions = { dismissWith { onEvent(OpenSettingsCategory(SettingsCategory.EXTENSIONS)) } },
                     onSetDefaultBrowser = { dismissWith { onSetDefaultBrowser() } },
                     onSettings = { dismissWith { onEvent(BrowserUiEvent.OpenSettings) } },
                     onToggleShield = { if (activeTab != null && webUrl != null) dismissWith { onEvent(OpenShieldSheet) } },
@@ -324,6 +325,7 @@ private fun PageActionsSheetBody(
     onHistory: () -> Unit,
     onDownloads: () -> Unit,
     onWorkspaces: () -> Unit,
+    onExtensions: () -> Unit,
     onSetDefaultBrowser: () -> Unit,
     onSettings: () -> Unit,
     onToggleShield: () -> Unit,
@@ -342,7 +344,7 @@ private fun PageActionsSheetBody(
         modifier = modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        PageActionsTopCard(showDefaultBrowserRow, favoritesFocusRequester, onFavorites, onHistory, onDownloads, onWorkspaces, onSetDefaultBrowser, onSettings)
+        PageActionsTopCard(showDefaultBrowserRow, favoritesFocusRequester, onFavorites, onHistory, onDownloads, onWorkspaces, onExtensions, onSetDefaultBrowser, onSettings)
 
         Surface(
             modifier = Modifier.fillMaxWidth(),

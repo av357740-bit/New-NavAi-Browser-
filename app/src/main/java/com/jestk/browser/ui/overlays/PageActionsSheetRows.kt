@@ -4,6 +4,8 @@ package com.jestk.browser.ui.overlays
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +24,7 @@ import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.outlined.AddToHomeScreen
 import androidx.compose.material.icons.outlined.Computer
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.FindInPage
 import androidx.compose.material.icons.outlined.History
@@ -71,6 +74,7 @@ internal fun PageActionsTopCard(
     onHistory: () -> Unit,
     onDownloads: () -> Unit,
     onWorkspaces: () -> Unit,
+    onExtensions: () -> Unit,
     onSetDefaultBrowser: () -> Unit,
     onSettings: () -> Unit,
 ) {
@@ -82,32 +86,41 @@ internal fun PageActionsTopCard(
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 PageActionsTile(
                     icon = Icons.Outlined.FavoriteBorder,
                     label = stringResource(R.string.favorites_title),
                     onClick = onFavorites,
-                    modifier = Modifier.weight(1f).focusRequester(favoritesFocusRequester).testTag("page_actions_tile_favorites"),
+                    modifier = Modifier.width(72.dp).focusRequester(favoritesFocusRequester).testTag("page_actions_tile_favorites"),
                 )
                 PageActionsTile(
                     icon = Icons.Outlined.History,
                     label = stringResource(R.string.menu_history),
                     onClick = onHistory,
-                    modifier = Modifier.weight(1f).testTag("page_actions_tile_history"),
+                    modifier = Modifier.width(72.dp).testTag("page_actions_tile_history"),
                 )
                 PageActionsTile(
                     icon = Icons.Outlined.Download,
                     label = stringResource(R.string.downloads_title),
                     onClick = onDownloads,
-                    modifier = Modifier.weight(1f).testTag("page_actions_tile_downloads"),
+                    modifier = Modifier.width(72.dp).testTag("page_actions_tile_downloads"),
                 )
                 PageActionsTile(
                     icon = Icons.Outlined.Layers,
                     label = stringResource(R.string.workspaces_title),
                     onClick = onWorkspaces,
-                    modifier = Modifier.weight(1f).testTag("page_actions_tile_workspaces"),
+                    modifier = Modifier.width(78.dp).testTag("page_actions_tile_workspaces"),
+                )
+                PageActionsTile(
+                    icon = Icons.Outlined.Extension,
+                    label = stringResource(R.string.extensions_title),
+                    onClick = onExtensions,
+                    modifier = Modifier.width(78.dp).testTag("page_actions_tile_extensions"),
                 )
             }
 

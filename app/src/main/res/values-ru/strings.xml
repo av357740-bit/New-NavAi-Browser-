@@ -841,5 +841,16 @@
     <string name="licenses_view_source">Исходный код</string>
     <string name="licenses_entry_header">%1$s (%2$s)</string>
     <string name="settings_category_extensions_summary">Установка uBlock Origin, Dark Reader, Bitwarden и файлов .xpi.</string>
+    <string name="customize_address_bar_title">Настроить адресную строку</string>
+    <string name="customize_address_bar_preview_hint">Поиск или адрес</string>
+    <string name="address_bar_shortcut_home">Главная</string>
+    <string name="address_bar_shortcut_back">Назад</string>
+    <string name="address_bar_shortcut_forward">Вперёд</string>
+    <string name="address_bar_shortcut_new_tab">Новая вкладка</string>
+    <string name="address_bar_shortcut_refresh">Обновить</string>
+    <string name="address_bar_shortcut_extension">Расширения</string>
+    <string name="address_bar_shortcut_favorites">Избранное</string>
+    <string name="extensions_quick_bar_manage">Управление расширениями</string>
+    <string name="extensions_quick_bar_empty">Расширения ещё не установлены. Нажмите «Управление», чтобы добавить uBlock Origin, Dark Reader или .xpi.</string>
     <string name="licenses_close">Закрыть</string>
 </resources>

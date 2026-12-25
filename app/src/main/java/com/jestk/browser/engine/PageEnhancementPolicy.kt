@@ -52,11 +52,17 @@ object PageEnhancementPolicy {
         "signin.youtube.com",
     )
 
+    /** Google app subdomains that are not search result pages and must support Desktop Site. */
+    private val NON_SEARCH_GOOGLE_SUBDOMAINS: Set<String> = setOf(
+        "chromewebstore.google.com",
+    )
+
     /** True when zoom overrides, viewport overrides, or extra DOM scripts must be skipped. */
     fun shouldSkipPageEnhancements(url: String?, title: String? = null): Boolean {
         if (url.isNullOrBlank() || url == "about:blank") return true
         if (JestkWebViewClient.isSecurityChallengePage(url, title)) return true
         val host = SearchEngineHosts.hostOf(url) ?: return false
+        if (host.lowercase() in NON_SEARCH_GOOGLE_SUBDOMAINS) return false
         return SearchEngineHosts.isSearchEngineHost(host) || isChallengeHost(host)
     }
 
@@ -302,6 +308,7 @@ object PageEnhancementPolicy {
 
     /** ES5 boolean expression matching search engines, challenge/CAPTCHA paths, and optional exempt hosts. */
     private fun buildJsSkipCheck(includeExemptHosts: Boolean): String {
+        val nonSearchJson = JSONArray(NON_SEARCH_GOOGLE_SUBDOMAINS.toList().sorted())
         val searchJson = JSONArray(SEARCH_DOMAINS.toList().sorted())
         val brandJson = JSONArray(SEARCH_COUNTRY_BRANDS.toList().sorted())
         val challengeJson = JSONArray(CHALLENGE_HOST_SUFFIXES.toList().sorted())
@@ -319,6 +326,10 @@ object PageEnhancementPolicy {
               var ch = $challengeJson;
               for (var i = 0; i < ch.length; i++) {
                 if (h === ch[i] || h.slice(-(ch[i].length + 1)) === "." + ch[i]) return true;
+              }
+              var ns = $nonSearchJson;
+              for (var n = 0; n < ns.length; n++) {
+                if (h === ns[n]) return false;
               }
               var sd = $searchJson;
               for (var j = 0; j < sd.length; j++) {
