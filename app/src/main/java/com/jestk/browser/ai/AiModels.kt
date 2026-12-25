@@ -30,7 +30,7 @@ enum class AiAutomationSpeed(
     val tag: String,
 ) {
     FAST(delayMs = 0L, typingDelayMs = 0L, tag = "fast"),
-    NORMAL(delayMs = 200L, typingDelayMs = 15L, tag = "normal"),
+    NORMAL(delayMs = 240L, typingDelayMs = 20L, tag = "normal"),
     SLOW(delayMs = 550L, typingDelayMs = 35L, tag = "slow");
 
     companion object {
@@ -38,9 +38,14 @@ enum class AiAutomationSpeed(
             if (text.isNullOrBlank()) return null
             val s = text.lowercase()
             return when {
-                s.contains("slow down") || s.contains("धीरे") || s.contains("slower") || s.contains("slow") -> SLOW
-                s.contains("normal") || s.contains("सामान्य") || s.contains("medium") -> NORMAL
-                s.contains("fast") || s.contains("तेज़") || s.contains("quick") || s.contains("max speed") -> FAST
+                s.contains("slow down") || s.contains("धीरे") || s.contains("धीमा") ||
+                    s.contains("आराम से") || s.contains("slower") || s.contains("slow") -> SLOW
+                s.contains("normal") || s.contains("सामान्य") || s.contains("medium") ||
+                    s.contains("smooth") || s.contains("human") || s.contains("natural") ||
+                    s.contains("default") -> NORMAL
+                s.contains("faster") || s.contains("speed up") || s.contains("fast") ||
+                    s.contains("तेज़") || s.contains("तेज") || s.contains("quick") ||
+                    s.contains("max speed") -> FAST
                 else -> null
             }
         }
@@ -93,6 +98,12 @@ data class AiBridgeHealthSnapshot(
     val activeConnectorId: String?,
     val uptimeMs: Long,
     val reconnectAttempt: Int,
+    val totalReconnects: Long = 0L,
+    val totalDrops: Long = 0L,
+    val browserAttached: Boolean = false,
+    val activeEngine: String = "none",
+    val activeTabId: String? = null,
+    val tabCount: Int = 0,
 )
 
 /** Snapshot for the floating pause/resume button and thin elapsed pill. */
@@ -131,6 +142,9 @@ object AiProtocolConstants {
     const val STALE_AFTER_MS = 65_000L
     const val DISCONNECT_AFTER_STALE_MS = 120_000L
     const val HEALTH_WATCHDOG_INTERVAL_MS = 5_000L
+    const val STABLE_CONNECTION_RESET_MS = 10_000L
+    const val MAX_RECONNECT_BACKOFF_MS = 30_000L
+    const val AUTO_REVOKE_INACTIVE_MS = 30L * 24 * 60 * 60 * 1000L
     const val BACKGROUND_AUTO_PAUSE_MS = 3_000L
     const val MAX_PAUSE_HOLD_MS = 900_000L
     const val RUN_IDLE_GRACE_MS = 15_000L

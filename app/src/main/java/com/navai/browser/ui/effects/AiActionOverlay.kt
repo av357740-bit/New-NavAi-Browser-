@@ -61,6 +61,7 @@ import com.jestk.browser.ai.AiAutomationSpeed
 import com.jestk.browser.ai.AiConnectorStore
 import com.jestk.browser.ai.AiSessionState
 import com.jestk.browser.ai.AiVisualTarget
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 private val AiCyan = Color(0xFF00D4FF)
@@ -147,12 +148,10 @@ fun AiActionOverlay(
             cursorX.snapTo(current.centerXFraction)
             cursorY.snapTo(current.centerYFraction)
         } else {
-            cursorX.animateTo(current.centerXFraction, glideSpec)
-        }
-    }
-    LaunchedEffect(current.centerYFraction, animationsDisabled, glideMs) {
-        if (!animationsDisabled) {
-            cursorY.animateTo(current.centerYFraction, glideSpec)
+            kotlinx.coroutines.coroutineScope {
+                launch { cursorX.animateTo(current.centerXFraction, glideSpec) }
+                launch { cursorY.animateTo(current.centerYFraction, glideSpec) }
+            }
         }
     }
 

@@ -33,7 +33,7 @@ internal object AiBridgeClient {
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(0, TimeUnit.SECONDS)
             .writeTimeout(15, TimeUnit.SECONDS)
-            .pingInterval(25, TimeUnit.SECONDS)
+            .pingInterval(45, TimeUnit.SECONDS)
             .build()
     }
 
@@ -49,13 +49,30 @@ internal object AiBridgeClient {
     @Volatile private var pendingReconnect: Runnable? = null
     @Volatile private var heartbeatRunnable: Runnable? = null
     @Volatile private var watchdogRunnable: Runnable? = null
+    @Volatile private var stableResetRunnable: Runnable? = null
 
     private val socketConnectingOrOpen = AtomicBoolean(false)
     private val desiredOpen = AtomicBoolean(false)
     private val handshakeComplete = AtomicBoolean(false)
     private val reconnectAttempt = AtomicInteger(0)
+    private val totalReconnects = AtomicLong(0L)
+    private val totalDrops = AtomicLong(0L)
     private val framesReceived = AtomicLong(0L)
     private val framesAnswered = AtomicLong(0L)
+
+    /** Exponential backoff (1s -> 2s -> 4s -> 8s -> 15s -> 30s) with optional jitter. */
+    internal fun computeReconnectBackoffMs(attempt: Int, jitterMs: Long = 0L): Long {
+        val safeAttempt = attempt.coerceAtLeast(0).coerceAtMost(5)
+        val base = when (safeAttempt) {
+            0 -> 1_000L
+            1 -> 2_000L
+            2 -> 4_000L
+            3 -> 8_000L
+            4 -> 15_000L
+            else -> AiProtocolConstants.MAX_RECONNECT_BACKOFF_MS
+        }
+        return (base + jitterMs.coerceIn(0L, 1_000L)).coerceAtMost(AiProtocolConstants.MAX_RECONNECT_BACKOFF_MS)
+    }
 
     sealed interface BridgeResult<out T> {
         data class Success<T>(val value: T, val statusCode: Int, val rawBody: String) : BridgeResult<T>
@@ -117,6 +134,12 @@ internal object AiBridgeClient {
             activeConnectorId = activeConnectorId,
             uptimeMs = uptime,
             reconnectAttempt = reconnectAttempt.get(),
+            totalReconnects = totalReconnects.get(),
+            totalDrops = totalDrops.get(),
+            browserAttached = AiBrowserBridge.isAttached(),
+            activeEngine = AiBrowserBridge.activeEngineName(),
+            activeTabId = AiBrowserBridge.activeTab()?.id,
+            tabCount = AiBrowserBridge.tabCount(),
         )
     }
 
@@ -178,10 +201,12 @@ internal object AiBridgeClient {
         onToolMessage: (String) -> Unit,
         onReconnectScheduled: ((Int) -> Unit)?,
     ): WebSocketListener = object : WebSocketListener() {
+        private val closedHandled = AtomicBoolean(false)
+
         override fun onOpen(webSocket: WebSocket, response: Response) {
             if (activeSocket !== webSocket) return
-            reconnectAttempt.set(0)
-            onReconnectScheduled?.invoke(0)
+            // Do NOT reset reconnectAttempt here: if the bridge drops before handshake completes,
+            // resetting on open causes an infinite 1-second reconnect storm (230/230 drops).
             lastFrameAtMs = System.currentTimeMillis()
             lastSocketStateName = "connecting"
             sendDeviceHello(webSocket, identity)
@@ -208,7 +233,7 @@ internal object AiBridgeClient {
 
             when {
                 isHandshakeAck(type, text) -> {
-                    markHandshakeComplete(now, onState, onReconnectScheduled, statusCode = 101)
+                    markHandshakeComplete(webSocket, now, onState, onReconnectScheduled, statusCode = 101)
                 }
                 type == "ping" || text.trim().equals("ping", ignoreCase = true) -> {
                     val pong = JSONObject().put("type", "pong").put("ts", now)
@@ -222,7 +247,7 @@ internal object AiBridgeClient {
                 }
                 else -> {
                     if (!handshakeComplete.get() && isLikelyToolFrame(json, type)) {
-                        markHandshakeComplete(now, onState, onReconnectScheduled, statusCode = null)
+                        markHandshakeComplete(webSocket, now, onState, onReconnectScheduled, statusCode = null)
                     } else {
                         recoverIfStale(wasStale, onState)
                     }
@@ -236,9 +261,10 @@ internal object AiBridgeClient {
         }
 
         override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-            if (activeSocket !== webSocket) return
-            markSocketClosed()
-            if (!desiredOpen.get()) {
+            if (activeSocket !== webSocket || !closedHandled.compareAndSet(false, true)) return
+            val unexpected = desiredOpen.get()
+            markSocketClosed(countAsDrop = unexpected)
+            if (!unexpected) {
                 onState(AiSessionState.Disconnected, AiBridgeErrorKind.NONE, code, null)
             } else {
                 onState(AiSessionState.Disconnected, AiBridgeErrorKind.PHONE_OFFLINE, code, reason.take(200))
@@ -247,12 +273,13 @@ internal object AiBridgeClient {
         }
 
         override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-            if (activeSocket !== webSocket) return
-            markSocketClosed()
+            if (activeSocket !== webSocket || !closedHandled.compareAndSet(false, true)) return
+            val unexpected = desiredOpen.get()
+            markSocketClosed(countAsDrop = unexpected)
             val code = response?.code
             val kind = if (code != null) AiBridgeHttp.mapHttpError(code, response.message) else AiBridgeErrorKind.NETWORK_ERROR
             onState(AiSessionState.Disconnected, kind, code, t.javaClass.simpleName)
-            if (desiredOpen.get()) scheduleReconnect(identity, onState, onToolMessage, onReconnectScheduled)
+            if (unexpected) scheduleReconnect(identity, onState, onToolMessage, onReconnectScheduled)
         }
     }
 
@@ -279,6 +306,7 @@ internal object AiBridgeClient {
     }
 
     private fun markHandshakeComplete(
+        webSocket: WebSocket,
         now: Long,
         onState: (AiSessionState, AiBridgeErrorKind?, Int?, String?) -> Unit,
         onReconnectScheduled: ((Int) -> Unit)?,
@@ -287,9 +315,24 @@ internal object AiBridgeClient {
         handshakeComplete.set(true)
         if (connectedSinceMs <= 0L) connectedSinceMs = now
         lastSocketStateName = "connected"
-        reconnectAttempt.set(0)
-        onReconnectScheduled?.invoke(0)
+        scheduleStableBackoffReset(webSocket, onReconnectScheduled)
         onState(AiSessionState.ConnectedIdle, AiBridgeErrorKind.NONE, statusCode, null)
+    }
+
+    /** Resets exponential backoff only after the socket stays healthy for 10 continuous seconds. */
+    private fun scheduleStableBackoffReset(
+        webSocket: WebSocket,
+        onReconnectScheduled: ((Int) -> Unit)?,
+    ) {
+        stableResetRunnable?.let { mainHandler.removeCallbacks(it) }
+        val task = Runnable {
+            if (activeSocket === webSocket && handshakeComplete.get() && !isCurrentlyStale) {
+                reconnectAttempt.set(0)
+                onReconnectScheduled?.invoke(0)
+            }
+        }
+        stableResetRunnable = task
+        mainHandler.postDelayed(task, AiProtocolConstants.STABLE_CONNECTION_RESET_MS)
     }
 
     private fun recoverIfStale(wasStale: Boolean, onState: (AiSessionState, AiBridgeErrorKind?, Int?, String?) -> Unit) {
@@ -299,7 +342,8 @@ internal object AiBridgeClient {
         }
     }
 
-    private fun markSocketClosed() {
+    private fun markSocketClosed(countAsDrop: Boolean) {
+        if (countAsDrop) totalDrops.incrementAndGet()
         activeSocket = null
         socketConnectingOrOpen.set(false)
         handshakeComplete.set(false)
@@ -315,12 +359,18 @@ internal object AiBridgeClient {
             .put("askUpfrontOnce", true)
             .put("completeTasksWithoutUnnecessaryStops", true)
             .put("smoothScrollSupported", true)
+            .put("humanLikeDefault", true)
             .put("fastPreviewForms", true)
-            .put("note", "Gather all required task details upfront before starting. Avoid mid-task questions or unnecessary stops on normal multi-step tasks (forms, reading, practice/mock tests, quizzes, navigation). Pause only for genuine final submit, payment, OTP, CAPTCHA, password, or file upload.")
+            .put("note", "Gather all required task details upfront before starting. Move smoothly like a human by default; honor user requests for fast/slow speed. Avoid mid-task questions or unnecessary stops on normal multi-step tasks (forms, reading, practice/mock tests, quizzes, navigation). Pause only for genuine final submit, payment, OTP, CAPTCHA, password, or file upload.")
         val hello = JSONObject()
             .put("type", "device_hello")
             .put("deviceId", identity.deviceId)
             .put("version", AiProtocolConstants.APP_PROTOCOL_VERSION)
+            .put("browserAttached", AiBrowserBridge.isAttached())
+            .put("activeEngine", AiBrowserBridge.activeEngineName())
+            .put("tabCount", AiBrowserBridge.tabCount())
+            .put("activeTabId", AiBrowserBridge.activeTab()?.id ?: JSONObject.NULL)
+            .put("automationSpeed", AiConnectorStore.automationSpeed.value.tag)
             .put("tools", JSONArray(AiToolRegistry.allToolNames()))
             .put("guidance", guidance)
             .toString()
@@ -354,7 +404,7 @@ internal object AiBridgeClient {
                 val silenceMs = System.currentTimeMillis() - lastFrameAtMs
                 when {
                     silenceMs >= AiProtocolConstants.DISCONNECT_AFTER_STALE_MS -> {
-                        markSocketClosed()
+                        markSocketClosed(countAsDrop = desiredOpen.get())
                         sock.cancel()
                         onState(AiSessionState.Disconnected, AiBridgeErrorKind.STALE_CONNECTION, null, "stale_timeout")
                         if (desiredOpen.get()) scheduleReconnect(identity, onState, onToolMessage, onReconnectScheduled)
@@ -378,8 +428,10 @@ internal object AiBridgeClient {
     private fun stopWatchers() {
         heartbeatRunnable?.let { mainHandler.removeCallbacks(it) }
         watchdogRunnable?.let { mainHandler.removeCallbacks(it) }
+        stableResetRunnable?.let { mainHandler.removeCallbacks(it) }
         heartbeatRunnable = null
         watchdogRunnable = null
+        stableResetRunnable = null
     }
 
     private fun scheduleReconnect(
@@ -390,10 +442,14 @@ internal object AiBridgeClient {
     ) {
         cancelPendingReconnect()
         val attempt = reconnectAttempt.getAndIncrement()
-        val delayMs = (1000L shl attempt.coerceAtMost(4)).coerceAtMost(15_000L)
+        val jitter = ((System.nanoTime() and 0x7fffffffL) % 600L)
+        val delayMs = computeReconnectBackoffMs(attempt, jitter)
         onReconnectScheduled?.invoke(attempt + 1)
         val task = Runnable {
-            if (desiredOpen.get()) connectWebSocket(identity, onState, onToolMessage, onReconnectScheduled, force = true)
+            if (desiredOpen.get()) {
+                totalReconnects.incrementAndGet()
+                connectWebSocket(identity, onState, onToolMessage, onReconnectScheduled, force = true)
+            }
         }
         pendingReconnect = task
         mainHandler.postDelayed(task, delayMs)

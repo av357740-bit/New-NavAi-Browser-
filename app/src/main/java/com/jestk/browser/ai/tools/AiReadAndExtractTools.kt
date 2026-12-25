@@ -12,8 +12,23 @@ internal object AiReadAndExtractTools {
 
     suspend fun inspectScreen(@Suppress("UNUSED_PARAMETER") rawId: Any?, args: JSONObject): JSONObject {
         val tabId = args.optString("tabId").ifBlank { null }
-        val wv = AiToolHelpers.requireWebView(tabId)
-        AiToolHelpers.guardSensitiveAndChallenge(wv, tabId)
+        val tab = AiToolHelpers.guardTab(tabId)
+        val wv = AiBrowserBridge.webViewFor(tab.id)
+        if (wv == null) {
+            val geckoRaw = com.jestk.browser.ai.AiGeckoBridgeHost.sendDomAction(
+                tabId = tab.id,
+                action = "page_summary",
+                payload = JSONObject().put("maxTextLength", 4000),
+            ).getOrElse { err ->
+                throw ToolExecutionException("gecko_bridge_unavailable", "GeckoView bridge unavailable: ${err.message}")
+            }
+            val obj = runCatching { JSONObject(geckoRaw) }.getOrElse { JSONObject().put("raw", geckoRaw) }
+            obj.put("engine", "geckoview")
+            val speed = AiToolHelpers.speedTagJson()
+            speed.keys().forEach { k -> obj.put(k, speed.get(k)) }
+            return obj
+        }
+        AiToolHelpers.guardSensitiveAndChallenge(wv, tab.id)
         val script = """
             (function(){
               var vw=window.innerWidth||1, vh=window.innerHeight||1;
@@ -35,6 +50,7 @@ internal object AiReadAndExtractTools {
         """.trimIndent()
         val raw = AiToolHelpers.evalJs(wv, script)
         val obj = runCatching { JSONObject(raw) }.getOrElse { JSONObject().put("raw", raw) }
+        obj.put("engine", "webview")
         val speed = AiToolHelpers.speedTagJson()
         speed.keys().forEach { k -> obj.put(k, speed.get(k)) }
         return obj
@@ -42,8 +58,20 @@ internal object AiReadAndExtractTools {
 
     suspend fun readViewport(@Suppress("UNUSED_PARAMETER") rawId: Any?, args: JSONObject): JSONObject {
         val tabId = args.optString("tabId").ifBlank { null }
-        val wv = AiToolHelpers.requireWebView(tabId)
-        AiToolHelpers.guardSensitiveAndChallenge(wv, tabId)
+        val tab = AiToolHelpers.guardTab(tabId)
+        val wv = AiBrowserBridge.webViewFor(tab.id)
+        if (wv == null) {
+            val geckoRaw = com.jestk.browser.ai.AiGeckoBridgeHost.sendDomAction(
+                tabId = tab.id,
+                action = "page_summary",
+                payload = JSONObject().put("maxTextLength", 8000),
+            ).getOrElse { err ->
+                throw ToolExecutionException("gecko_bridge_unavailable", "GeckoView bridge unavailable: ${err.message}")
+            }
+            return runCatching { JSONObject(geckoRaw).put("engine", "geckoview") }
+                .getOrElse { JSONObject().put("text", geckoRaw).put("engine", "geckoview") }
+        }
+        AiToolHelpers.guardSensitiveAndChallenge(wv, tab.id)
         val script = """
             (function(){
               var vh=window.innerHeight||1, vw=window.innerWidth||1;
@@ -65,13 +93,27 @@ internal object AiReadAndExtractTools {
             })();
         """.trimIndent()
         val raw = AiToolHelpers.evalJs(wv, script)
-        return runCatching { JSONObject(raw) }.getOrElse { JSONObject().put("text", raw) }
+        return runCatching { JSONObject(raw).put("engine", "webview") }
+            .getOrElse { JSONObject().put("text", raw).put("engine", "webview") }
     }
 
     suspend fun readFullPage(@Suppress("UNUSED_PARAMETER") rawId: Any?, args: JSONObject): JSONObject {
         val tabId = args.optString("tabId").ifBlank { null }
-        val wv = AiToolHelpers.requireWebView(tabId)
-        AiToolHelpers.guardSensitiveAndChallenge(wv, tabId)
+        val tab = AiToolHelpers.guardTab(tabId)
+        val wv = AiBrowserBridge.webViewFor(tab.id)
+        if (wv == null) {
+            val geckoRaw = com.jestk.browser.ai.AiGeckoBridgeHost.sendDomAction(
+                tabId = tab.id,
+                action = "page_summary",
+                payload = JSONObject().put("maxTextLength", FULL_PAGE_MAX_CHARS),
+            ).getOrElse { err ->
+                throw ToolExecutionException("gecko_bridge_unavailable", "GeckoView bridge unavailable: ${err.message}")
+            }
+            val obj = runCatching { JSONObject(geckoRaw) }.getOrElse { JSONObject().put("text", geckoRaw.take(FULL_PAGE_MAX_CHARS)) }
+            AiToolHelpers.saveSnapshot(tab.id, obj.optString("text"))
+            return obj.put("engine", "geckoview")
+        }
+        AiToolHelpers.guardSensitiveAndChallenge(wv, tab.id)
         val script = """
             (function(){
               var full=(document.body&&document.body.innerText)||'';
@@ -81,11 +123,8 @@ internal object AiReadAndExtractTools {
         """.trimIndent()
         val raw = AiToolHelpers.evalJs(wv, script)
         val obj = runCatching { JSONObject(raw) }.getOrElse { JSONObject().put("text", raw.take(FULL_PAGE_MAX_CHARS)) }
-        val resolvedTab = tabId ?: AiBrowserBridge.activeTab()?.id
-        if (!resolvedTab.isNullOrBlank()) {
-            AiToolHelpers.saveSnapshot(resolvedTab, obj.optString("text"))
-        }
-        return obj
+        AiToolHelpers.saveSnapshot(tab.id, obj.optString("text"))
+        return obj.put("engine", "webview")
     }
 
     suspend fun extractTable(@Suppress("UNUSED_PARAMETER") rawId: Any?, args: JSONObject): JSONObject {

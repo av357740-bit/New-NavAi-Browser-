@@ -77,7 +77,14 @@ internal object AiSystemAndPlanTools {
         if (query.isBlank()) {
             throw ToolExecutionException("invalid_arguments", "Missing required argument: query (or text)")
         }
-        val wv = AiToolHelpers.requireWebView(tabId)
+        val tab = AiToolHelpers.resolveTab(tabId)
+        val wv = com.jestk.browser.ai.AiBrowserBridge.webViewFor(tab.id)
+        if (wv == null) {
+            val gecko = com.jestk.browser.ai.AiBrowserBridge.geckoControllerFor(tab.id)
+                ?: throw ToolExecutionException("tab_missing", "No live WebView or GeckoView session for tab: ${tab.id}")
+            withContext(Dispatchers.Main.immediate) { gecko.findAll(query) }
+            return JSONObject().put("query", query).put("matchCount", -1).put("engine", "geckoview")
+        }
         val count = withContext(Dispatchers.Main.immediate) {
             suspendCancellableCoroutine<Int> { cont ->
                 wv.setFindListener { _, numberOfMatches, isDoneCounting ->
@@ -92,7 +99,7 @@ internal object AiSystemAndPlanTools {
                 wv.findAllAsync(query)
             }
         }
-        return JSONObject().put("query", query).put("matchCount", count)
+        return JSONObject().put("query", query).put("matchCount", count).put("engine", "webview")
     }
 
     suspend fun getClockAndLocale(@Suppress("UNUSED_PARAMETER") rawId: Any?, @Suppress("UNUSED_PARAMETER") args: JSONObject): JSONObject {
@@ -120,6 +127,12 @@ internal object AiSystemAndPlanTools {
             .put("activeConnectorId", snap.activeConnectorId ?: JSONObject.NULL)
             .put("uptimeMs", snap.uptimeMs)
             .put("reconnectAttempt", snap.reconnectAttempt)
+            .put("totalReconnects", snap.totalReconnects)
+            .put("totalDrops", snap.totalDrops)
+            .put("browserAttached", snap.browserAttached)
+            .put("activeEngine", snap.activeEngine)
+            .put("activeTabId", snap.activeTabId ?: JSONObject.NULL)
+            .put("tabCount", snap.tabCount)
     }
 
     suspend fun requestHumanStep(@Suppress("UNUSED_PARAMETER") rawId: Any?, args: JSONObject): JSONObject {

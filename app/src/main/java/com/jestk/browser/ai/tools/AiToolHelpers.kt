@@ -20,19 +20,49 @@ internal object AiToolHelpers {
 
     private val previousSnapshots = ConcurrentHashMap<String, String>()
 
-    fun requireWebView(tabId: String? = null): WebView {
+    fun resolveTab(tabId: String? = null): com.jestk.browser.domain.model.Tab {
         if (AiBrowserBridge.uiState() == null) {
             throw ToolExecutionException("device_offline", "Browser UI is not attached")
         }
-        val targetTab = if (!tabId.isNullOrBlank()) {
+        return if (!tabId.isNullOrBlank()) {
             AiBrowserBridge.allTabs().find { it.id == tabId }
                 ?: throw ToolExecutionException("tab_missing", "Tab not found: $tabId")
         } else {
             AiBrowserBridge.activeTab()
                 ?: throw ToolExecutionException("tab_missing", "No active tab")
         }
+    }
+
+    fun requireWebView(tabId: String? = null): WebView {
+        val targetTab = resolveTab(tabId)
         return AiBrowserBridge.webViewFor(targetTab.id)
-            ?: throw ToolExecutionException("tab_missing", "WebView unavailable for tab: ${targetTab.id}")
+            ?: throw ToolExecutionException(
+                if (AiBrowserBridge.geckoControllerFor(targetTab.id) != null) "unsupported_on_engine" else "tab_missing",
+                if (AiBrowserBridge.geckoControllerFor(targetTab.id) != null) {
+                    "GeckoView tab is active for ${targetTab.id}; tool requires structured DOM action"
+                } else {
+                    "WebView unavailable for tab: ${targetTab.id}"
+                },
+            )
+    }
+
+    fun guardUrlAndTitle(url: String, title: String, isIncognito: Boolean) {
+        if (SensitiveDomainGuard.isSensitive(url, isIncognito)) {
+            throw ToolExecutionException(
+                "blocked_sensitive_domain",
+                if (isIncognito) "Automation refused in incognito tab" else "Automation blocked on sensitive domain",
+            )
+        }
+        if (JestkWebViewClient.isSecurityChallengePage(url, title)) {
+            throw ToolExecutionException("needs_human", "Security challenge active")
+        }
+    }
+
+    fun guardTab(tabId: String? = null): com.jestk.browser.domain.model.Tab {
+        val tab = resolveTab(tabId)
+        val geckoUrl = AiBrowserBridge.geckoControllerFor(tab.id)?.currentUrl?.value.orEmpty()
+        guardUrlAndTitle(geckoUrl.ifBlank { tab.url }, tab.title, tab.isIncognito)
+        return tab
     }
 
     suspend fun guardSensitiveAndChallenge(webView: WebView, tabId: String? = null) {
@@ -44,15 +74,51 @@ internal object AiToolHelpers {
         val (url, title) = withContext(Dispatchers.Main) {
             webView.url.orEmpty() to webView.title.orEmpty()
         }
-        val isIncognito = tab?.isIncognito ?: false
-        if (SensitiveDomainGuard.isSensitive(url, isIncognito)) {
-            throw ToolExecutionException(
-                "blocked_sensitive_domain",
-                if (isIncognito) "Automation refused in incognito tab" else "Automation blocked on sensitive domain",
-            )
+        guardUrlAndTitle(url, title, tab?.isIncognito ?: false)
+    }
+
+    /** Scales default scroll duration with the active automation speed (smooth/NORMAL default). */
+    fun smoothDurationMs(requestedMs: Int?): Int {
+        if (requestedMs != null && requestedMs > 0) return requestedMs.coerceIn(220, 1600)
+        return when (AiConnectorStore.automationSpeed.value) {
+            com.jestk.browser.ai.AiAutomationSpeed.FAST -> 280
+            com.jestk.browser.ai.AiAutomationSpeed.NORMAL -> 580
+            com.jestk.browser.ai.AiAutomationSpeed.SLOW -> 980
         }
-        if (JestkWebViewClient.isSecurityChallengePage(url, title)) {
-            throw ToolExecutionException("needs_human", "Security challenge active")
+    }
+
+    /** Publishes a normalized target object returned from GeckoView `navai-bridge` to the arrow overlay. */
+    fun publishTargetObject(targetObj: JSONObject?, label: String, previewText: String? = null) {
+        if (targetObj == null) return
+        AiConnectorStore.updateVisualTarget(
+            com.jestk.browser.ai.AiVisualTarget(
+                centerXFraction = targetObj.optDouble("cx", 0.5).toFloat().coerceIn(0f, 1f),
+                centerYFraction = targetObj.optDouble("cy", 0.5).toFloat().coerceIn(0f, 1f),
+                leftFraction = targetObj.optDouble("l", 0.0).toFloat().coerceIn(0f, 1f),
+                topFraction = targetObj.optDouble("t", 0.0).toFloat().coerceIn(0f, 1f),
+                widthFraction = targetObj.optDouble("w", 0.0).toFloat().coerceIn(0f, 1f),
+                heightFraction = targetObj.optDouble("h", 0.0).toFloat().coerceIn(0f, 1f),
+                label = label,
+                isVisible = targetObj.optBoolean("vis", true),
+                previewText = previewText?.take(60),
+            ),
+        )
+    }
+
+    suspend fun waitForGeckoPageCommit(
+        controller: com.jestk.browser.engine.gecko.GeckoTabController,
+        previousUrl: String?,
+        timeoutMs: Long = 12_000L,
+    ) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        delay(120L)
+        while (System.currentTimeMillis() < deadline) {
+            val currentUrl = controller.currentUrl.value.orEmpty()
+            val loading = controller.isLoading.value
+            if (!loading && (previousUrl == null || currentUrl != previousUrl || currentUrl.isNotBlank())) {
+                return
+            }
+            delay(150L)
         }
     }
 
