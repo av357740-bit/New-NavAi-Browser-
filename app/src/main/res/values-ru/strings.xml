@@ -131,8 +131,8 @@
     <string name="about_app_privacy_summary">Что остаётся на телефоне и что уходит в сеть</string>
     <string name="about_app_github_title">Исходный код на GitHub</string>
     <string name="about_app_github_summary">github.com/av357740-bit/navai-browser</string>
-    <string name="about_based_on_title">Основано на Prosto Browser</string>
-    <string name="about_based_on_summary">Based on Prosto Browser by Supscott</string>
+    <string name="about_based_on_title">NavAI Browser</string>
+    <string name="about_based_on_summary">Разработчик: Pravej Ahmad</string>
     <string name="background_playback_title">Фоновое воспроизведение</string>
     <string name="background_playback_summary">Продолжать воспроизведение видео и аудио при выключенном экране или в фоне</string>
     <string name="background_playback_channel_name">Фоновое воспроизведение</string>
