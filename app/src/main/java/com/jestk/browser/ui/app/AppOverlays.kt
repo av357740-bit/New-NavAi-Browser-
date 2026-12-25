@@ -181,4 +181,6 @@ internal fun AppOverlays(
             modifier = Modifier.fillMaxSize(),
         )
     }
+
+    com.jestk.browser.ui.overlays.QuickExtensionsBarHost(onEvent = onEvent)
 }

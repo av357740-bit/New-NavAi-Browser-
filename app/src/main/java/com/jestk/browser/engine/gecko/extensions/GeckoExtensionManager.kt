@@ -1,5 +1,7 @@
 package com.jestk.browser.engine.gecko.extensions
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import com.jestk.browser.domain.model.BrowserExtension
 import com.jestk.browser.domain.repository.ExtensionRepository
 import com.jestk.browser.engine.core.BrowserExtensionSummary
@@ -8,14 +10,19 @@ import com.jestk.browser.engine.core.ExtensionInstallError
 import com.jestk.browser.engine.core.ExtensionInstallResult
 import com.jestk.browser.engine.core.ExtensionManager
 import com.jestk.browser.engine.core.ExtensionSource
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoSession
+import org.mozilla.geckoview.Image as GeckoImage
 import org.mozilla.geckoview.WebExtension
 import org.mozilla.geckoview.WebExtensionController
+import java.io.File
+import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.resume
 
@@ -23,9 +30,9 @@ import kotlin.coroutines.resume
  * GeckoView 153 implementation of [ExtensionManager].
  *
  * Keeps live [WebExtension] objects mapped by ID, persists metadata into Room via
- * [ExtensionRepository], tracks toolbar/page action badges, and exposes all 11 GeckoView
- * install failure reasons (Q9). Lazily resolves [WebExtensionController] so app cold start
- * stays fast (Q4).
+ * [ExtensionRepository], caches genuine decoded extension icons, tracks toolbar/page action badges,
+ * and exposes all 11 GeckoView install failure reasons (Q9). Lazily resolves
+ * [WebExtensionController] so app cold start stays fast (Q4).
  */
 class GeckoExtensionManager(
     private val repository: ExtensionRepository,
@@ -33,17 +40,24 @@ class GeckoExtensionManager(
     private val clockMs: () -> Long = System::currentTimeMillis,
     private val onOpenPopupRequested: (extensionId: String, tabId: String) -> Unit = { _, _ -> },
     private val onOpenOptionsRequested: (extensionId: String) -> Unit = {},
+    private val iconCacheDir: File? = null,
 ) : ExtensionManager {
 
     private val _extensions = MutableStateFlow<List<BrowserExtensionSummary>>(emptyList())
     override val extensions: StateFlow<List<BrowserExtensionSummary>> = _extensions.asStateFlow()
 
+    private val _icons = MutableStateFlow<Map<String, Bitmap>>(emptyMap())
+    /** Decoded extension icons keyed by extension ID (loaded from GeckoView or disk cache). */
+    val icons: StateFlow<Map<String, Bitmap>> = _icons.asStateFlow()
+
     private val liveExtensions = ConcurrentHashMap<String, WebExtension>()
     private val actionStates = ConcurrentHashMap<String, ExtensionActionState>()
 
-    /** Loads persisted rows immediately so UI renders extensions before Gecko finishes warming up. */
+    /** Loads persisted rows and cached icons immediately before Gecko finishes warming up. */
     suspend fun loadCachedFromRepository() {
-        publishSummaries(repository.getAll())
+        val records = repository.getAll()
+        publishSummaries(records)
+        loadCachedIconsFromDisk(records.map { it.id })
     }
 
     /** Synchronizes the live GeckoView extension list with Room and attaches badge delegates. */
@@ -51,6 +65,7 @@ class GeckoExtensionManager(
         val controller = runCatching { controllerProvider() }.getOrNull() ?: run {
             val cached = repository.getAll()
             publishSummaries(cached)
+            loadCachedIconsFromDisk(cached.map { it.id })
             return _extensions.value
         }
         val installed = controller.list().awaitResult().getOrNull().orEmpty()
@@ -59,6 +74,7 @@ class GeckoExtensionManager(
         for (ext in installed) {
             liveExtensions[ext.id] = ext
             attachActionDelegate(ext)
+            fetchAndCacheIcon(ext.id, ext.metaData?.icon)
             val existing = repository.getById(ext.id)
             val record = toDomainRecord(
                 ext = ext,
@@ -168,6 +184,7 @@ class GeckoExtensionManager(
             return false
         }
         actionStates.remove(extensionId)
+        removeCachedIcon(extensionId)
         repository.deleteById(extensionId)
         publishSummaries(repository.getAll())
         return true
@@ -238,6 +255,7 @@ class GeckoExtensionManager(
         val now = clockMs()
         liveExtensions[ext.id] = ext
         attachActionDelegate(ext)
+        fetchAndCacheIcon(ext.id, ext.metaData?.icon)
         val existing = repository.getById(ext.id)
         val record = toDomainRecord(
             ext = ext,
@@ -270,9 +288,67 @@ class GeckoExtensionManager(
                     _extensions.value = _extensions.value.map { summary ->
                         if (summary.id == extension.id) summary.copy(action = state) else summary
                     }
+                    action.icon?.let { icon ->
+                        icon.getBitmap(ICON_SIZE_PX).accept(
+                            { bitmap ->
+                                if (bitmap != null) storeIconBitmap(extension.id, bitmap)
+                            },
+                            {},
+                        )
+                    }
                 }
             },
         )
+    }
+
+    private suspend fun fetchAndCacheIcon(extensionId: String, icon: GeckoImage?) {
+        if (icon == null) return
+        val bitmap = icon.getBitmap(ICON_SIZE_PX).awaitResult().getOrNull() ?: return
+        storeIconBitmap(extensionId, bitmap)
+    }
+
+    private fun storeIconBitmap(extensionId: String, bitmap: Bitmap) {
+        _icons.value = _icons.value + (extensionId to bitmap)
+        val dir = iconCacheDir ?: return
+        runCatching {
+            if (!dir.exists()) dir.mkdirs()
+            iconFileFor(dir, extensionId).outputStream().use { out ->
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+            }
+        }
+    }
+
+    private suspend fun loadCachedIconsFromDisk(extensionIds: List<String>) {
+        val dir = iconCacheDir ?: return
+        if (!dir.exists()) return
+        val loaded = withContext(Dispatchers.IO) {
+            buildMap<String, Bitmap> {
+                for (id in extensionIds) {
+                    if (_icons.value.containsKey(id)) continue
+                    val file = iconFileFor(dir, id)
+                    if (!file.isFile) continue
+                    val bitmap = runCatching { BitmapFactory.decodeFile(file.absolutePath) }.getOrNull()
+                    if (bitmap != null) put(id, bitmap)
+                }
+            }
+        }
+        if (loaded.isNotEmpty()) {
+            _icons.value = _icons.value + loaded
+        }
+    }
+
+    private fun removeCachedIcon(extensionId: String) {
+        _icons.value = _icons.value - extensionId
+        val dir = iconCacheDir ?: return
+        runCatching { iconFileFor(dir, extensionId).delete() }
+    }
+
+    private fun iconFileFor(dir: File, extensionId: String): File {
+        val hash = MessageDigest.getInstance("SHA-256")
+            .digest(extensionId.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+            .take(24)
+        return File(dir, "$hash.png")
     }
 
     private fun toDomainRecord(
@@ -302,6 +378,10 @@ class GeckoExtensionManager(
         _extensions.value = records.map { record ->
             record.toSummary().copy(action = actionStates[record.id])
         }
+    }
+
+    private companion object {
+        const val ICON_SIZE_PX = 96
     }
 }
 

@@ -1,11 +1,11 @@
 package com.jestk.browser.ui.screens.extensions
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,19 +14,27 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.DragIndicator
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,25 +42,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.jestk.browser.R
 import com.jestk.browser.engine.core.BrowserEngineType
 import com.jestk.browser.engine.core.BrowserExtensionSummary
 import com.jestk.browser.engine.core.ExtensionInstallError
 import com.jestk.browser.engine.gecko.extensions.StarterExtensionCatalog
 import com.jestk.browser.engine.gecko.extensions.StarterExtensionEntry
-import com.jestk.browser.ui.components.ProstoSwitchRow
-import com.jestk.browser.ui.screens.ScreenBackButton
-import com.jestk.browser.ui.screens.ScreenTitle
+import com.jestk.browser.ui.components.ExtensionIconView
 
 /**
- * Full-screen Material 3 Extensions Manager (Phase 4.3).
- *
- * Uses flexible wrapping layouts with zero fixed heights around text so `fontScale 1.3` and
- * dark/light themes stay crisp without blur effects.
+ * Full-screen Manage Extensions screen styled after the user's reference screenshots:
+ * clean centered header with `Beta` pill, pill search bar, single grouped card listing installed
+ * extensions (`icon | name | On/Off | handle`), and tapping a row opens [ExtensionActionBottomSheet].
  */
 @Composable
 fun ExtensionsScreen(
@@ -69,6 +76,7 @@ fun ExtensionsScreen(
     onCheckUpdate: (extensionId: String) -> Unit,
     onUninstall: (extensionId: String) -> Unit,
     modifier: Modifier = Modifier,
+    installedIcons: Map<String, Bitmap> = emptyMap(),
     catalogEntries: List<StarterExtensionEntry> = StarterExtensionCatalog.TOP_EXTENSIONS,
     activePageUrl: String? = null,
     lastInstallError: ExtensionInstallError? = null,
@@ -76,29 +84,88 @@ fun ExtensionsScreen(
     onSwitchToGeckoView: (() -> Unit)? = null,
 ) {
     var searchQuery by remember { mutableStateOf("") }
+    var selectedExtensionId by remember { mutableStateOf<String?>(null) }
     val filtered = remember(searchQuery, installedExtensions, catalogEntries) {
         filterExtensions(searchQuery, installedExtensions, catalogEntries)
     }
     val installedIds = remember(installedExtensions) {
         installedExtensions.map { it.id }.toSet()
     }
+    val selectedExtension = selectedExtensionId?.let { id ->
+        installedExtensions.firstOrNull { it.id == id }
+    }
 
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .statusBarsPadding(),
     ) {
-        ScreenBackButton(onClick = onBack)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onBack, modifier = Modifier.size(44.dp)) {
+                Icon(
+                    imageVector = Icons.Outlined.KeyboardArrowDown,
+                    contentDescription = stringResource(R.string.extensions_popup_close),
+                    tint = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            Row(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.extensions_manage_title),
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium),
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(modifier = Modifier.size(8.dp))
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                ) {
+                    Text(
+                        text = stringResource(R.string.extensions_beta_badge),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.size(44.dp))
+        }
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-                ScreenTitle(
-                    title = stringResource(R.string.extensions_title),
-                    note = stringResource(R.string.extensions_count_label, installedExtensions.size),
+                TextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text(stringResource(R.string.extensions_search_placeholder)) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Outlined.Search,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(28.dp),
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
 
@@ -107,7 +174,9 @@ fun ExtensionsScreen(
                     InfoBannerCard(
                         text = stringResource(R.string.extensions_engine_note),
                         isError = false,
-                        actionLabel = if (onSwitchToGeckoView != null) stringResource(R.string.extensions_switch_to_gecko) else null,
+                        actionLabel = if (onSwitchToGeckoView != null) {
+                            stringResource(R.string.extensions_switch_to_gecko)
+                        } else null,
                         onDismiss = onSwitchToGeckoView,
                     )
                 }
@@ -132,17 +201,6 @@ fun ExtensionsScreen(
             }
 
             item {
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    placeholder = { Text(stringResource(R.string.extensions_search_placeholder)) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-
-            item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -164,42 +222,70 @@ fun ExtensionsScreen(
 
             item {
                 Text(
-                    text = stringResource(R.string.extensions_section_installed),
-                    style = MaterialTheme.typography.titleMedium,
+                    text = stringResource(R.string.extensions_section_installed).uppercase(),
+                    style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 0.6.sp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 8.dp),
+                    modifier = Modifier.padding(start = 6.dp, top = 6.dp),
                 )
             }
 
             if (filtered.installed.isEmpty()) {
                 item {
-                    Text(
-                        text = stringResource(R.string.extensions_empty_installed),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 8.dp),
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.extensions_empty_installed),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(18.dp),
+                        )
+                    }
                 }
             } else {
-                items(filtered.installed, key = { it.id }) { ext ->
-                    InstalledExtensionCard(
-                        extension = ext,
-                        onToggleEnabled = { onToggleEnabled(ext.id, it) },
-                        onTogglePrivate = { onTogglePrivate(ext.id, it) },
-                        onTogglePin = { onTogglePin(ext.id, it) },
-                        onOpenOptions = { onOpenOptions(ext.id) },
-                        onCheckUpdate = { onCheckUpdate(ext.id) },
-                        onUninstall = { onUninstall(ext.id) },
-                    )
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column {
+                            filtered.installed.forEachIndexed { index, ext ->
+                                InstalledExtensionRow(
+                                    extension = ext,
+                                    iconBitmap = installedIcons[ext.id],
+                                    onClick = { selectedExtensionId = ext.id },
+                                )
+                                if (index < filtered.installed.lastIndex) {
+                                    HorizontalDivider(
+                                        thickness = 0.5.dp,
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                                        modifier = Modifier.padding(horizontal = 16.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
             item {
                 Text(
-                    text = stringResource(R.string.extensions_section_catalog),
-                    style = MaterialTheme.typography.titleMedium,
+                    text = stringResource(R.string.extensions_experimental_note),
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 12.dp),
+                    modifier = Modifier.padding(horizontal = 6.dp),
+                )
+            }
+
+            item {
+                Text(
+                    text = stringResource(R.string.extensions_section_catalog).uppercase(),
+                    style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 0.6.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 6.dp, top = 10.dp),
                 )
             }
 
@@ -214,93 +300,69 @@ fun ExtensionsScreen(
             item { Spacer(modifier = Modifier.height(24.dp)) }
         }
     }
+
+    if (selectedExtension != null) {
+        ExtensionActionBottomSheet(
+            extension = selectedExtension,
+            iconBitmap = installedIcons[selectedExtension.id],
+            onDismiss = { selectedExtensionId = null },
+            onToggleEnabled = { onToggleEnabled(selectedExtension.id, it) },
+            onTogglePrivate = { onTogglePrivate(selectedExtension.id, it) },
+            onTogglePin = { onTogglePin(selectedExtension.id, it) },
+            onOpenOptions = { onOpenOptions(selectedExtension.id) },
+            onCheckUpdate = { onCheckUpdate(selectedExtension.id) },
+            onUninstall = { onUninstall(selectedExtension.id) },
+        )
+    }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun InstalledExtensionCard(
+private fun InstalledExtensionRow(
     extension: BrowserExtensionSummary,
-    onToggleEnabled: (Boolean) -> Unit,
-    onTogglePrivate: (Boolean) -> Unit,
-    onTogglePin: (Boolean) -> Unit,
-    onOpenOptions: () -> Unit,
-    onCheckUpdate: () -> Unit,
-    onUninstall: () -> Unit,
+    iconBitmap: Bitmap?,
+    onClick: () -> Unit,
 ) {
-    Card(
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        modifier = Modifier.fillMaxWidth(),
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            ProstoSwitchRow(
-                checked = extension.enabled,
-                onCheckedChange = onToggleEnabled,
-            ) {
-                ExtensionAvatar(name = extension.name)
-                Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(
-                            text = extension.name,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        if (extension.isBuiltIn) {
-                            BadgePill(text = stringResource(R.string.extensions_builtin_badge))
-                        }
-                    }
-                    Text(
-                        text = extension.version,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-
-            if (!extension.isBuiltIn) {
-                ProstoSwitchRow(
-                    checked = extension.allowPrivateBrowsing,
-                    onCheckedChange = onTogglePrivate,
-                ) {
-                    Text(
-                        text = stringResource(R.string.extensions_allow_private),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                TextButton(onClick = { onTogglePin(!extension.pinnedToMenu) }) {
-                    Text(
-                        stringResource(
-                            if (extension.pinnedToMenu) R.string.extensions_unpin_menu
-                            else R.string.extensions_pin_menu,
-                        ),
-                    )
-                }
-                TextButton(onClick = onOpenOptions) {
-                    Text(stringResource(R.string.extensions_options))
-                }
-                if (!extension.isBuiltIn) {
-                    TextButton(onClick = onCheckUpdate) {
-                        Text(stringResource(R.string.extensions_update))
-                    }
-                    TextButton(onClick = onUninstall) {
-                        Text(
-                            text = stringResource(R.string.extensions_uninstall),
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                }
-            }
+        ExtensionIconView(
+            extensionId = extension.id,
+            extensionName = extension.name,
+            bitmap = iconBitmap,
+            size = 28.dp,
+        )
+        Text(
+            text = extension.name,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = stringResource(
+                if (extension.enabled) R.string.extensions_status_on
+                else R.string.extensions_status_off,
+            ),
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (extension.enabled) {
+                MaterialTheme.colorScheme.onSurface
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+        )
+        Box(modifier = Modifier.size(20.dp), contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = Icons.Outlined.DragIndicator,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
         }
     }
 }
@@ -313,7 +375,7 @@ private fun CatalogExtensionCard(
 ) {
     Card(
         shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
@@ -321,7 +383,11 @@ private fun CatalogExtensionCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            ExtensionAvatar(name = entry.name)
+            ExtensionIconView(
+                extensionId = entry.id,
+                extensionName = entry.name,
+                size = 34.dp,
+            )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = entry.name,
@@ -346,9 +412,7 @@ private fun CatalogExtensionCard(
 }
 
 @Composable
-private fun ChromeWebStoreHelperCard(
-    onSearchAmo: () -> Unit,
-) {
+private fun ChromeWebStoreHelperCard(onSearchAmo: () -> Unit) {
     Card(
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
@@ -405,25 +469,6 @@ private fun InfoBannerCard(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun ExtensionAvatar(name: String) {
-    val initial = name.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?"
-    Box(
-        modifier = Modifier
-            .size(40.dp)
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.primaryContainer),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = initial,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onPrimaryContainer,
-        )
     }
 }
 

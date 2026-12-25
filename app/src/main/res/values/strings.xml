@@ -851,5 +851,14 @@
     <string name="extension_install_prompt_permission_item">• %1$s</string>
     <string name="extension_install_prompt_add">Add</string>
     <string name="extension_install_prompt_cancel">Cancel</string>
+    <string name="extensions_manage_title">Manage Extensions</string>
+    <string name="extensions_beta_badge">Beta</string>
+    <string name="extensions_status_on">On</string>
+    <string name="extensions_status_off">Off</string>
+    <string name="extensions_run_in_private">Run In Private Space</string>
+    <string name="extensions_details">Details</string>
+    <string name="extensions_options_action">Extension Options</string>
+    <string name="extensions_remove_action">Remove Extension</string>
+    <string name="extensions_experimental_note">Extension support is still experimental.</string>
     <string name="licenses_close">Close</string>
 </resources>

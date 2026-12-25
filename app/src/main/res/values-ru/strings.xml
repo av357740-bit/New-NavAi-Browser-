@@ -867,5 +867,14 @@
     <string name="extension_install_prompt_permission_item">• %1$s</string>
     <string name="extension_install_prompt_add">Добавить</string>
     <string name="extension_install_prompt_cancel">Отмена</string>
+    <string name="extensions_manage_title">Управление расширениями</string>
+    <string name="extensions_beta_badge">Бета</string>
+    <string name="extensions_status_on">Вкл</string>
+    <string name="extensions_status_off">Выкл</string>
+    <string name="extensions_run_in_private">В приватном режиме</string>
+    <string name="extensions_details">Подробнее</string>
+    <string name="extensions_options_action">Настройки расширения</string>
+    <string name="extensions_remove_action">Удалить расширение</string>
+    <string name="extensions_experimental_note">Поддержка расширений пока экспериментальная.</string>
     <string name="licenses_close">Закрыть</string>
 </resources>
