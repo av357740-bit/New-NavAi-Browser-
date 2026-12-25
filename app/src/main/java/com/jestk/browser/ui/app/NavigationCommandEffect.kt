@@ -16,7 +16,6 @@ import com.jestk.browser.ui.pinSiteShortcut
 import com.jestk.browser.ui.viewmodel.BrowserViewModel
 import com.jestk.browser.ui.viewmodel.NavigationCommand
 import com.jestk.browser.util.findActivity
-import kotlinx.coroutines.flow.collectLatest
 
 @Composable
 internal fun NavigationCommandEffect(
@@ -27,22 +26,22 @@ internal fun NavigationCommandEffect(
     val context = LocalContext.current
     // Handle navigation commands targeting WebView & Application
     LaunchedEffect(viewModel) {
-        viewModel.navigationCommands.collectLatest { command ->
+        viewModel.navigationCommands.collect { command ->
             if (command is NavigationCommand.ExitApp) {
                 if (onExitRequested != null) onExitRequested() else context.findActivity()?.finish()
-                return@collectLatest
+                return@collect
             }
             if (command is NavigationCommand.ReturnToCallerApp) {
                 context.findActivity()?.moveTaskToBack(true)
-                return@collectLatest
+                return@collect
             }
             if (command is NavigationCommand.OpenStorePage) {
                 context.launchExternalApp(command.prompt)
-                return@collectLatest
+                return@collect
             }
             if (command is NavigationCommand.PinShortcut) {
                 context.pinSiteShortcut(command.url, command.title, command.faviconUrl)
-                return@collectLatest
+                return@collect
             }
             val appContainer = (context.applicationContext as? com.jestk.browser.JestkApplication)?.container
             val isGecko = com.jestk.browser.ui.screens.BrowserEnginePreferenceStore.load(context) ==
@@ -53,19 +52,19 @@ internal fun NavigationCommandEffect(
                 when (command) {
                     is NavigationCommand.DropWebView -> {
                         geckoPool.remove(command.tabId, keepState = false)
-                        return@collectLatest
+                        return@collect
                     }
                     is NavigationCommand.GoBackInTab -> {
                         geckoPool.getGeckoController(command.tabId)?.goBack()
-                        return@collectLatest
+                        return@collect
                     }
                     is NavigationCommand.ReloadTab -> {
                         geckoPool.getGeckoController(command.tabId)?.reload()
-                        return@collectLatest
+                        return@collect
                     }
                     else -> Unit
                 }
-                val activeId = state.activeTabId ?: return@collectLatest
+                val activeId = state.activeTabId ?: return@collect
                 val currentTab = state.allTabs.find { it.id == activeId } ?: state.tabs.find { it.id == activeId }
                 val activeWorkspaceId = currentTab?.workspaceId ?: state.activeWorkspaceId
                 when (command) {
@@ -81,29 +80,29 @@ internal fun NavigationCommandEffect(
                     is NavigationCommand.ExitFullscreen -> geckoPool.getGeckoController(activeId)?.exitFullscreen()
                     else -> Unit
                 }
-                return@collectLatest
+                return@collect
             }
             if (command is NavigationCommand.DropWebView) {
                 dropWebView(webViewPool, command.tabId)
-                return@collectLatest
+                return@collect
             }
             if (command is NavigationCommand.GoBackInTab) {
                 webViewPool.getWebView(command.tabId)?.goBackPastBlockPages()
-                return@collectLatest
+                return@collect
             }
             if (command is NavigationCommand.ReloadTab) {
                 val state = viewModel.uiState.value
                 // A tab closed since the request has nothing to reload.
-                val tab = state.allTabs.find { it.id == command.tabId } ?: state.tabs.find { it.id == command.tabId } ?: return@collectLatest
+                val tab = state.allTabs.find { it.id == command.tabId } ?: state.tabs.find { it.id == command.tabId } ?: return@collect
                 val failedUrl = state.certificateErrorsByTab[command.tabId]?.failedUrl
                 val isActive = command.tabId == state.activeTabId
                 reloadTab(webViewPool, command.tabId, tab.url, isActive, failedUrl, isIncognito = tab.isIncognito) {
                     val profile = profileNameFor(tab, state.workspaces, tab.workspaceId)
                     webViewPool.getOrCreateWebView(command.tabId, context, profile, webPrefsFor(tab, state.workspaces, tab.workspaceId))
                 }
-                return@collectLatest
+                return@collect
             }
-            val activeId = viewModel.uiState.value.activeTabId ?: return@collectLatest
+            val activeId = viewModel.uiState.value.activeTabId ?: return@collect
             val currentTab = viewModel.uiState.value.allTabs.find { it.id == activeId } ?: viewModel.uiState.value.tabs.find { it.id == activeId }
             val activeWorkspaceId = currentTab?.workspaceId ?: viewModel.uiState.value.activeWorkspaceId
             val profileName = profileNameFor(currentTab, viewModel.uiState.value.workspaces, activeWorkspaceId)

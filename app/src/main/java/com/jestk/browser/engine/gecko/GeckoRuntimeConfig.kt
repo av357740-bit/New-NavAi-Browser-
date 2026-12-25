@@ -17,6 +17,7 @@ data class GeckoRuntimeConfig(
     val globalPrivacyControlEnabled: Boolean = true,
     val lowMemoryDetectionEnabled: Boolean = true,
     val translationsOfferPopup: Boolean = false,
+    val enterpriseRootsEnabled: Boolean = true,
     val preferredColorScheme: Int = GeckoRuntimeSettings.COLOR_SCHEME_SYSTEM,
 ) {
     /** Builds the GeckoView settings object with strict privacy and extension defaults. */
@@ -32,6 +33,7 @@ data class GeckoRuntimeConfig(
             .globalPrivacyControlEnabled(globalPrivacyControlEnabled)
             .lowMemoryDetection(lowMemoryDetectionEnabled)
             .translationsOfferPopup(translationsOfferPopup)
+            .enterpriseRootsEnabled(enterpriseRootsEnabled)
             .preferredColorScheme(preferredColorScheme)
             .build()
 
