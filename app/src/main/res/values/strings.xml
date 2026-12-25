@@ -825,5 +825,16 @@
     <string name="licenses_view_source">View source</string>
     <string name="licenses_entry_header">%1$s (%2$s)</string>
     <string name="settings_category_extensions_summary">Install uBlock Origin, Dark Reader, Bitwarden and .xpi add-ons.</string>
+    <string name="customize_address_bar_title">Customize Address Bar</string>
+    <string name="customize_address_bar_preview_hint">Search or type URL</string>
+    <string name="address_bar_shortcut_home">Home</string>
+    <string name="address_bar_shortcut_back">Back</string>
+    <string name="address_bar_shortcut_forward">Forward</string>
+    <string name="address_bar_shortcut_new_tab">New Tab</string>
+    <string name="address_bar_shortcut_refresh">Refresh</string>
+    <string name="address_bar_shortcut_extension">Extension</string>
+    <string name="address_bar_shortcut_favorites">Favorites</string>
+    <string name="extensions_quick_bar_manage">Manage extensions</string>
+    <string name="extensions_quick_bar_empty">No extensions installed yet. Tap Manage to add uBlock Origin, Dark Reader, or .xpi files.</string>
     <string name="licenses_close">Close</string>
 </resources>

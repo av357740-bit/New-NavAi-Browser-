@@ -5,4 +5,18 @@
             <certificates src="system" />
         </trust-anchors>
     </base-config>
+    <!--
+        Some Indian government portals (e.g. serviceonline.bihar.gov.in) omit the intermediate
+        Sectigo DV R36 CA certificate in their TLS handshake. Chrome fetches it via AIA; Android
+        WebView does not. Pinning the public intermediate strictly for gov.in / nic.in completes
+        the chain without bypassing certificate verification.
+    -->
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">gov.in</domain>
+        <domain includeSubdomains="true">nic.in</domain>
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="@raw/sectigo_dv_r36" />
+        </trust-anchors>
+    </domain-config>
 </network-security-config>

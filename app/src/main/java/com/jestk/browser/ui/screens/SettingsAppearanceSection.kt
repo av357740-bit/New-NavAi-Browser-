@@ -55,6 +55,8 @@ internal fun SettingsAppearanceSection(
     Spacer(modifier = Modifier.height(8.dp))
     SettingsGroup { dockOptionRows(uiState.settings.dockOptions, onEvent) }
 
+    CustomizeAddressBarSection()
+
     SettingsSectionHeader(title = stringResource(R.string.settings_group_tabs))
     SettingsGroup {
         row {
