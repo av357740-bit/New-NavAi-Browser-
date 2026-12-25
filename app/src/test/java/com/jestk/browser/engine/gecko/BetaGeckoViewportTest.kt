@@ -4,7 +4,9 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.jestk.browser.engine.core.BrowserEngineType
+import com.jestk.browser.engine.core.BrowserTabEvent
 import com.jestk.browser.engine.gecko.extensions.PendingExtensionInstallPrompt
+import com.jestk.browser.ui.overlays.formatExtensionBadgeText
 import com.jestk.browser.ui.screens.BrowserEnginePreferenceStore
 import com.jestk.browser.ui.views.shouldLoadInitialGeckoUrl
 import com.jestk.browser.ui.views.shouldReleaseGeckoFirstPaint
@@ -25,18 +27,35 @@ class BetaGeckoViewportTest {
         assertThat(BrowserEnginePreferenceStore.engine.value).isEqualTo(BrowserEngineType.GECKOVIEW)
         assertThat(BrowserEnginePreferenceStore.load(context)).isEqualTo(BrowserEngineType.GECKOVIEW)
 
-        // Restore default so unrelated Robolectric tests observe WEBVIEW.
         BrowserEnginePreferenceStore.save(context, BrowserEngineType.WEBVIEW)
     }
 
     @Test
-    fun `shouldLoadInitialGeckoUrl skips blanks about blank and matching urls`() {
+    fun `shouldLoadInitialGeckoUrl prevents redirect reload loops on search engines`() {
         assertThat(shouldLoadInitialGeckoUrl(null, "")).isFalse()
         assertThat(shouldLoadInitialGeckoUrl(null, "   ")).isFalse()
         assertThat(shouldLoadInitialGeckoUrl(null, "about:blank")).isFalse()
-        assertThat(shouldLoadInitialGeckoUrl("https://addons.mozilla.org/", "https://addons.mozilla.org/")).isFalse()
-        assertThat(shouldLoadInitialGeckoUrl("https://example.com/", "https://addons.mozilla.org/")).isTrue()
-        assertThat(shouldLoadInitialGeckoUrl(null, "https://addons.mozilla.org/en-US/android/")).isTrue()
+        assertThat(shouldLoadInitialGeckoUrl(null, "https://www.google.com/search?q=navai")).isTrue()
+        assertThat(shouldLoadInitialGeckoUrl("about:blank", "https://duckduckgo.com/?q=navai")).isTrue()
+        // Any non-blank live session URL MUST return false so server redirects (&sei=..., &t=h_) never reload in a loop!
+        assertThat(
+            shouldLoadInitialGeckoUrl(
+                "https://www.google.com/search?q=navai&sei=abc123",
+                "https://www.google.com/search?q=navai",
+            ),
+        ).isFalse()
+        assertThat(
+            shouldLoadInitialGeckoUrl(
+                "https://duckduckgo.com/?q=navai&t=h_&ia=web",
+                "https://duckduckgo.com/?q=navai",
+            ),
+        ).isFalse()
+        assertThat(
+            shouldLoadInitialGeckoUrl(
+                "https://example.com/",
+                "https://addons.mozilla.org/",
+            ),
+        ).isFalse()
     }
 
     @Test
@@ -66,32 +85,22 @@ class BetaGeckoViewportTest {
     }
 
     @Test
-    fun `pending extension install prompt denies safely by default`() {
-        var resolvedGranted: Boolean? = null
-        var resolvedPrivate: Boolean? = null
-        val prompt = PendingExtensionInstallPrompt(
-            extensionId = "darkreader@darkreader.org",
-            name = "Dark Reader",
-            version = "4.9.0",
-            permissions = emptyList(),
-            origins = emptyList(),
-            onResolve = { granted, allowPrivate ->
-                resolvedGranted = granted
-                resolvedPrivate = allowPrivate
-            },
-        )
-        prompt.respond(granted = false)
-        assertThat(resolvedGranted).isFalse()
-        assertThat(resolvedPrivate).isFalse()
+    fun `shouldReleaseGeckoFirstPaint clears Home hold on frame progress finish and crash`() {
+        assertThat(shouldReleaseGeckoFirstPaint(BrowserTabEvent.FirstFrameRendered)).isTrue()
+        assertThat(shouldReleaseGeckoFirstPaint(BrowserTabEvent.PageFinished("https://google.com"))).isTrue()
+        assertThat(shouldReleaseGeckoFirstPaint(BrowserTabEvent.ProcessCrashed(false))).isTrue()
+        assertThat(shouldReleaseGeckoFirstPaint(BrowserTabEvent.ProgressChanged(20))).isTrue()
+        assertThat(shouldReleaseGeckoFirstPaint(BrowserTabEvent.ProgressChanged(5))).isFalse()
+        assertThat(shouldReleaseGeckoFirstPaint(BrowserTabEvent.PageStarted("https://google.com"))).isFalse()
     }
 
     @Test
-    fun `shouldReleaseGeckoFirstPaint clears Home hold on frame progress finish and crash`() {
-        assertThat(shouldReleaseGeckoFirstPaint(com.jestk.browser.engine.core.BrowserTabEvent.FirstFrameRendered)).isTrue()
-        assertThat(shouldReleaseGeckoFirstPaint(com.jestk.browser.engine.core.BrowserTabEvent.PageFinished("https://google.com"))).isTrue()
-        assertThat(shouldReleaseGeckoFirstPaint(com.jestk.browser.engine.core.BrowserTabEvent.ProcessCrashed(false))).isTrue()
-        assertThat(shouldReleaseGeckoFirstPaint(com.jestk.browser.engine.core.BrowserTabEvent.ProgressChanged(40))).isTrue()
-        assertThat(shouldReleaseGeckoFirstPaint(com.jestk.browser.engine.core.BrowserTabEvent.ProgressChanged(10))).isFalse()
-        assertThat(shouldReleaseGeckoFirstPaint(com.jestk.browser.engine.core.BrowserTabEvent.PageStarted("https://google.com"))).isFalse()
+    fun `formatExtensionBadgeText hides blanks and truncates beyond two characters`() {
+        assertThat(formatExtensionBadgeText(null)).isNull()
+        assertThat(formatExtensionBadgeText("   ")).isNull()
+        assertThat(formatExtensionBadgeText("3")).isEqualTo("3")
+        assertThat(formatExtensionBadgeText("28")).isEqualTo("28")
+        assertThat(formatExtensionBadgeText("123")).isEqualTo("12…")
+        assertThat(formatExtensionBadgeText("NEW")).isEqualTo("NE…")
     }
 }

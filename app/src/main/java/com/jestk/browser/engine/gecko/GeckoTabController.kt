@@ -49,6 +49,12 @@ class GeckoTabController(
     private val _canGoForward = MutableStateFlow(false)
     override val canGoForward: StateFlow<Boolean> = _canGoForward.asStateFlow()
 
+    private val _hasPainted = MutableStateFlow(false)
+    val hasPainted: StateFlow<Boolean> = _hasPainted.asStateFlow()
+
+    private val _isLoading = MutableStateFlow(false)
+    val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
+
     private val _events = MutableSharedFlow<BrowserTabEvent>(extraBufferCapacity = 32)
     override val events: SharedFlow<BrowserTabEvent> = _events.asSharedFlow()
 
@@ -161,10 +167,13 @@ class GeckoTabController(
             object : GeckoSession.ProgressDelegate {
                 override fun onPageStart(session: GeckoSession, url: String) {
                     _currentUrl.value = url
+                    _isLoading.value = true
                     _events.tryEmit(BrowserTabEvent.PageStarted(url))
                 }
 
                 override fun onPageStop(session: GeckoSession, success: Boolean) {
+                    _isLoading.value = false
+                    _hasPainted.value = true
                     if (success) {
                         crashRecovery.onPageLoaded(tabId)
                     }
@@ -173,7 +182,10 @@ class GeckoTabController(
                 }
 
                 override fun onProgressChange(session: GeckoSession, progress: Int) {
-                    _events.tryEmit(BrowserTabEvent.ProgressChanged(progress.coerceIn(0, 100)))
+                    val clamped = progress.coerceIn(0, 100)
+                    if (clamped >= 20) _hasPainted.value = true
+                    if (clamped >= 100) _isLoading.value = false
+                    _events.tryEmit(BrowserTabEvent.ProgressChanged(clamped))
                 }
 
                 override fun onSecurityChange(
@@ -208,6 +220,7 @@ class GeckoTabController(
                 }
 
                 override fun onFirstComposite(session: GeckoSession) {
+                    _hasPainted.value = true
                     _events.tryEmit(BrowserTabEvent.FirstFrameRendered)
                 }
 
@@ -216,10 +229,14 @@ class GeckoTabController(
                 }
 
                 override fun onCrash(session: GeckoSession) {
+                    _isLoading.value = false
+                    _hasPainted.value = true
                     handleContentTermination(isFatal = false)
                 }
 
                 override fun onKill(session: GeckoSession) {
+                    _isLoading.value = false
+                    _hasPainted.value = true
                     handleContentTermination(isFatal = true)
                 }
             },
