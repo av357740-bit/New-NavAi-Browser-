@@ -116,7 +116,7 @@ internal fun WorkspacesBrandFooter(modifier: Modifier = Modifier) {
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = stringResource(R.string.credit_developed_by),
+                text = stringResource(R.string.credit_powered_by),
                 style = LocalProstoTypography.current.labelSm,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,

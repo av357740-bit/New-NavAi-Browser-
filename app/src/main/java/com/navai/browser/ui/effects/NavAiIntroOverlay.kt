@@ -83,7 +83,7 @@ fun NavAiIntroOverlay(
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = stringResource(R.string.credit_developed_by),
+                text = stringResource(R.string.credit_powered_by),
                 color = Color(0xFF00D4FF),
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
