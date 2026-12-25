@@ -4,8 +4,6 @@ package com.jestk.browser.ui.overlays
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -88,39 +86,38 @@ internal fun PageActionsTopCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    .padding(horizontal = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 PageActionsTile(
                     icon = Icons.Outlined.FavoriteBorder,
                     label = stringResource(R.string.favorites_title),
                     onClick = onFavorites,
-                    modifier = Modifier.width(72.dp).focusRequester(favoritesFocusRequester).testTag("page_actions_tile_favorites"),
+                    modifier = Modifier.weight(1f).focusRequester(favoritesFocusRequester).testTag("page_actions_tile_favorites"),
                 )
                 PageActionsTile(
                     icon = Icons.Outlined.History,
                     label = stringResource(R.string.menu_history),
                     onClick = onHistory,
-                    modifier = Modifier.width(72.dp).testTag("page_actions_tile_history"),
+                    modifier = Modifier.weight(1f).testTag("page_actions_tile_history"),
                 )
                 PageActionsTile(
                     icon = Icons.Outlined.Download,
                     label = stringResource(R.string.downloads_title),
                     onClick = onDownloads,
-                    modifier = Modifier.width(72.dp).testTag("page_actions_tile_downloads"),
+                    modifier = Modifier.weight(1f).testTag("page_actions_tile_downloads"),
                 )
                 PageActionsTile(
                     icon = Icons.Outlined.Layers,
                     label = stringResource(R.string.workspaces_title),
                     onClick = onWorkspaces,
-                    modifier = Modifier.width(78.dp).testTag("page_actions_tile_workspaces"),
+                    modifier = Modifier.weight(1f).testTag("page_actions_tile_workspaces"),
                 )
                 PageActionsTile(
                     icon = Icons.Outlined.Extension,
                     label = stringResource(R.string.extensions_title),
                     onClick = onExtensions,
-                    modifier = Modifier.width(78.dp).testTag("page_actions_tile_extensions"),
+                    modifier = Modifier.weight(1f).testTag("page_actions_tile_extensions"),
                 )
             }
 
@@ -200,8 +197,8 @@ private fun PageActionsTile(
         Box(
             modifier =
                 Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(14.dp))
                     .background(MaterialTheme.colorScheme.surfaceContainerLow),
             contentAlignment = Alignment.Center,
         ) {
@@ -209,13 +206,17 @@ private fun PageActionsTile(
                 imageVector = icon,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(20.dp),
             )
         }
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(5.dp))
         Text(
             text = label,
-            style = LocalProstoTypography.current.labelMd.copy(fontSize = 11.5.sp, fontWeight = FontWeight.Medium),
+            style = LocalProstoTypography.current.labelMd.copy(
+                fontSize = 10.sp,
+                letterSpacing = (-0.2).sp,
+                fontWeight = FontWeight.Medium,
+            ),
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

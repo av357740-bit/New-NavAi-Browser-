@@ -280,6 +280,11 @@ fun UnifiedBottomBar(
                             modifier = Modifier.testTag("dock_search_button"),
                         )
                     }
+                    AddressBarShortcutButton(
+                        tabId = uiState.activeTabId,
+                        onEvent = onEvent,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
                 }
                 if (!dockAtTop) menu()
             }

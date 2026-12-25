@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -35,6 +36,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,6 +48,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.jestk.browser.R
 import com.jestk.browser.ui.theme.LocalProstoTypography
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -107,14 +112,17 @@ object AddressBarShortcutStore {
 }
 
 /**
- * Preview bar + 7-option radio picker for Settings -> Appearance -> Customize Address Bar.
- * Matches the user's requested layout with live icon preview in the left corner.
+ * Preview bar + 7-option radio picker + explicit Save button for
+ * Settings -> Appearance -> Customize Address Bar.
+ * Shows the live icon preview on the right end matching the real top bar.
  */
 @Composable
 internal fun CustomizeAddressBarSection() {
     val context = LocalContext.current
     AddressBarShortcutStore.load(context)
-    val selected by AddressBarShortcutStore.shortcut.collectAsState()
+    val savedShortcut by AddressBarShortcutStore.shortcut.collectAsState()
+    var pendingSelection by remember(savedShortcut) { mutableStateOf(savedShortcut) }
+    var justSaved by remember { mutableStateOf(false) }
 
     SettingsSectionHeader(title = stringResource(R.string.customize_address_bar_title))
     Surface(
@@ -134,12 +142,6 @@ internal fun CustomizeAddressBarSection() {
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Icon(
-                    imageVector = selected.icon,
-                    contentDescription = stringResource(selected.labelRes),
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp),
-                )
-                Icon(
                     imageVector = Icons.Default.Lock,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -158,6 +160,12 @@ internal fun CustomizeAddressBarSection() {
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(18.dp),
                 )
+                Icon(
+                    imageVector = pendingSelection.icon,
+                    contentDescription = stringResource(pendingSelection.labelRes),
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp),
+                )
             }
             Spacer(modifier = Modifier.height(10.dp))
             AddressBarShortcut.entries.forEach { option ->
@@ -167,30 +175,54 @@ internal fun CustomizeAddressBarSection() {
                         .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .selectable(
-                            selected = selected == option,
+                            selected = pendingSelection == option,
                             role = Role.RadioButton,
-                            onClick = { AddressBarShortcutStore.save(context, option) },
+                            onClick = {
+                                pendingSelection = option
+                                justSaved = false
+                            },
                         )
-                        .clickable { AddressBarShortcutStore.save(context, option) }
+                        .clickable {
+                            pendingSelection = option
+                            justSaved = false
+                        }
                         .padding(horizontal = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    RadioButton(selected = selected == option, onClick = null)
+                    RadioButton(selected = pendingSelection == option, onClick = null)
                     Spacer(modifier = Modifier.width(8.dp))
                     Icon(
                         imageVector = option.icon,
                         contentDescription = null,
-                        tint = if (selected == option) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = if (pendingSelection == option) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(20.dp),
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
                         text = stringResource(option.labelRes),
                         style = LocalProstoTypography.current.bodyMd.copy(
-                            fontWeight = if (selected == option) FontWeight.SemiBold else FontWeight.Normal,
+                            fontWeight = if (pendingSelection == option) FontWeight.SemiBold else FontWeight.Normal,
                         ),
                     )
                 }
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            Button(
+                onClick = {
+                    AddressBarShortcutStore.save(context, pendingSelection)
+                    justSaved = true
+                },
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            ) {
+                Text(
+                    text = stringResource(
+                        if (justSaved && pendingSelection == savedShortcut) R.string.customize_address_bar_saved
+                        else R.string.customize_address_bar_save,
+                    ),
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
             }
         }
     }

@@ -7,6 +7,7 @@ import com.jestk.browser.engine.core.BrowserEngineType
 import com.jestk.browser.engine.gecko.extensions.PendingExtensionInstallPrompt
 import com.jestk.browser.ui.screens.BrowserEnginePreferenceStore
 import com.jestk.browser.ui.views.shouldLoadInitialGeckoUrl
+import com.jestk.browser.ui.views.shouldReleaseGeckoFirstPaint
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -82,5 +83,15 @@ class BetaGeckoViewportTest {
         prompt.respond(granted = false)
         assertThat(resolvedGranted).isFalse()
         assertThat(resolvedPrivate).isFalse()
+    }
+
+    @Test
+    fun `shouldReleaseGeckoFirstPaint clears Home hold on frame progress finish and crash`() {
+        assertThat(shouldReleaseGeckoFirstPaint(com.jestk.browser.engine.core.BrowserTabEvent.FirstFrameRendered)).isTrue()
+        assertThat(shouldReleaseGeckoFirstPaint(com.jestk.browser.engine.core.BrowserTabEvent.PageFinished("https://google.com"))).isTrue()
+        assertThat(shouldReleaseGeckoFirstPaint(com.jestk.browser.engine.core.BrowserTabEvent.ProcessCrashed(false))).isTrue()
+        assertThat(shouldReleaseGeckoFirstPaint(com.jestk.browser.engine.core.BrowserTabEvent.ProgressChanged(40))).isTrue()
+        assertThat(shouldReleaseGeckoFirstPaint(com.jestk.browser.engine.core.BrowserTabEvent.ProgressChanged(10))).isFalse()
+        assertThat(shouldReleaseGeckoFirstPaint(com.jestk.browser.engine.core.BrowserTabEvent.PageStarted("https://google.com"))).isFalse()
     }
 }

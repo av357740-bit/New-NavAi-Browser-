@@ -827,6 +827,8 @@
     <string name="settings_category_extensions_summary">Install uBlock Origin, Dark Reader, Bitwarden and .xpi add-ons.</string>
     <string name="customize_address_bar_title">Customize Address Bar</string>
     <string name="customize_address_bar_preview_hint">Search or type URL</string>
+    <string name="customize_address_bar_save">Save</string>
+    <string name="customize_address_bar_saved">Saved</string>
     <string name="address_bar_shortcut_home">Home</string>
     <string name="address_bar_shortcut_back">Back</string>
     <string name="address_bar_shortcut_forward">Forward</string>
