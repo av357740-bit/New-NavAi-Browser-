@@ -128,10 +128,19 @@ fun JestkApp(
         )
     }
 
-    val appContext = LocalContext.current.applicationContext
-    DisposableEffect(appContext, viewModel, webViewPool) {
-        AiBrowserBridge.attach(appContext, viewModel, webViewPool)
-        onDispose { AiBrowserBridge.detach(viewModel) }
+    val currentContext = LocalContext.current
+    val appContext = currentContext.applicationContext
+    val appContainer = remember(appContext) {
+        (appContext as? com.jestk.browser.JestkApplication)?.container
+    }
+    DisposableEffect(appContext, viewModel, webViewPool, appContainer) {
+        AiBrowserBridge.attach(appContext, viewModel, webViewPool, appContainer?.geckoSessionPool)
+        onDispose {
+            val activity = currentContext as? android.app.Activity
+            if (activity?.isFinishing == true) {
+                AiBrowserBridge.detach(viewModel)
+            }
+        }
     }
 
     BackHandler { viewModel.onEvent(BrowserUiEvent.HandleBackPress) }
@@ -268,7 +277,7 @@ private fun JestkAppContent(
             AiTouchBlockOverlay()
             AiConnectedGlow()
             AiActionOverlay()
-            AiStepStatusStrip()
+            AiStepStatusStrip(topChromeOffset = uiState.drawnChrome().top)
 
             val isDockShown = uiState.isDockShown()
             CompositionLocalProvider(

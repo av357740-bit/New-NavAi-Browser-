@@ -18,10 +18,11 @@ internal object AiActionTools {
     suspend fun scrollPage(rawId: Any?, args: JSONObject): JSONObject {
         AiToolHelpers.pausePoint(rawId)
         val tabId = args.optString("tabId").ifBlank { null }
-        val wv = AiToolHelpers.requireWebView(tabId)
+        val tab = AiToolHelpers.guardTab(tabId)
         val to = args.optString("to").lowercase()
         val deltaY = args.optInt("deltaY", args.optInt("pixels", 500))
-        val durMs = args.optInt("durationMs", 650).coerceIn(250, 1400)
+        val requestedDur = if (args.has("durationMs")) args.optInt("durationMs", -1).takeIf { it > 0 } else null
+        val durMs = AiToolHelpers.smoothDurationMs(requestedDur)
         val bannerText = when {
             to == "top" -> "Scrolling up"
             to == "bottom" -> "Scrolling down"
@@ -29,6 +30,15 @@ internal object AiActionTools {
             else -> "Scrolling down"
         }
         AiActionBannerController.show(bannerText)
+        val wv = com.jestk.browser.ai.AiBrowserBridge.webViewFor(tab.id)
+        if (wv == null) {
+            val payload = JSONObject().put("to", to).put("deltaY", deltaY).put("durationMs", durMs)
+            val geckoRaw = com.jestk.browser.ai.AiGeckoBridgeHost.sendDomAction(tab.id, "scroll", payload)
+                .getOrElse { err -> throw ToolExecutionException("gecko_bridge_unavailable", "GeckoView scroll unavailable: ${err.message}") }
+            delay(durMs.toLong() + 100L)
+            return runCatching { JSONObject(geckoRaw).put("engine", "geckoview") }
+                .getOrElse { JSONObject().put("scrollY", 0).put("engine", "geckoview") }
+        }
         val targetExpr = when (to) {
             "top" -> "0"
             "bottom" -> "(document.documentElement.scrollHeight||document.body.scrollHeight||0)"
@@ -37,7 +47,7 @@ internal object AiActionTools {
         AiToolHelpers.evalJs(wv, AiToolHelpers.smoothScrollToScript(targetExpr, durMs))
         delay(durMs.toLong() + 120L)
         val finalY = AiToolHelpers.evalJs(wv, "String(Math.round(window.pageYOffset||window.scrollY||0))").toIntOrNull() ?: 0
-        return JSONObject().put("scrollY", finalY)
+        return JSONObject().put("scrollY", finalY).put("engine", "webview")
     }
 
     suspend fun scrollToElement(rawId: Any?, args: JSONObject): JSONObject {
@@ -45,7 +55,19 @@ internal object AiActionTools {
         val tabId = args.optString("tabId").ifBlank { null }
         val rawSelector = args.optString("selector")
         val selector = AiToolHelpers.escapeJs(rawSelector)
-        val wv = AiToolHelpers.requireWebView(tabId)
+        val tab = AiToolHelpers.guardTab(tabId)
+        val durMs = AiToolHelpers.smoothDurationMs(null)
+        val wv = com.jestk.browser.ai.AiBrowserBridge.webViewFor(tab.id)
+        if (wv == null) {
+            val payload = JSONObject().put("selector", rawSelector).put("durationMs", durMs)
+            val geckoRaw = com.jestk.browser.ai.AiGeckoBridgeHost.sendDomAction(tab.id, "scroll", payload)
+                .getOrElse { err -> throw ToolExecutionException("selector_not_found", "GeckoView scroll failed: ${err.message}") }
+            val obj = runCatching { JSONObject(geckoRaw) }.getOrElse { JSONObject() }
+            AiActionBannerController.show(if (obj.optString("dir") == "up") "Scrolling up" else "Scrolling down")
+            delay(durMs.toLong() + 60L)
+            AiToolHelpers.publishTargetObject(obj.optJSONObject("target"), "Scrolling to element")
+            return obj.put("engine", "geckoview")
+        }
         val script = """
             (function(){
               var el=document.querySelector('$selector');
@@ -53,7 +75,7 @@ internal object AiActionTools {
               var r=el.getBoundingClientRect();
               var startY=window.pageYOffset||document.documentElement.scrollTop||0;
               var endY=Math.max(0,startY+r.top-((window.innerHeight||0)*0.42));
-              var dur=520;
+              var dur=$durMs;
               var t0=(window.performance&&performance.now)?performance.now():Date.now();
               function step(now){
                 var cur=(now!==undefined)?now:((window.performance&&performance.now)?performance.now():Date.now());
@@ -72,23 +94,34 @@ internal object AiActionTools {
             throw ToolExecutionException("selector_not_found", "Element not found: $rawSelector")
         }
         AiActionBannerController.show(if (obj.optString("dir") == "up") "Scrolling up" else "Scrolling down")
-        delay(560L)
+        delay(durMs.toLong() + 60L)
         AiToolHelpers.publishElementTarget(wv, rawSelector, "Scrolling to element")
-        return obj
+        return obj.put("engine", "webview")
     }
 
     suspend fun clickTarget(rawId: Any?, args: JSONObject): JSONObject {
         AiToolHelpers.pausePoint(rawId)
         val tabId = args.optString("tabId").ifBlank { null }
-        val wv = AiToolHelpers.requireWebView(tabId)
-        AiToolHelpers.guardSensitiveAndChallenge(wv, tabId)
         val selector = args.optString("selector")
+        val tab = AiToolHelpers.guardTab(tabId)
+        val wv = com.jestk.browser.ai.AiBrowserBridge.webViewFor(tab.id)
+        if (wv == null) {
+            if (selector.isBlank()) throw ToolExecutionException("unsupported_on_engine", "GeckoView click requires a CSS selector")
+            val payload = JSONObject().put("selector", selector).put("durationMs", AiToolHelpers.smoothDurationMs(null).coerceAtMost(420))
+            val geckoRaw = com.jestk.browser.ai.AiGeckoBridgeHost.sendDomAction(tab.id, "click", payload)
+                .getOrElse { err -> throw ToolExecutionException("selector_not_found", "GeckoView click failed: ${err.message}") }
+            val obj = runCatching { JSONObject(geckoRaw) }.getOrElse { JSONObject() }
+            AiToolHelpers.publishTargetObject(obj.optJSONObject("target"), "Clicking target")
+            AiActionBannerController.show("Clicking")
+            return JSONObject().put("clicked", true).put("selector", selector).put("engine", "geckoview")
+        }
+        AiToolHelpers.guardSensitiveAndChallenge(wv, tab.id)
         if (selector.isNotBlank()) {
             val clicked = suspendCancellableCoroutine<Boolean> { cont ->
                 DomBridgeController.clickElement(wv, selector) { ok -> if (cont.isActive) cont.resume(ok) }
             }
             if (!clicked) throw ToolExecutionException("selector_not_found", "Click failed or stopped on: $selector")
-            return JSONObject().put("clicked", true).put("selector", selector)
+            return JSONObject().put("clicked", true).put("selector", selector).put("engine", "webview")
         }
         val x = args.optDouble("x", Double.NaN)
         val y = args.optDouble("y", Double.NaN)
@@ -155,8 +188,29 @@ internal object AiActionTools {
         val tabId = args.optString("tabId").ifBlank { null }
         val selector = args.optString("selector")
         val text = args.optString("text")
-        val wv = AiToolHelpers.requireWebView(tabId)
-        AiToolHelpers.guardSensitiveAndChallenge(wv, tabId)
+        val tab = AiToolHelpers.guardTab(tabId)
+        val wv = com.jestk.browser.ai.AiBrowserBridge.webViewFor(tab.id)
+        if (wv == null) {
+            AiActionBannerController.show("Filling field")
+            val payload = JSONObject().put("selector", selector).put("value", text)
+            val geckoRaw = com.jestk.browser.ai.AiGeckoBridgeHost.sendDomAction(tab.id, "fill", payload)
+                .getOrElse { err -> throw ToolExecutionException("selector_not_found", "GeckoView fill failed: ${err.message}") }
+            val obj = runCatching { JSONObject(geckoRaw) }.getOrElse { JSONObject().put("ok", true) }
+            AiToolHelpers.publishTargetObject(
+                obj.optJSONObject("target"),
+                args.optString("label").ifBlank { "Typing" },
+                previewText = text.take(60),
+            )
+            val waitMs = when (AiConnectorStore.automationSpeed.value) {
+                AiAutomationSpeed.FAST -> 180L
+                AiAutomationSpeed.NORMAL -> 360L
+                AiAutomationSpeed.SLOW -> 600L
+            }
+            delay(waitMs)
+            AiConnectorStore.visualTarget.value?.let { AiConnectorStore.updateVisualTarget(it.copy(previewText = null)) }
+            return obj.put("ok", true).put("engine", "geckoview")
+        }
+        AiToolHelpers.guardSensitiveAndChallenge(wv, tab.id)
         val escSel = AiToolHelpers.escapeJs(selector)
         val escVal = AiToolHelpers.escapeJs(text)
         val checkScript = "(function(){var el=document.querySelector('$escSel');if(!el)return 'missing';var t=(el.type||'').toLowerCase();if(t==='password')return 'password';if(t==='file')return 'file_upload';return 'ok';})();"

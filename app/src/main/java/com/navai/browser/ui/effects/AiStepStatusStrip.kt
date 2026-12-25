@@ -15,11 +15,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -59,8 +57,6 @@ private val BannerNeon = Color(0xFF00F0FF)
 private val StripBaseBg = Color(0xFF071926)
 private val BannerBgStart = Color(0xDC041522)
 private val BannerBgMid = Color(0xE608293D)
-private const val BASE_ALPHA = 0.20f
-private const val FLASH_ALPHA = 0.58f
 private const val BANNER_SLIDE_MS = 420
 
 /**
@@ -72,6 +68,7 @@ private const val BANNER_SLIDE_MS = 420
  */
 @Composable
 fun AiStepStatusStrip(
+    topChromeOffset: androidx.compose.ui.unit.Dp = 0.dp,
     modifier: Modifier = Modifier,
 ) {
     val sessionState by AiConnectorStore.sessionState.collectAsStateWithLifecycle()
@@ -120,18 +117,27 @@ fun AiStepStatusStrip(
             .statusBarsPadding()
             .semantics { hideFromAccessibility() },
     ) {
+        val stripTopOffset = topChromeOffset + 6.dp
         if (displayText.isNotEmpty()) {
-            TopSlimStrip(
-                displayText = displayText,
-                stepVersion = stepVersion,
-                resumeSummary = resumeSummary,
-                reducedMotion = reducedMotion,
-            )
+            Box(
+                contentAlignment = Alignment.TopCenter,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = stripTopOffset, start = 12.dp, end = 12.dp),
+            ) {
+                TopSlimStrip(
+                    displayText = displayText,
+                    stepVersion = stepVersion,
+                    resumeSummary = resumeSummary,
+                    reducedMotion = reducedMotion,
+                )
+            }
         }
 
         val banner = lastBanner
         if (banner != null) {
-            val topOffset = (maxHeight * 0.22f).coerceIn(58.dp, 180.dp)
+            val minBelowStrip = stripTopOffset + if (displayText.isNotEmpty()) 36.dp else 6.dp
+            val topOffset = maxOf(minBelowStrip, (maxHeight * 0.22f).coerceIn(58.dp, 180.dp))
             Box(
                 contentAlignment = Alignment.TopCenter,
                 modifier = Modifier
@@ -186,34 +192,56 @@ private fun TopSlimStrip(
     }
 
     val bgAlpha by animateFloatAsState(
-        targetValue = if (highlightOn) FLASH_ALPHA else BASE_ALPHA,
+        targetValue = if (highlightOn) 0.94f else 0.84f,
         animationSpec = tween(durationMillis = if (reducedMotion) 0 else 220),
         label = "AiStripAlpha",
     )
+    val glowAlpha by animateFloatAsState(
+        targetValue = if (highlightOn) 1f else 0.72f,
+        animationSpec = tween(durationMillis = if (reducedMotion) 0 else 260),
+        label = "AiStripGlow",
+    )
 
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Box(
-            contentAlignment = Alignment.CenterStart,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(20.dp)
-                .background(StripBaseBg.copy(alpha = bgAlpha))
-                .padding(horizontal = 10.dp),
-        ) {
-            Text(
-                text = displayText,
-                color = Color.White.copy(alpha = if (highlightOn) 1f else 0.78f),
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(
+                color = StripBaseBg.copy(alpha = bgAlpha),
+                shape = RoundedCornerShape(12.dp),
             )
-        }
+            .border(
+                width = 1.dp,
+                brush = Brush.horizontalGradient(
+                    colors = listOf(
+                        StripCyan.copy(alpha = glowAlpha * 0.6f),
+                        BannerNeon.copy(alpha = glowAlpha),
+                        StripCyan.copy(alpha = glowAlpha * 0.6f),
+                    ),
+                ),
+                shape = RoundedCornerShape(12.dp),
+            )
+            .padding(horizontal = 12.dp, vertical = 5.dp),
+    ) {
         Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(StripCyan),
+                .size(6.dp)
+                .background(BannerNeon.copy(alpha = glowAlpha), CircleShape),
+        )
+        Text(
+            text = displayText,
+            color = Color(0xFFEAFBFE),
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = TextStyle(
+                shadow = Shadow(
+                    color = BannerNeon.copy(alpha = glowAlpha * 0.8f),
+                    blurRadius = 10f,
+                ),
+            ),
         )
     }
 }
