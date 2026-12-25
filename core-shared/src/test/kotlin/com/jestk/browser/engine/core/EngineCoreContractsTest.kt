@@ -7,14 +7,14 @@ import org.junit.Test
 class EngineCoreContractsTest {
 
     @Test
-    fun browserEngineType_parsesKeysAndFallsBackSafelyToWebView() {
-        assertThat(BrowserEngineType.DEFAULT).isEqualTo(BrowserEngineType.WEBVIEW)
+    fun browserEngineType_parsesKeysAndFallsBackSafelyToGeckoView() {
+        assertThat(BrowserEngineType.DEFAULT).isEqualTo(BrowserEngineType.GECKOVIEW)
         assertThat(BrowserEngineType.fromStorageKey("webview")).isEqualTo(BrowserEngineType.WEBVIEW)
         assertThat(BrowserEngineType.fromStorageKey("GECKOVIEW")).isEqualTo(BrowserEngineType.GECKOVIEW)
         assertThat(BrowserEngineType.fromStorageKey("  geckoview  ")).isEqualTo(BrowserEngineType.GECKOVIEW)
-        assertThat(BrowserEngineType.fromStorageKey(null)).isEqualTo(BrowserEngineType.WEBVIEW)
-        assertThat(BrowserEngineType.fromStorageKey("")).isEqualTo(BrowserEngineType.WEBVIEW)
-        assertThat(BrowserEngineType.fromStorageKey("unknown_future_engine")).isEqualTo(BrowserEngineType.WEBVIEW)
+        assertThat(BrowserEngineType.fromStorageKey(null)).isEqualTo(BrowserEngineType.GECKOVIEW)
+        assertThat(BrowserEngineType.fromStorageKey("")).isEqualTo(BrowserEngineType.GECKOVIEW)
+        assertThat(BrowserEngineType.fromStorageKey("unknown_future_engine")).isEqualTo(BrowserEngineType.GECKOVIEW)
     }
 
     @Test

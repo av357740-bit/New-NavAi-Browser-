@@ -184,7 +184,6 @@ class GeckoTabController(
                 override fun onProgressChange(session: GeckoSession, progress: Int) {
                     val clamped = progress.coerceIn(0, 100)
                     if (clamped >= 20) _hasPainted.value = true
-                    if (clamped >= 100) _isLoading.value = false
                     _events.tryEmit(BrowserTabEvent.ProgressChanged(clamped))
                 }
 
@@ -283,15 +282,21 @@ class GeckoTabController(
 
     override fun loadUrl(url: String) {
         val safeUrl = navigationPolicy.upgradeGovInIfApplicable(url, isRedirect = false)
+        if (shouldStopBeforeLoad(_isLoading.value, _currentUrl.value, safeUrl)) {
+            runCatching { session.stop() }
+        }
         _currentUrl.value = safeUrl
+        _isLoading.value = true
         session.loadUri(safeUrl)
     }
 
     override fun reload() {
+        _isLoading.value = true
         session.reload()
     }
 
     override fun stop() {
+        _isLoading.value = false
         session.stop()
     }
 
@@ -387,3 +392,21 @@ class GeckoTabController(
         }
     }
 }
+
+/**
+ * Stops an in-flight GeckoView navigation before starting a new search/URL load so Google and
+ * other redirecting sites never stall on the 2nd or 3rd search (RED LIST UM-03).
+ */
+internal fun shouldStopBeforeLoad(
+    isCurrentlyLoading: Boolean,
+    currentUrl: String?,
+    nextUrl: String,
+): Boolean {
+    if (isCurrentlyLoading) return true
+    val cleanCurrent = currentUrl?.trim().orEmpty()
+    val cleanNext = nextUrl.trim()
+    return cleanCurrent.isNotEmpty() &&
+        !cleanCurrent.equals("about:blank", ignoreCase = true) &&
+        !cleanCurrent.equals(cleanNext, ignoreCase = false)
+}
+

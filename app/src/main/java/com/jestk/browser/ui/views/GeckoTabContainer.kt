@@ -122,6 +122,7 @@ internal fun GeckoTabContainer(
     }
     val workspaceId = currentTab?.workspaceId ?: uiState.activeWorkspaceId
     val targetUrl = currentTab?.url ?: (if (uiState.activeTabId == tabId) uiState.currentUrl else "")
+    val currentTargetUrl = rememberUpdatedState(targetUrl)
     val desktopUa = remember(currentTab, uiState.workspaces, workspaceId) {
         webPrefsFor(currentTab, uiState.workspaces, workspaceId).desktopUa
     }
@@ -164,8 +165,8 @@ internal fun GeckoTabContainer(
 
     // Load only once for a brand-new blank session; subsequent navigations come from NavigationCommandEffect.
     LaunchedEffect(controller) {
-        if (shouldLoadInitialGeckoUrl(controller.currentUrl.value, targetUrl)) {
-            controller.loadUrl(targetUrl)
+        if (shouldLoadInitialGeckoUrl(controller.currentUrl.value, currentTargetUrl.value)) {
+            controller.loadUrl(currentTargetUrl.value)
         }
     }
 
@@ -178,7 +179,7 @@ internal fun GeckoTabContainer(
 
     // Ensure spinner stops even if onPageStop arrived before the SharedFlow collector attached.
     LaunchedEffect(isLoading, tabId) {
-        val currentUrl = controller.currentUrl.value.orEmpty().ifBlank { targetUrl }
+        val currentUrl = controller.currentUrl.value.orEmpty().ifBlank { currentTargetUrl.value }
         if (!isLoading && currentUrl.isNotBlank() && currentUrl != "about:blank") {
             webViewPool.markFirstPaint(tabId)
             currentOnEvent.value(BrowserUiEvent.OnPageFinished(tabId, currentUrl, lastTitle))
@@ -195,7 +196,11 @@ internal fun GeckoTabContainer(
                     currentOnEvent.value(BrowserUiEvent.OnPageStarted(tabId, event.url))
                 is BrowserTabEvent.PageFinished ->
                     currentOnEvent.value(
-                        BrowserUiEvent.OnPageFinished(tabId, event.url.ifBlank { targetUrl }, lastTitle),
+                        BrowserUiEvent.OnPageFinished(
+                            tabId,
+                            event.url.ifBlank { currentTargetUrl.value },
+                            lastTitle,
+                        ),
                     )
                 is BrowserTabEvent.ProgressChanged ->
                     currentOnEvent.value(BrowserUiEvent.OnProgressChanged(tabId, event.progressPercent))

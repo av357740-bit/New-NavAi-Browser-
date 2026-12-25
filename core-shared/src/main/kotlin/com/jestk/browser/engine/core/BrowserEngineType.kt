@@ -12,8 +12,8 @@ enum class BrowserEngineType(val storageKey: String) {
     ;
 
     companion object {
-        /** Default engine until GeckoView passes full parity and rollout QA (Phase 12). */
-        val DEFAULT: BrowserEngineType = WEBVIEW
+        /** Default engine: GeckoView is ON permanently so WebExtensions work out of the box. */
+        val DEFAULT: BrowserEngineType = GECKOVIEW
 
         /** Parses a persisted key safely, falling back to [DEFAULT] on unknown or null input. */
         fun fromStorageKey(raw: String?): BrowserEngineType =

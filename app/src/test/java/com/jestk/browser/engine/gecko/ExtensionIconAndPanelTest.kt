@@ -4,6 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import com.jestk.browser.engine.gecko.extensions.StarterExtensionCatalog
 import com.jestk.browser.ui.components.ExtensionBrandIconKind
 import com.jestk.browser.ui.components.resolveExtensionBrandStyle
+import com.jestk.browser.ui.overlays.EXTENSION_POPUP_HEIGHT_FRACTION
 import com.jestk.browser.ui.overlays.QuickExtensionsPanelController
 import org.junit.After
 import org.junit.Test
@@ -41,5 +42,20 @@ class ExtensionIconAndPanelTest {
         assertThat(QuickExtensionsPanelController.isVisible.value).isTrue()
         QuickExtensionsPanelController.dismiss()
         assertThat(QuickExtensionsPanelController.isVisible.value).isFalse()
+    }
+
+    @Test
+    fun `shouldStopBeforeLoad cancels in-flight and prior searches cleanly`() {
+        assertThat(shouldStopBeforeLoad(isCurrentlyLoading = false, currentUrl = null, nextUrl = "https://google.com/search?q=1")).isFalse()
+        assertThat(shouldStopBeforeLoad(isCurrentlyLoading = false, currentUrl = "about:blank", nextUrl = "https://google.com/search?q=1")).isFalse()
+        assertThat(shouldStopBeforeLoad(isCurrentlyLoading = true, currentUrl = "https://google.com/search?q=1", nextUrl = "https://google.com/search?q=2")).isTrue()
+        assertThat(shouldStopBeforeLoad(isCurrentlyLoading = false, currentUrl = "https://google.com/search?q=1", nextUrl = "https://google.com/search?q=2")).isTrue()
+        assertThat(shouldStopBeforeLoad(isCurrentlyLoading = false, currentUrl = "https://google.com/search?q=1", nextUrl = "https://google.com/search?q=1")).isFalse()
+    }
+
+    @Test
+    fun `gecko runtime enables enterprise roots and popup height leaves tap-outside space`() {
+        assertThat(GeckoRuntimeConfig.forApp(isDebug = false).enterpriseRootsEnabled).isTrue()
+        assertThat(EXTENSION_POPUP_HEIGHT_FRACTION).isLessThan(0.80f)
     }
 }
