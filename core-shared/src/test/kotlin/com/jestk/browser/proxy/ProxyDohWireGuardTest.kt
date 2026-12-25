@@ -112,8 +112,8 @@ class ProxyDohWireGuardTest {
     @Test
     fun proxyPackage_containsZeroAndroidImportsForWindowsReuse() {
         val files = listOf(
-            File("src/main/java/com/jestk/browser/proxy/ProxyAndDohConfig.kt"),
-            File("src/main/java/com/jestk/browser/proxy/WireGuardConfig.kt"),
+            File("src/main/kotlin/com/jestk/browser/proxy/ProxyAndDohConfig.kt"),
+            File("src/main/kotlin/com/jestk/browser/proxy/WireGuardConfig.kt"),
         )
         for (file in files) {
             assertThat(file.exists()).isTrue()

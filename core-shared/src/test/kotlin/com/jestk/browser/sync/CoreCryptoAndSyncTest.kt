@@ -91,8 +91,8 @@ class CoreCryptoAndSyncTest {
     @Test
     fun coreCryptoAndSync_containZeroAndroidImportsForWindowsReuse() {
         val files = listOf(
-            File("src/main/java/com/jestk/browser/core/crypto/NavAiCrypto.kt"),
-            File("src/main/java/com/jestk/browser/sync/SyncModelsAndConflict.kt"),
+            File("src/main/kotlin/com/jestk/browser/core/crypto/NavAiCrypto.kt"),
+            File("src/main/kotlin/com/jestk/browser/sync/SyncModelsAndConflict.kt"),
         )
         for (file in files) {
             assertThat(file.exists()).isTrue()

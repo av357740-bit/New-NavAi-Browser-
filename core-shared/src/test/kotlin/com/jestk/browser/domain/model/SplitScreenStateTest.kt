@@ -57,7 +57,7 @@ class SplitScreenStateTest {
 
     @Test
     fun splitScreenState_isPureKotlinForWindowsReuse() {
-        val file = File("src/main/java/com/jestk/browser/domain/model/SplitScreenState.kt")
+        val file = File("src/main/kotlin/com/jestk/browser/domain/model/SplitScreenState.kt")
         assertThat(file.exists()).isTrue()
         val text = file.readText()
         assertThat(text).doesNotContain("import android.")
