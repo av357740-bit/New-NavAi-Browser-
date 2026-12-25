@@ -48,6 +48,7 @@ import com.jestk.browser.engine.DesktopModeExemptions
 import com.jestk.browser.engine.NestedWebView
 import com.jestk.browser.engine.PageDesktopOverrides
 import com.jestk.browser.engine.desktopReloadTargetUrl
+import com.jestk.browser.engine.normalizeRegistrableDomain
 import com.jestk.browser.engine.SiteZoomStore
 import com.jestk.browser.engine.WebViewPool
 import com.jestk.browser.engine.reader.ReaderOverlayState
@@ -70,6 +71,7 @@ import com.jestk.browser.ui.viewmodel.OpenShieldSheet
 import com.jestk.browser.ui.viewmodel.OpenTranslateSheet
 import com.jestk.browser.ui.viewmodel.OpenZoomBanner
 import com.jestk.browser.ui.viewmodel.ReloadTab
+import com.jestk.browser.ui.viewmodel.SetDomainDesktopMode
 import com.jestk.browser.ui.viewmodel.SetTabWebPrefs
 import com.jestk.browser.ui.viewmodel.ToggleTabFavorite
 import com.jestk.browser.ui.viewmodel.favoritablePageUrl
@@ -259,7 +261,11 @@ internal fun PageActionsSheet(
                     onToggleDesktopUa = {
                         if (activeTab != null && webPrefs != null && desktopEnabled) {
                             val nextDesktop = !webPrefs.desktopUa
+                            val domain = normalizeRegistrableDomain(desktopUrl)
                             dismissWith {
+                                if (!isIncognito && domain.isNotEmpty()) {
+                                    onEvent(SetDomainDesktopMode(domain, nextDesktop))
+                                }
                                 onEvent(SetTabWebPrefs(activeTab.id, webPrefs.copy(desktopUa = nextDesktop)))
                             }
                         }

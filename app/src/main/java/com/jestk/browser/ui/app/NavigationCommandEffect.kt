@@ -7,6 +7,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.jestk.browser.engine.JestkWebChromeClient
 import com.jestk.browser.engine.JestkWebViewClient
 import com.jestk.browser.engine.WebViewPool
+import com.jestk.browser.engine.applyWebPrefs
 import com.jestk.browser.engine.profileNameFor
 import com.jestk.browser.engine.webPrefsFor
 import com.jestk.browser.engine.adblock.goBackPastBlockPages
@@ -69,9 +70,15 @@ internal fun NavigationCommandEffect(
             val profileName = profileNameFor(currentTab, viewModel.uiState.value.workspaces, activeWorkspaceId)
             when (command) {
                 is NavigationCommand.LoadUrl -> {
-                    val webView = webViewPool.getWebView(activeId) ?: webViewPool.getOrCreateWebView(
-                        activeId, context, profileName, webPrefsFor(currentTab, viewModel.uiState.value.workspaces, activeWorkspaceId),
-                    )
+                    val targetTab = currentTab?.let { if (it.url == command.url) it else it.copy(url = command.url) }
+                    val targetPrefs = webPrefsFor(targetTab, viewModel.uiState.value.workspaces, activeWorkspaceId)
+                    val existing = webViewPool.getWebView(activeId)
+                    val webView = if (existing != null) {
+                        webViewPool.applyWebPrefs(existing, targetPrefs)
+                        existing
+                    } else {
+                        webViewPool.getOrCreateWebView(activeId, context, profileName, targetPrefs)
+                    }
                     val isFresh = (webView as? com.jestk.browser.engine.NestedWebView)?.loadedUrl.isNullOrEmpty()
                     if (!(isFresh && webViewPool.restoreSavedState(activeId, webView, command.url))) {
                         com.jestk.browser.engine.JestkWebViewClient.loadUrlOrHandleExternal(webView, command.url)

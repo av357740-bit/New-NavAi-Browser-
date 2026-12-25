@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -38,7 +37,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jestk.browser.R
-import com.jestk.browser.ai.AiActionBannerController
 import com.jestk.browser.ai.AiConnectorStore
 import com.jestk.browser.ai.AiRunPauseController
 import com.jestk.browser.domain.model.SiteZoomPolicy
@@ -53,8 +51,12 @@ import com.jestk.browser.ui.viewmodel.BrowserUiEvent
 import com.jestk.browser.ui.viewmodel.BrowserUiState
 import com.jestk.browser.ui.viewmodel.CloseZoomBanner
 import com.jestk.browser.ui.viewmodel.webPageUrl
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+
+/** Auto-dismiss timeout after opening or the last manual zoom interaction. */
+internal const val ZOOM_BANNER_AUTO_DISMISS_MS = 10_000L
 
 /** Pure helper returning the next fixed step in [SiteZoomPolicy.STEPS], clamped to bounds. */
 internal fun stepSiteZoom(currentPercent: Int, deltaSteps: Int): Int {
@@ -67,7 +69,8 @@ internal fun stepSiteZoom(currentPercent: Int, deltaSteps: Int): Int {
 /**
  * Live floating Page Zoom banner hosted inside the page viewport layer so it never leaks into
  * tab-switch cards or thumbnails (tracked via [com.jestk.browser.ui.views.PageLayer.ZoomBanner]).
- * Has NO auto-dismiss pill timeout and closes immediately if AI automation starts working.
+ * Auto-dismisses [ZOOM_BANNER_AUTO_DISMISS_MS] after the last interaction (no close button),
+ * never triggers the AI top banner, and closes immediately if AI automation starts working.
  */
 @Composable
 internal fun PageZoomBannerHost(
@@ -79,9 +82,17 @@ internal fun PageZoomBannerHost(
     val sessionState by AiConnectorStore.sessionState.collectAsStateWithLifecycle()
     val pauseState by AiRunPauseController.state.collectAsStateWithLifecycle()
     val aiWorking = isAiCurrentlyWorking(sessionState, pauseState.isPaused)
+    var lastInteractionTick by remember(uiState.isZoomBannerVisible) { mutableIntStateOf(0) }
 
     LaunchedEffect(uiState.isZoomBannerVisible, aiWorking, uiState.isHomeContentVisible, uiState.isReaderVisible) {
         if (uiState.isZoomBannerVisible && (aiWorking || uiState.isHomeContentVisible || uiState.isReaderVisible)) {
+            onEvent(CloseZoomBanner)
+        }
+    }
+
+    LaunchedEffect(uiState.isZoomBannerVisible, lastInteractionTick) {
+        if (uiState.isZoomBannerVisible) {
+            delay(ZOOM_BANNER_AUTO_DISMISS_MS)
             onEvent(CloseZoomBanner)
         }
     }
@@ -107,18 +118,9 @@ internal fun PageZoomBannerHost(
 
     val applyZoom: (Int) -> Unit = { rawPercent ->
         val snapped = SiteZoomPolicy.snapToStep(rawPercent)
-        val previous = livePercent
         val globalDefault = SiteZoomPolicy.clamp(uiState.settings.defaultPageZoomPercent)
         livePercent = snapped
-        if (snapped != previous) {
-            AiActionBannerController.show(
-                when {
-                    snapped == SiteZoomPolicy.DEFAULT_PERCENT -> "Zoom reset"
-                    snapped > previous -> "Zooming in"
-                    else -> "Zooming out"
-                },
-            )
-        }
+        lastInteractionTick++
         if (isIncognito) {
             SiteZoomStore.shared.setIncognitoZoom(normalizedHost ?: webUrl, snapped)
         } else if (normalizedHost != null) {
@@ -132,8 +134,6 @@ internal fun PageZoomBannerHost(
                 if (removeRule) SiteZoomSync.removeHostZoom(normalizedHost)
                 else SiteZoomSync.setHostZoom(normalizedHost, snapped)
             }
-        } else {
-            SiteZoomStore.shared.setGlobalDefault(snapped)
         }
         webViewPool.broadcastSiteZoom(activeTab.id)
     }
@@ -144,7 +144,6 @@ internal fun PageZoomBannerHost(
         onStepChange = { delta -> applyZoom(stepSiteZoom(livePercent, delta)) },
         onPercentChange = applyZoom,
         onReset = { applyZoom(SiteZoomPolicy.DEFAULT_PERCENT) },
-        onClose = { onEvent(CloseZoomBanner) },
         modifier = modifier.navigationBarsPadding().padding(bottom = dockClearance),
     )
 }
@@ -155,7 +154,6 @@ internal fun PageZoomBanner(
     onStepChange: (Int) -> Unit,
     onPercentChange: (Int) -> Unit,
     onReset: () -> Unit,
-    onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val steps = SiteZoomPolicy.STEPS
@@ -180,7 +178,7 @@ internal fun PageZoomBanner(
                 contentColor = MaterialTheme.colorScheme.onSurface,
             ) {
                 Row(
-                    modifier = Modifier.heightIn(min = 48.dp).padding(start = 18.dp, end = 6.dp),
+                    modifier = Modifier.heightIn(min = 48.dp).padding(start = 18.dp, end = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -197,16 +195,6 @@ internal fun PageZoomBanner(
                         Text(
                             text = stringResource(R.string.page_actions_zoom_reset),
                             fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                    IconButton(
-                        onClick = onClose,
-                        modifier = Modifier.size(48.dp).testTag("zoom_banner_close"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = stringResource(R.string.find_close),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
