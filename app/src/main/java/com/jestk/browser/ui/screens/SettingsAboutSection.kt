@@ -142,15 +142,6 @@ internal fun SettingsAboutSection(
         row {
             HyperlinkRow(
                 icon = Icons.Default.Code,
-                title = stringResource(R.string.about_based_on_title),
-                subtitle = stringResource(R.string.about_based_on_summary),
-                onClick = {},
-            )
-        }
-
-        row {
-            HyperlinkRow(
-                icon = Icons.Default.Code,
                 title = stringResource(R.string.settings_licenses_title),
                 subtitle = stringResource(R.string.settings_licenses_summary),
                 onClick = { showLicenses = true },
