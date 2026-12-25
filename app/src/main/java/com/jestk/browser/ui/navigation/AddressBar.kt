@@ -78,9 +78,15 @@ fun AddressBar(
                         AddressBarShortcut.HOME -> onEvent(BrowserUiEvent.LoadUrl(""))
                         AddressBarShortcut.BACK -> onEvent(GoBackInTab(tab.id))
                         AddressBarShortcut.FORWARD -> {
-                            val wv = (context.applicationContext as? com.jestk.browser.JestkApplication)
-                                ?.container?.webViewPool?.getWebView(tab.id)
-                            if (wv != null && wv.canGoForward()) wv.goForward()
+                            val container = (context.applicationContext as? com.jestk.browser.JestkApplication)?.container
+                            if (com.jestk.browser.ui.screens.BrowserEnginePreferenceStore.load(context) ==
+                                com.jestk.browser.engine.core.BrowserEngineType.GECKOVIEW
+                            ) {
+                                container?.geckoSessionPool?.getGeckoController(tab.id)?.goForward()
+                            } else {
+                                val wv = container?.webViewPool?.getWebView(tab.id)
+                                if (wv != null && wv.canGoForward()) wv.goForward()
+                            }
                         }
                         AddressBarShortcut.NEW_TAB -> onEvent(BrowserUiEvent.OpenNewTab(""))
                         AddressBarShortcut.REFRESH -> onEvent(ReloadTab(tab.id))

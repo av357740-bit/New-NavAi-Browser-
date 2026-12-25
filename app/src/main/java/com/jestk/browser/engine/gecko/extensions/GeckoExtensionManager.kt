@@ -211,6 +211,10 @@ class GeckoExtensionManager(
     /** Returns the live [WebExtension] handle if loaded (used by popup/bridge wiring in PR #12/16). */
     fun getLiveExtension(extensionId: String): WebExtension? = liveExtensions[extensionId]
 
+    /** Returns the extension's declared `options_page` URL if loaded, else null. */
+    fun resolveOptionsUrl(extensionId: String): String? =
+        liveExtensions[extensionId]?.metaData?.optionsPageUrl?.trim()?.takeIf { it.isNotEmpty() }
+
     private suspend fun installInternal(
         uri: String,
         method: String,

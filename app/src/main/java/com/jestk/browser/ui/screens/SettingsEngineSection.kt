@@ -15,10 +15,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -33,14 +31,25 @@ import com.jestk.browser.engine.core.BrowserEngineType
 import com.jestk.browser.ui.components.GroupedRow
 import com.jestk.browser.ui.theme.LocalProstoTypography
 
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
 private const val ENGINE_PREFS_NAME = "navai_engine_prefs"
 
-/** Lightweight preference wrapper storing [SettingKeys.BROWSER_ENGINE] cleanly across restarts. */
+/** Reactive preference wrapper storing [SettingKeys.BROWSER_ENGINE] cleanly across restarts. */
 object BrowserEnginePreferenceStore {
+    private val _engine = MutableStateFlow(BrowserEngineType.DEFAULT)
+    val engine: StateFlow<BrowserEngineType> = _engine.asStateFlow()
+
     fun load(context: Context): BrowserEngineType {
         val raw = context.getSharedPreferences(ENGINE_PREFS_NAME, Context.MODE_PRIVATE)
             .getString(SettingKeys.BROWSER_ENGINE, null)
-        return BrowserEngineType.fromStorageKey(raw)
+        val parsed = BrowserEngineType.fromStorageKey(raw)
+        if (_engine.value != parsed) {
+            _engine.value = parsed
+        }
+        return parsed
     }
 
     fun save(context: Context, engine: BrowserEngineType) {
@@ -48,6 +57,7 @@ object BrowserEnginePreferenceStore {
             .edit()
             .putString(SettingKeys.BROWSER_ENGINE, engine.storageKey)
             .apply()
+        _engine.value = engine
     }
 }
 
@@ -60,7 +70,8 @@ internal fun SettingsEngineSection(
     onOpenExtensions: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
-    var selectedEngine by remember(context) { mutableStateOf(BrowserEnginePreferenceStore.load(context)) }
+    BrowserEnginePreferenceStore.load(context)
+    val selectedEngine by BrowserEnginePreferenceStore.engine.collectAsState()
     val restartNote = stringResource(R.string.engine_restart_notice)
 
     SettingsSectionHeader(title = stringResource(R.string.settings_group_engine))
@@ -71,7 +82,6 @@ internal fun SettingsEngineSection(
                 summary = stringResource(R.string.engine_webview_summary),
                 selected = selectedEngine == BrowserEngineType.WEBVIEW,
                 onClick = {
-                    selectedEngine = BrowserEngineType.WEBVIEW
                     BrowserEnginePreferenceStore.save(context, BrowserEngineType.WEBVIEW)
                 },
             )
@@ -82,7 +92,6 @@ internal fun SettingsEngineSection(
                 summary = stringResource(R.string.engine_geckoview_summary),
                 selected = selectedEngine == BrowserEngineType.GECKOVIEW,
                 onClick = {
-                    selectedEngine = BrowserEngineType.GECKOVIEW
                     BrowserEnginePreferenceStore.save(context, BrowserEngineType.GECKOVIEW)
                 },
             )

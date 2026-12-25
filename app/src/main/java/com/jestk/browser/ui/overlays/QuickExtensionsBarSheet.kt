@@ -67,6 +67,8 @@ internal fun QuickExtensionsBarSheet(
     val geckoManager = manager as? GeckoExtensionManager
     val fallback = remember { MutableStateFlow(emptyList<BrowserExtensionSummary>()) }
     val installed by (manager?.extensions ?: fallback).collectAsState()
+    com.jestk.browser.ui.screens.BrowserEnginePreferenceStore.load(context)
+    val activeEngine by com.jestk.browser.ui.screens.BrowserEnginePreferenceStore.engine.collectAsState()
 
     LaunchedEffect(geckoManager) {
         geckoManager?.loadCachedFromRepository()
@@ -98,6 +100,19 @@ internal fun QuickExtensionsBarSheet(
                     )
                 }
             }
+            if (activeEngine != com.jestk.browser.engine.core.BrowserEngineType.GECKOVIEW) {
+                Spacer(modifier = Modifier.height(6.dp))
+                TextButton(
+                    onClick = {
+                        com.jestk.browser.ui.screens.BrowserEnginePreferenceStore.save(
+                            context,
+                            com.jestk.browser.engine.core.BrowserEngineType.GECKOVIEW,
+                        )
+                    },
+                ) {
+                    Text(stringResource(R.string.extensions_switch_to_gecko))
+                }
+            }
             Spacer(modifier = Modifier.height(10.dp))
             if (installed.isEmpty()) {
                 Text(
@@ -123,7 +138,13 @@ internal fun QuickExtensionsBarSheet(
                                 .clip(RoundedCornerShape(14.dp))
                                 .clickable(role = Role.Button) {
                                     onDismiss()
-                                    manager?.openOptions(ext.id)
+                                    val optionsUrl = geckoManager?.resolveOptionsUrl(ext.id)
+                                    if (!optionsUrl.isNullOrBlank()) {
+                                        (context.applicationContext as? JestkApplication)
+                                            ?.container?.extensionInstallCoordinator?.resolveTabOpener(optionsUrl)
+                                    } else {
+                                        onManageExtensions()
+                                    }
                                 }
                                 .padding(vertical = 8.dp, horizontal = 6.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
