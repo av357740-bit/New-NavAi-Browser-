@@ -40,6 +40,14 @@ class SiteDesktopMode(
         return null
     }
 
+    fun setDomainImmediate(hostOrUrl: String?, desktopMode: Boolean) {
+        val clean = normalizeRegistrableDomain(hostOrUrl)
+        if (clean.isEmpty()) return
+        val next = snapshot.get().toMutableMap()
+        next[clean] = desktopMode
+        snapshot.set(next)
+    }
+
     companion object {
         val shared = SiteDesktopMode()
     }
@@ -63,6 +71,7 @@ object SiteDesktopModeSync {
     suspend fun setDomain(domain: String, desktopMode: Boolean) {
         val clean = normalizeRegistrableDomain(domain)
         if (clean.isEmpty()) return
+        SiteDesktopMode.shared.setDomainImmediate(clean, desktopMode)
         val repo = activeRepository ?: return
         repo.setDesktopMode(clean, desktopMode)
     }

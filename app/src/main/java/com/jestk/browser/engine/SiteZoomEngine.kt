@@ -287,6 +287,7 @@ fun WebViewPool.broadcastSiteZoom(
         val isDesktop = isWebViewDesktopMode(webView)
         syncSiteZoomScript(webView, isIncognito, store, forceDesktopUa = isDesktop)
         val url = (webView as? NestedWebView)?.loadedUrl ?: webView.url
+        if (url.isNullOrBlank()) return@forEach
         if (PageEnhancementPolicy.shouldSkipPageEnhancements(url, webView.title)) {
             refreshEffectiveTextZoom(webView, SiteZoomPolicy.DEFAULT_PERCENT, url)
             return@forEach
