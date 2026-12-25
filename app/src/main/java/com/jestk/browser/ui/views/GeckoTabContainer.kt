@@ -36,6 +36,16 @@ internal fun shouldLoadInitialGeckoUrl(currentSessionUrl: String?, targetUrl: St
     return !cleanTarget.equals(currentSessionUrl?.trim(), ignoreCase = true)
 }
 
+/** Returns true when [event] means GeckoView is ready to replace the Home/snapshot placeholder. */
+internal fun shouldReleaseGeckoFirstPaint(event: BrowserTabEvent): Boolean =
+    when (event) {
+        BrowserTabEvent.FirstFrameRendered -> true
+        is BrowserTabEvent.PageFinished -> true
+        is BrowserTabEvent.ProcessCrashed -> true
+        is BrowserTabEvent.ProgressChanged -> event.progressPercent >= 40
+        else -> false
+    }
+
 /**
  * Selects the active browser viewport between lightweight [WebViewContainer] and extension-capable
  * [GeckoTabContainer] based on [BrowserEnginePreferenceStore.engine].
@@ -56,6 +66,7 @@ internal fun BrowserViewportHost(
     if (activeEngine == BrowserEngineType.GECKOVIEW) {
         GeckoTabContainer(
             tabId = tabId,
+            webViewPool = webViewPool,
             uiState = uiState,
             onEvent = onEvent,
             modifier = modifier,
@@ -77,12 +88,14 @@ internal fun BrowserViewportHost(
  * Live Mozilla GeckoView 153 tab viewport (beta milestone).
  *
  * Runs real `.xpi` WebExtensions directly inside open tabs, routes tab/navigation events back into
- * [BrowserUiEvent], keeps `WebExtensionController.setTabActive` synchronized, and displays an
- * explicit Material 3 dialog whenever `addons.mozilla.org` requests extension installation.
+ * [BrowserUiEvent], keeps `WebExtensionController.setTabActive` synchronized, clears the Home
+ * first-paint hold as soon as Gecko paints/loads, and displays an explicit Material 3 dialog
+ * whenever `addons.mozilla.org` requests extension installation.
  */
 @Composable
 internal fun GeckoTabContainer(
     tabId: String,
+    webViewPool: WebViewPool,
     uiState: BrowserUiState,
     onEvent: (BrowserUiEvent) -> Unit,
     modifier: Modifier = Modifier,
@@ -104,6 +117,8 @@ internal fun GeckoTabContainer(
     val desktopUa = remember(currentTab, uiState.workspaces, workspaceId) {
         webPrefsFor(currentTab, uiState.workspaces, workspaceId).desktopUa
     }
+    val viewportPadding = rememberPageViewportPadding(uiState)
+    val contentModifier = pageViewportModifier(viewportPadding)
 
     val controller = remember(geckoPool, tabId, workspaceId, currentTab?.isIncognito) {
         geckoPool.getOrCreate(
@@ -145,8 +160,11 @@ internal fun GeckoTabContainer(
     }
 
     // Forward navigation state and lifecycle events back into the shared ViewModel.
-    LaunchedEffect(controller, tabId) {
+    LaunchedEffect(controller, tabId, webViewPool) {
         controller.events.collect { event ->
+            if (shouldReleaseGeckoFirstPaint(event)) {
+                webViewPool.markFirstPaint(tabId)
+            }
             when (event) {
                 is BrowserTabEvent.PageStarted ->
                     currentOnEvent.value(BrowserUiEvent.OnPageStarted(tabId, event.url))
@@ -189,22 +207,24 @@ internal fun GeckoTabContainer(
         }
     }
 
-    AndroidView(
-        factory = { viewCtx ->
-            GeckoViewHost(viewCtx).apply {
-                rebind { viewCtx.findActivity() }
-                attachSession(controller.session)
-            }
-        },
-        update = { host ->
-            host.rebind { context.findActivity() }
-            host.attachSession(controller.session)
-        },
-        onRelease = { host ->
-            host.detachSession()
-        },
-        modifier = modifier.fillMaxSize(),
-    )
+    androidx.compose.foundation.layout.Box(modifier = modifier.fillMaxSize()) {
+        AndroidView(
+            factory = { viewCtx ->
+                GeckoViewHost(viewCtx).apply {
+                    rebind { viewCtx.findActivity() }
+                    attachSession(controller.session)
+                }
+            },
+            update = { host ->
+                host.rebind { context.findActivity() }
+                host.attachSession(controller.session)
+            },
+            onRelease = { host ->
+                host.detachSession()
+            },
+            modifier = contentModifier,
+        )
+    }
 
     pendingPrompt?.let { prompt ->
         ExtensionInstallPromptDialog(prompt = prompt)

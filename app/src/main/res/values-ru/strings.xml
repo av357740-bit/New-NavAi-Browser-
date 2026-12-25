@@ -843,6 +843,8 @@
     <string name="settings_category_extensions_summary">Установка uBlock Origin, Dark Reader, Bitwarden и файлов .xpi.</string>
     <string name="customize_address_bar_title">Настроить адресную строку</string>
     <string name="customize_address_bar_preview_hint">Поиск или адрес</string>
+    <string name="customize_address_bar_save">Сохранить</string>
+    <string name="customize_address_bar_saved">Сохранено</string>
     <string name="address_bar_shortcut_home">Главная</string>
     <string name="address_bar_shortcut_back">Назад</string>
     <string name="address_bar_shortcut_forward">Вперёд</string>
