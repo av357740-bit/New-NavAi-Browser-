@@ -13,10 +13,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -26,18 +22,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import com.jestk.browser.JestkApplication
 import com.jestk.browser.engine.core.BrowserEngineType
-import com.jestk.browser.ui.overlays.QuickExtensionsBarSheet
+import com.jestk.browser.ui.overlays.QuickExtensionsPanelController
 import com.jestk.browser.ui.screens.AddressBarShortcut
 import com.jestk.browser.ui.screens.AddressBarShortcutStore
 import com.jestk.browser.ui.screens.BrowserEnginePreferenceStore
-import com.jestk.browser.ui.screens.SettingsCategory
 import com.jestk.browser.ui.viewmodel.BrowserUiEvent
 import com.jestk.browser.ui.viewmodel.GoBackInTab
-import com.jestk.browser.ui.viewmodel.OpenSettingsCategory
 import com.jestk.browser.ui.viewmodel.ReloadTab
 
 /** Dispatches the user's selected address-bar corner shortcut action for [tabId]. */
@@ -70,7 +62,7 @@ internal fun executeAddressBarShortcut(
 
 /**
  * Customizable right-corner shortcut icon shared by both [UnifiedBottomBar] and [AddressBar].
- * Displays outlined puzzle when closed and accent-filled highlight when the Extensions Panel is open.
+ * Displays outlined puzzle when closed and accent-filled highlight when the bottom Extensions strip is open.
  */
 @Composable
 internal fun AddressBarShortcutButton(
@@ -82,7 +74,7 @@ internal fun AddressBarShortcutButton(
     val context = LocalContext.current
     AddressBarShortcutStore.load(context)
     val shortcut by AddressBarShortcutStore.shortcut.collectAsState()
-    var showQuickExtensions by remember { mutableStateOf(false) }
+    val showQuickExtensions by QuickExtensionsPanelController.isVisible.collectAsState()
 
     val isExtensionsOpen = showQuickExtensions && shortcut == AddressBarShortcut.EXTENSION
     val displayIcon = when (shortcut) {
@@ -104,7 +96,7 @@ internal fun AddressBarShortcutButton(
                 tabId = tabId,
                 context = context,
                 onEvent = onEvent,
-                onToggleQuickExtensions = { showQuickExtensions = !showQuickExtensions },
+                onToggleQuickExtensions = QuickExtensionsPanelController::toggle,
             )
         },
         modifier = modifier
@@ -123,21 +115,5 @@ internal fun AddressBarShortcutButton(
             tint = iconTint,
             modifier = Modifier.size(22.dp),
         )
-    }
-
-    if (showQuickExtensions) {
-        Popup(
-            alignment = Alignment.BottomCenter,
-            onDismissRequest = { showQuickExtensions = false },
-            properties = PopupProperties(focusable = true, dismissOnBackPress = true, dismissOnClickOutside = true),
-        ) {
-            QuickExtensionsBarSheet(
-                onManageExtensions = {
-                    showQuickExtensions = false
-                    onEvent(OpenSettingsCategory(SettingsCategory.EXTENSIONS))
-                },
-                onDismiss = { showQuickExtensions = false },
-            )
-        }
     }
 }

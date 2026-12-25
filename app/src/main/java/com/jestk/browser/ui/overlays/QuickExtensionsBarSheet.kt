@@ -1,7 +1,9 @@
 package com.jestk.browser.ui.overlays
 
+import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -28,10 +31,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
-import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.OpenInFull
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -62,12 +65,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jestk.browser.JestkApplication
 import com.jestk.browser.R
-import com.jestk.browser.engine.core.BrowserEngineType
 import com.jestk.browser.engine.core.BrowserExtensionSummary
 import com.jestk.browser.engine.gecko.extensions.GeckoExtensionManager
 import com.jestk.browser.engine.gecko.extensions.StarterExtensionCatalog
-import com.jestk.browser.ui.screens.BrowserEnginePreferenceStore
+import com.jestk.browser.ui.components.ExtensionIconView
+import com.jestk.browser.ui.screens.SettingsCategory
 import com.jestk.browser.ui.theme.LocalProstoTypography
+import com.jestk.browser.ui.viewmodel.BrowserUiEvent
+import com.jestk.browser.ui.viewmodel.OpenSettingsCategory
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -86,12 +91,43 @@ internal fun formatExtensionBadgeText(raw: String?): String? {
 }
 
 /**
- * Compact Brave/Quetta-style Extensions Panel anchored to the bottom of the screen:
- * - **List state:** ~56 dp horizontal strip (collapse/expand left, 40 dp icons with 48 dp touch
- *   targets, top-right badge circles, 40% disabled opacity, sliders/Tune button right) keeping the
- *   webpage visible behind it.
- * - **Popup state:** 87%-height bottom sheet with 56 dp header (28 dp icon, 18 sp name, Open in
- *   tab button), 3 dp accent loading bar, disabled/Enable state, and Back collapsing Popup -> List.
+ * Root-level host that always pins the slim Extensions strip to the **very bottom** of the screen
+ * regardless of whether the user uses a top or bottom address bar.
+ */
+@Composable
+internal fun QuickExtensionsBarHost(
+    onEvent: (BrowserUiEvent) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val isVisible by QuickExtensionsPanelController.isVisible.collectAsState()
+    if (!isVisible) return
+
+    Box(
+        modifier = modifier.fillMaxSize(),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        AnimatedVisibility(
+            visible = isVisible,
+            enter = slideInVertically(tween(180)) { it } + fadeIn(tween(150)),
+            exit = slideOutVertically(tween(150)) { it } + fadeOut(tween(120)),
+        ) {
+            QuickExtensionsBarSheet(
+                onManageExtensions = {
+                    QuickExtensionsPanelController.dismiss()
+                    onEvent(OpenSettingsCategory(SettingsCategory.EXTENSIONS))
+                },
+                onDismiss = QuickExtensionsPanelController::dismiss,
+            )
+        }
+    }
+}
+
+/**
+ * Slim bottom Extensions strip matching the user's reference screenshot:
+ * - Single compact `52.dp` row pinned flush to the bottom edge (above system nav bar).
+ * - Left outward-arrows icon (`OpenInFull`) collapses the strip back into the Extensions button.
+ * - Center horizontally scrollable row of genuine decoded extension icons with badge counters.
+ * - Right sliders icon (`Tune`) opens the Manage Extensions screen.
  */
 @Composable
 internal fun QuickExtensionsBarSheet(
@@ -107,9 +143,9 @@ internal fun QuickExtensionsBarSheet(
     val manager = container?.extensionManager
     val geckoManager = manager as? GeckoExtensionManager
     val fallback = remember { MutableStateFlow(emptyList<BrowserExtensionSummary>()) }
+    val fallbackIcons = remember { MutableStateFlow(emptyMap<String, Bitmap>()) }
     val installed by (manager?.extensions ?: fallback).collectAsState()
-    BrowserEnginePreferenceStore.load(context)
-    val activeEngine by BrowserEnginePreferenceStore.engine.collectAsState()
+    val icons by (geckoManager?.icons ?: fallbackIcons).collectAsState()
     var panelState by remember { mutableStateOf<ExtensionsPanelState>(ExtensionsPanelState.List) }
 
     LaunchedEffect(geckoManager) {
@@ -123,7 +159,6 @@ internal fun QuickExtensionsBarSheet(
         }
     }
 
-    // Dismiss if the currently opened extension is removed while viewing its popup.
     LaunchedEffect(installed, panelState) {
         val currentPopup = panelState as? ExtensionsPanelState.Popup ?: return@LaunchedEffect
         if (installed.none { it.id == currentPopup.extensionId }) {
@@ -135,8 +170,8 @@ internal fun QuickExtensionsBarSheet(
         AnimatedContent(
             targetState = panelState,
             transitionSpec = {
-                (slideInVertically(tween(220)) { it / 2 } + fadeIn(tween(180))) togetherWith
-                    (slideOutVertically(tween(180)) { it / 2 } + fadeOut(tween(150)))
+                (slideInVertically(tween(200)) { it / 2 } + fadeIn(tween(160))) togetherWith
+                    (slideOutVertically(tween(160)) { it / 2 } + fadeOut(tween(130)))
             },
             label = "ExtensionsPanelTransition",
         ) { state ->
@@ -144,16 +179,14 @@ internal fun QuickExtensionsBarSheet(
                 ExtensionsPanelState.List -> {
                     ExtensionsPanelStrip(
                         installed = installed,
-                        activeEngine = activeEngine,
-                        onExpandManager = {
+                        icons = icons,
+                        onCollapseStrip = onDismiss,
+                        onOpenManager = {
                             onDismiss()
                             onManageExtensions()
                         },
                         onSelectExtension = { ext ->
                             panelState = ExtensionsPanelState.Popup(ext.id)
-                        },
-                        onEnableGecko = {
-                            BrowserEnginePreferenceStore.save(context, BrowserEngineType.GECKOVIEW)
                         },
                         onOpenStore = {
                             onDismiss()
@@ -169,6 +202,7 @@ internal fun QuickExtensionsBarSheet(
                     if (ext != null) {
                         ExtensionPopupSheetView(
                             extension = ext,
+                            iconBitmap = icons[ext.id],
                             optionsUrl = geckoManager?.resolveOptionsUrl(ext.id),
                             onBackToList = { panelState = ExtensionsPanelState.List },
                             onOpenInTab = { url ->
@@ -194,64 +228,69 @@ internal fun QuickExtensionsBarSheet(
 @Composable
 private fun ExtensionsPanelStrip(
     installed: List<BrowserExtensionSummary>,
-    activeEngine: BrowserEngineType,
-    onExpandManager: () -> Unit,
+    icons: Map<String, Bitmap>,
+    onCollapseStrip: () -> Unit,
+    onOpenManager: () -> Unit,
     onSelectExtension: (BrowserExtensionSummary) -> Unit,
-    onEnableGecko: () -> Unit,
     onOpenStore: () -> Unit,
 ) {
     Surface(
-        shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
         color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 4.dp,
-        shadowElevation = 8.dp,
+        tonalElevation = 2.dp,
+        shadowElevation = 6.dp,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-        ) {
-            if (installed.isEmpty()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+        Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding()) {
+            HorizontalDivider(
+                thickness = 0.5.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(
+                    onClick = onCollapseStrip,
+                    modifier = Modifier.size(44.dp),
                 ) {
-                    Text(
-                        text = stringResource(R.string.extensions_panel_empty_title),
-                        style = LocalProstoTypography.current.bodySm,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
+                    Icon(
+                        imageVector = Icons.Outlined.OpenInFull,
+                        contentDescription = stringResource(R.string.extensions_popup_close),
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(20.dp),
                     )
-                    TextButton(onClick = onOpenStore) {
-                        Text(stringResource(R.string.extensions_panel_open_store))
-                    }
                 }
-            } else {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(56.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(
-                        onClick = onExpandManager,
-                        modifier = Modifier.size(48.dp),
+                if (installed.isEmpty()) {
+                    Row(
+                        modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.OpenInFull,
-                            contentDescription = stringResource(R.string.extensions_quick_bar_manage),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp),
+                        Text(
+                            text = stringResource(R.string.extensions_panel_empty_title),
+                            style = LocalProstoTypography.current.bodySm,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
                         )
+                        TextButton(onClick = onOpenStore) {
+                            Text(
+                                text = stringResource(R.string.extensions_panel_open_store),
+                                maxLines = 1,
+                            )
+                        }
                     }
+                } else {
                     Row(
                         modifier = Modifier
                             .weight(1f)
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         installed.forEach { ext ->
@@ -260,25 +299,18 @@ private fun ExtensionsPanelStrip(
                                 ?: MaterialTheme.colorScheme.error
                             Box(
                                 modifier = Modifier
-                                    .size(48.dp)
+                                    .size(44.dp)
                                     .alpha(if (ext.enabled) 1f else 0.4f)
-                                    .clip(CircleShape)
+                                    .clip(RoundedCornerShape(10.dp))
                                     .clickable(role = Role.Button) { onSelectExtension(ext) },
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.primaryContainer),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        text = ext.name.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?",
-                                        style = LocalProstoTypography.current.bodyMd.copy(fontWeight = FontWeight.Bold),
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    )
-                                }
+                                ExtensionIconView(
+                                    extensionId = ext.id,
+                                    extensionName = ext.name,
+                                    bitmap = icons[ext.id],
+                                    size = 28.dp,
+                                )
                                 if (badgeText != null) {
                                     Box(
                                         modifier = Modifier
@@ -286,7 +318,7 @@ private fun ExtensionsPanelStrip(
                                             .padding(top = 2.dp, end = 2.dp)
                                             .clip(CircleShape)
                                             .background(badgeColor)
-                                            .padding(horizontal = 4.dp, vertical = 1.dp),
+                                            .padding(horizontal = 4.dp, vertical = 0.5.dp),
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Text(
@@ -301,25 +333,17 @@ private fun ExtensionsPanelStrip(
                             }
                         }
                     }
-                    IconButton(
-                        onClick = onExpandManager,
-                        modifier = Modifier.size(48.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Tune,
-                            contentDescription = stringResource(R.string.extensions_quick_bar_manage),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(22.dp),
-                        )
-                    }
                 }
-            }
-            if (activeEngine != BrowserEngineType.GECKOVIEW) {
-                TextButton(
-                    onClick = onEnableGecko,
-                    modifier = Modifier.align(Alignment.End),
+                IconButton(
+                    onClick = onOpenManager,
+                    modifier = Modifier.size(44.dp),
                 ) {
-                    Text(stringResource(R.string.extensions_switch_to_gecko))
+                    Icon(
+                        imageVector = Icons.Outlined.Tune,
+                        contentDescription = stringResource(R.string.extensions_quick_bar_manage),
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(21.dp),
+                    )
                 }
             }
         }
@@ -329,6 +353,7 @@ private fun ExtensionsPanelStrip(
 @Composable
 private fun ExtensionPopupSheetView(
     extension: BrowserExtensionSummary,
+    iconBitmap: Bitmap?,
     optionsUrl: String?,
     onBackToList: () -> Unit,
     onOpenInTab: (String) -> Unit,
@@ -360,20 +385,12 @@ private fun ExtensionPopupSheetView(
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(28.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primaryContainer),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Extension,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
+                ExtensionIconView(
+                    extensionId = extension.id,
+                    extensionName = extension.name,
+                    bitmap = iconBitmap,
+                    size = 28.dp,
+                )
                 Spacer(modifier = Modifier.width(12.dp))
                 Text(
                     text = extension.name,

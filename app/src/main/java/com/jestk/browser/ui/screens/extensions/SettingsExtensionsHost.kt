@@ -40,7 +40,9 @@ internal fun SettingsExtensionsHost(
     }
     val geckoManager = manager as? GeckoExtensionManager
     val fallbackFlow = remember { MutableStateFlow(emptyList<com.jestk.browser.engine.core.BrowserExtensionSummary>()) }
+    val fallbackIcons = remember { MutableStateFlow(emptyMap<String, android.graphics.Bitmap>()) }
     val installed by (manager?.extensions ?: fallbackFlow).collectAsState()
+    val installedIcons by (geckoManager?.icons ?: fallbackIcons).collectAsState()
     BrowserEnginePreferenceStore.load(context)
     val activeEngine by BrowserEnginePreferenceStore.engine.collectAsState()
     var lastError by remember { mutableStateOf<ExtensionInstallError?>(null) }
@@ -62,6 +64,7 @@ internal fun SettingsExtensionsHost(
 
     ExtensionsScreen(
         installedExtensions = installed,
+        installedIcons = installedIcons,
         activeEngine = activeEngine,
         onBack = onBack,
         onInstallFromCatalog = { entry ->

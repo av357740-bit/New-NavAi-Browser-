@@ -163,6 +163,7 @@ class DefaultAppContainer(
         GeckoExtensionManager(
             repository = extensionRepository,
             controllerProvider = { GeckoRuntimeHolder.getOrCreate(context).webExtensionController },
+            iconCacheDir = java.io.File(context.filesDir, "ext_icons"),
         )
     }
 
