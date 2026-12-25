@@ -11,13 +11,14 @@ import kotlin.coroutines.resume
 /**
  * Host container wrapping Mozilla's [GeckoView] for Compose/Android integration.
  *
- * Defaults to [GeckoView.BACKEND_SURFACE_VIEW] (Q5: faster rendering and lower battery than
- * TextureView), exposes dynamic toolbar / clipping controls for clean IME keyboard handling (Q6),
- * and supports [rebind] across Activity recreation (Q7).
+ * Defaults to [GeckoView.BACKEND_TEXTURE_VIEW] so Gecko composes cleanly inside Jetpack Compose
+ * `Box` / `graphicsLayer` / opaque dark `.background()` without SurfaceView punch-through turning
+ * loaded search results solid black. Exposes dynamic toolbar / clipping controls for clean IME
+ * keyboard handling (Q6), and supports [rebind] across Activity recreation (Q7).
  */
 class GeckoViewHost(
     context: Context,
-    val backend: Int = GeckoView.BACKEND_SURFACE_VIEW,
+    val backend: Int = GeckoView.BACKEND_TEXTURE_VIEW,
     val geckoView: GeckoView = GeckoView(context),
 ) : FrameLayout(context) {
     private var activityContextProvider: (() -> Context?)? = null

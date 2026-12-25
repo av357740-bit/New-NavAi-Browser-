@@ -216,10 +216,10 @@ class GeckoSessionLayerTest {
     }
 
     @Test
-    fun geckoViewHost_usesSurfaceViewBackendAndRebindsDelegate() {
+    fun geckoViewHost_usesTextureViewBackendAndRebindsDelegate() {
         val host = GeckoViewHost(context = appContext)
 
-        assertThat(host.backend).isEqualTo(GeckoView.BACKEND_SURFACE_VIEW)
+        assertThat(host.backend).isEqualTo(GeckoView.BACKEND_TEXTURE_VIEW)
         assertThat(host.childCount).isEqualTo(1)
         assertThat(host.getChildAt(0)).isSameInstanceAs(host.geckoView)
 
