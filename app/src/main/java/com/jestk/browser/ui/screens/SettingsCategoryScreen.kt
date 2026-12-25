@@ -24,6 +24,7 @@ internal fun SettingsCategoryContent(
     uiState: BrowserUiState,
     onEvent: (BrowserUiEvent) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenExtensions: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val vibration = LocalVibrationFeedback.current
@@ -41,6 +42,7 @@ internal fun SettingsCategoryContent(
             SettingsCategory.APPEARANCE -> SettingsAppearanceSection(uiState = uiState, onEvent = onEvent)
             SettingsCategory.BROWSING ->
                 SettingsBrowsingSection(uiState = uiState, onEvent = onEvent, vibration = vibration)
+            SettingsCategory.EXTENSIONS -> Unit
             SettingsCategory.TRANSLATE -> SettingsTranslateSection(uiState = uiState, onEvent = onEvent)
             SettingsCategory.READER -> SettingsReaderSection(uiState = uiState, onEvent = onEvent)
             SettingsCategory.SEARCH -> {
@@ -50,6 +52,7 @@ internal fun SettingsCategoryContent(
             SettingsCategory.PROTECTION -> SettingsProtectionSection(uiState = uiState, onEvent = onEvent)
             SettingsCategory.AI_AUTOMATION -> SettingsAiSection()
             SettingsCategory.ADVANCED -> {
+                SettingsEngineSection(onOpenExtensions = onOpenExtensions)
                 SettingsSectionHeader(title = stringResource(R.string.settings_group_data))
                 SettingsBackupSection(status = uiState.backupStatus, onEvent = onEvent)
                 SettingsSectionHeader(title = stringResource(R.string.settings_category_scripts))

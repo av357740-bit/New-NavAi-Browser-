@@ -17,6 +17,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Palette
@@ -53,6 +54,7 @@ enum class SettingsCategory(
 ) {
     APPEARANCE(Icons.Default.Palette, R.string.settings_category_appearance, R.string.settings_category_appearance_summary),
     BROWSING(Icons.Default.Language, R.string.settings_category_browsing, R.string.settings_category_browsing_summary),
+    EXTENSIONS(Icons.Default.Extension, R.string.extensions_title, R.string.settings_category_extensions_summary),
     TRANSLATE(Icons.Default.Translate, R.string.settings_category_translate, R.string.settings_category_translate_summary),
     READER(Icons.AutoMirrored.Outlined.MenuBook, R.string.settings_category_reader, R.string.settings_category_reader_summary),
     SEARCH(Icons.Default.Search, R.string.settings_category_search, R.string.settings_category_search_summary),

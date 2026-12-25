@@ -69,12 +69,20 @@ fun SettingsScreen(
                         onSelect = { selected = it },
                         modifier = Modifier.weight(1f),
                     )
+                } else if (category == SettingsCategory.EXTENSIONS) {
+                    com.jestk.browser.ui.screens.extensions.SettingsExtensionsHost(
+                        uiState = uiState,
+                        onEvent = onEvent,
+                        onBack = { selected = null },
+                        modifier = Modifier.weight(1f),
+                    )
                 } else {
                     ScreenBackButton(onClick = { selected = null })
                     SettingsCategoryContent(
                         category = category,
                         uiState = uiState,
                         onEvent = onEvent,
+                        onOpenExtensions = { selected = SettingsCategory.EXTENSIONS },
                         modifier = Modifier.weight(1f),
                     )
                 }

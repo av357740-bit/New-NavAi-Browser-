@@ -12,7 +12,10 @@ import androidx.compose.material.icons.filled.PrivacyTip
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.School
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -44,6 +47,8 @@ internal fun SettingsAboutSection(
     onEvent: (BrowserUiEvent) -> Unit,
     context: Context,
 ) {
+    var showLicenses by remember { mutableStateOf(false) }
+
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
@@ -142,6 +147,22 @@ internal fun SettingsAboutSection(
                 onClick = {},
             )
         }
+
+        row {
+            HyperlinkRow(
+                icon = Icons.Default.Code,
+                title = stringResource(R.string.settings_licenses_title),
+                subtitle = stringResource(R.string.settings_licenses_summary),
+                onClick = { showLicenses = true },
+            )
+        }
+    }
+
+    if (showLicenses) {
+        SettingsLicensesDialog(
+            onOpenUrl = { url -> openLink(context, url) },
+            onDismiss = { showLicenses = false },
+        )
     }
 }
 
