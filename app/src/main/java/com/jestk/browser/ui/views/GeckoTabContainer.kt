@@ -1,5 +1,6 @@
 package com.jestk.browser.ui.views
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -18,6 +19,7 @@ import com.jestk.browser.engine.WebViewPool
 import com.jestk.browser.engine.core.BrowserEngineType
 import com.jestk.browser.engine.core.BrowserTabEvent
 import com.jestk.browser.engine.gecko.GeckoRuntimeHolder
+import com.jestk.browser.engine.gecko.GeckoTabController
 import com.jestk.browser.engine.gecko.GeckoViewHost
 import com.jestk.browser.engine.gecko.extensions.GeckoExtensionManager
 import com.jestk.browser.engine.webPrefsFor
@@ -29,11 +31,18 @@ import com.jestk.browser.ui.viewmodel.SetPageFullscreen
 import com.jestk.browser.util.findActivity
 import kotlinx.coroutines.flow.combine
 
-/** Returns true only when [targetUrl] is non-blank and the session is not already on that URL. */
+/**
+ * Returns true ONLY when a brand-new session has not loaded anything yet and [targetUrl] is a real
+ * non-blank address. Prevents infinite redirect/reload loops when Google/DuckDuckGo/Brave append
+ * query parameters (`&sei=...`, `&t=h_`, trailing slashes) after `onPageStart`.
+ */
 internal fun shouldLoadInitialGeckoUrl(currentSessionUrl: String?, targetUrl: String): Boolean {
+    val cleanCurrent = currentSessionUrl?.trim().orEmpty()
+    if (cleanCurrent.isNotEmpty() && !cleanCurrent.equals("about:blank", ignoreCase = true)) {
+        return false
+    }
     val cleanTarget = targetUrl.trim()
-    if (cleanTarget.isEmpty() || cleanTarget.equals("about:blank", ignoreCase = true)) return false
-    return !cleanTarget.equals(currentSessionUrl?.trim(), ignoreCase = true)
+    return cleanTarget.isNotEmpty() && !cleanTarget.equals("about:blank", ignoreCase = true)
 }
 
 /** Returns true when [event] means GeckoView is ready to replace the Home/snapshot placeholder. */
@@ -42,7 +51,7 @@ internal fun shouldReleaseGeckoFirstPaint(event: BrowserTabEvent): Boolean =
         BrowserTabEvent.FirstFrameRendered -> true
         is BrowserTabEvent.PageFinished -> true
         is BrowserTabEvent.ProcessCrashed -> true
-        is BrowserTabEvent.ProgressChanged -> event.progressPercent >= 40
+        is BrowserTabEvent.ProgressChanged -> event.progressPercent >= 20
         else -> false
     }
 
@@ -85,12 +94,11 @@ internal fun BrowserViewportHost(
 }
 
 /**
- * Live Mozilla GeckoView 153 tab viewport (beta milestone).
+ * Live Mozilla GeckoView 153 tab viewport.
  *
- * Runs real `.xpi` WebExtensions directly inside open tabs, routes tab/navigation events back into
- * [BrowserUiEvent], keeps `WebExtensionController.setTabActive` synchronized, clears the Home
- * first-paint hold as soon as Gecko paints/loads, and displays an explicit Material 3 dialog
- * whenever `addons.mozilla.org` requests extension installation.
+ * Uses replay-safe [GeckoTabController.hasPainted] / [GeckoTabController.isLoading] StateFlows so
+ * no first-paint or finish event is ever missed, never re-triggers `loadUrl` on server redirects,
+ * and avoids rebinding the `Activity` delegate on every progress recomposition.
  */
 @Composable
 internal fun GeckoTabContainer(
@@ -125,13 +133,14 @@ internal fun GeckoTabContainer(
             tabId = tabId,
             workspaceId = workspaceId,
             isIncognito = currentTab?.isIncognito ?: false,
-        ) as? com.jestk.browser.engine.gecko.GeckoTabController
+        ) as? GeckoTabController
     } ?: return
 
     val pendingPrompt by installCoordinator.pendingPrompt.collectAsState()
+    val hasPainted by controller.hasPainted.collectAsState()
+    val isLoading by controller.isLoading.collectAsState()
     var lastTitle by remember(tabId) { mutableStateOf(currentTab?.title.orEmpty()) }
 
-    // Wire extension delegates and sync installed `.xpi` add-ons once Gecko runtime is active.
     DisposableEffect(installCoordinator) {
         installCoordinator.setTabOpener { url ->
             currentOnEvent.value(BrowserUiEvent.OpenNewTab(url = url))
@@ -153,13 +162,29 @@ internal fun GeckoTabContainer(
         controller.setDesktopMode(desktopUa)
     }
 
-    LaunchedEffect(controller, targetUrl) {
+    // Load only once for a brand-new blank session; subsequent navigations come from NavigationCommandEffect.
+    LaunchedEffect(controller) {
         if (shouldLoadInitialGeckoUrl(controller.currentUrl.value, targetUrl)) {
             controller.loadUrl(targetUrl)
         }
     }
 
-    // Forward navigation state and lifecycle events back into the shared ViewModel.
+    // Replay-safe first-paint release so Home never stays stuck over a loaded webpage.
+    LaunchedEffect(hasPainted, tabId, webViewPool) {
+        if (hasPainted) {
+            webViewPool.markFirstPaint(tabId)
+        }
+    }
+
+    // Ensure spinner stops even if onPageStop arrived before the SharedFlow collector attached.
+    LaunchedEffect(isLoading, tabId) {
+        val currentUrl = controller.currentUrl.value.orEmpty().ifBlank { targetUrl }
+        if (!isLoading && currentUrl.isNotBlank() && currentUrl != "about:blank") {
+            webViewPool.markFirstPaint(tabId)
+            currentOnEvent.value(BrowserUiEvent.OnPageFinished(tabId, currentUrl, lastTitle))
+        }
+    }
+
     LaunchedEffect(controller, tabId, webViewPool) {
         controller.events.collect { event ->
             if (shouldReleaseGeckoFirstPaint(event)) {
@@ -169,7 +194,9 @@ internal fun GeckoTabContainer(
                 is BrowserTabEvent.PageStarted ->
                     currentOnEvent.value(BrowserUiEvent.OnPageStarted(tabId, event.url))
                 is BrowserTabEvent.PageFinished ->
-                    currentOnEvent.value(BrowserUiEvent.OnPageFinished(tabId, event.url, lastTitle))
+                    currentOnEvent.value(
+                        BrowserUiEvent.OnPageFinished(tabId, event.url.ifBlank { targetUrl }, lastTitle),
+                    )
                 is BrowserTabEvent.ProgressChanged ->
                     currentOnEvent.value(BrowserUiEvent.OnProgressChanged(tabId, event.progressPercent))
                 is BrowserTabEvent.TitleChanged -> {
@@ -207,7 +234,7 @@ internal fun GeckoTabContainer(
         }
     }
 
-    androidx.compose.foundation.layout.Box(modifier = modifier.fillMaxSize()) {
+    Box(modifier = modifier.fillMaxSize()) {
         AndroidView(
             factory = { viewCtx ->
                 GeckoViewHost(viewCtx).apply {
@@ -216,8 +243,10 @@ internal fun GeckoTabContainer(
                 }
             },
             update = { host ->
-                host.rebind { context.findActivity() }
-                host.attachSession(controller.session)
+                if (host.geckoView.session !== controller.session) {
+                    host.rebind { context.findActivity() }
+                    host.attachSession(controller.session)
+                }
             },
             onRelease = { host ->
                 host.detachSession()

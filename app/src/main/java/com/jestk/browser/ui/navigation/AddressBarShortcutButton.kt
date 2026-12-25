@@ -1,7 +1,12 @@
 package com.jestk.browser.ui.navigation
 
 import android.content.Context
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Extension
+import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -11,12 +16,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import com.jestk.browser.JestkApplication
 import com.jestk.browser.engine.core.BrowserEngineType
 import com.jestk.browser.ui.overlays.QuickExtensionsBarSheet
@@ -35,7 +46,7 @@ internal fun executeAddressBarShortcut(
     tabId: String?,
     context: Context,
     onEvent: (BrowserUiEvent) -> Unit,
-    onOpenQuickExtensions: () -> Unit,
+    onToggleQuickExtensions: () -> Unit,
 ) {
     when (shortcut) {
         AddressBarShortcut.HOME -> onEvent(BrowserUiEvent.LoadUrl(""))
@@ -52,14 +63,14 @@ internal fun executeAddressBarShortcut(
         }
         AddressBarShortcut.NEW_TAB -> onEvent(BrowserUiEvent.OpenNewTab(""))
         AddressBarShortcut.REFRESH -> tabId?.let { onEvent(ReloadTab(it)) }
-        AddressBarShortcut.EXTENSION -> onOpenQuickExtensions()
+        AddressBarShortcut.EXTENSION -> onToggleQuickExtensions()
         AddressBarShortcut.FAVORITES -> onEvent(BrowserUiEvent.OpenFavorites)
     }
 }
 
 /**
- * Customizable right-corner shortcut icon shared by both [UnifiedBottomBar] (top/bottom dock strip)
- * and [AddressBar], so the chosen shortcut is always visible regardless of dock layout.
+ * Customizable right-corner shortcut icon shared by both [UnifiedBottomBar] and [AddressBar].
+ * Displays outlined puzzle when closed and accent-filled highlight when the Extensions Panel is open.
  */
 @Composable
 internal fun AddressBarShortcutButton(
@@ -73,6 +84,19 @@ internal fun AddressBarShortcutButton(
     val shortcut by AddressBarShortcutStore.shortcut.collectAsState()
     var showQuickExtensions by remember { mutableStateOf(false) }
 
+    val isExtensionsOpen = showQuickExtensions && shortcut == AddressBarShortcut.EXTENSION
+    val displayIcon = when (shortcut) {
+        AddressBarShortcut.EXTENSION ->
+            if (isExtensionsOpen) Icons.Filled.Extension else Icons.Outlined.Extension
+        else -> shortcut.icon
+    }
+    val iconTint = if (isExtensionsOpen) MaterialTheme.colorScheme.onPrimary else tint
+    val bgModifier = if (isExtensionsOpen) {
+        Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.primary)
+    } else {
+        Modifier
+    }
+
     IconButton(
         onClick = {
             executeAddressBarShortcut(
@@ -80,26 +104,40 @@ internal fun AddressBarShortcutButton(
                 tabId = tabId,
                 context = context,
                 onEvent = onEvent,
-                onOpenQuickExtensions = { showQuickExtensions = true },
+                onToggleQuickExtensions = { showQuickExtensions = !showQuickExtensions },
             )
         },
-        modifier = modifier.size(40.dp).testTag("address_bar_corner_shortcut"),
+        modifier = modifier
+            .size(48.dp)
+            .then(bgModifier)
+            .semantics {
+                if (shortcut == AddressBarShortcut.EXTENSION) {
+                    stateDescription = if (isExtensionsOpen) "expanded" else "collapsed"
+                }
+            }
+            .testTag("address_bar_corner_shortcut"),
     ) {
         Icon(
-            imageVector = shortcut.icon,
+            imageVector = displayIcon,
             contentDescription = stringResource(shortcut.labelRes),
-            tint = tint,
-            modifier = Modifier.size(20.dp),
+            tint = iconTint,
+            modifier = Modifier.size(22.dp),
         )
     }
 
     if (showQuickExtensions) {
-        QuickExtensionsBarSheet(
-            onManageExtensions = {
-                showQuickExtensions = false
-                onEvent(OpenSettingsCategory(SettingsCategory.EXTENSIONS))
-            },
-            onDismiss = { showQuickExtensions = false },
-        )
+        Popup(
+            alignment = Alignment.BottomCenter,
+            onDismissRequest = { showQuickExtensions = false },
+            properties = PopupProperties(focusable = true, dismissOnBackPress = true, dismissOnClickOutside = true),
+        ) {
+            QuickExtensionsBarSheet(
+                onManageExtensions = {
+                    showQuickExtensions = false
+                    onEvent(OpenSettingsCategory(SettingsCategory.EXTENSIONS))
+                },
+                onDismiss = { showQuickExtensions = false },
+            )
+        }
     }
 }
