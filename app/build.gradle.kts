@@ -108,6 +108,11 @@ android {
     }
 
     packaging {
+        jniLibs {
+            // Compress GeckoView's libxul.so (~153 MB raw) inside direct APK downloads so users
+            // download ~105-115 MB instead of ~220 MB, without removing any feature.
+            useLegacyPackaging = true
+        }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
             excludes += "/META-INF/LICENSE.md"
