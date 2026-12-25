@@ -475,11 +475,16 @@ class JestkWebViewClient(
          */
         internal fun isSecurityChallengePage(url: String, title: String?): Boolean {
             val host = runCatching { Uri.parse(url).host.orEmpty() }.getOrDefault("")
+            val pageTitle = title?.trim().orEmpty()
             return AdBlockerEngine.isAllowlistedAuthDomain(host) ||
                 PageEnhancementPolicy.isChallengeHost(host) ||
                 url.contains("/cdn-cgi/challenge-platform", ignoreCase = true) ||
                 url.contains("/recaptcha/", ignoreCase = true) ||
-                title?.trim().equals("Just a moment...", ignoreCase = true)
+                url.contains("/sorry/", ignoreCase = true) ||
+                pageTitle.equals("Just a moment...", ignoreCase = true) ||
+                pageTitle.equals("I'm not a robot", ignoreCase = true) ||
+                pageTitle.equals("Unusual traffic", ignoreCase = true) ||
+                pageTitle.startsWith("Before you continue to Google", ignoreCase = true)
         }
 
         fun extractHost(url: String): String = UrlSecurityUtils.extractHost(url)

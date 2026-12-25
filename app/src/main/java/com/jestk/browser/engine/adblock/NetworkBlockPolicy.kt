@@ -2,6 +2,7 @@ package com.jestk.browser.engine.adblock
 
 import android.webkit.WebResourceResponse
 import com.jestk.browser.engine.AdBlockerEngine
+import com.jestk.browser.engine.PageEnhancementPolicy
 
 /** The parts of a `WebResourceRequest` the policy looks at. */
 data class NetworkRequest(
@@ -79,6 +80,10 @@ object NetworkBlockPolicy {
     private fun documentVerdict(url: String, adsEnabled: Boolean, isDocumentAllowed: (String) -> Boolean): NetworkVerdict {
         if (!adsEnabled || !AdBlockerEngine.isNativeReady()) return NetworkVerdict.Allow
         if (isDocumentAllowed(url)) return NetworkVerdict.Allow
+        // A `$document` rule must never swap a search-result page or a CAPTCHA/security-check page
+        // for our own block page: the user tapped search and got "Proceed" instead of results, and
+        // every retry hit the same rule again (it looked like the page reloaded forever).
+        if (PageEnhancementPolicy.shouldSkipPageEnhancements(url)) return NetworkVerdict.Allow
         val decision = AdBlockerEngine.decide(url, url, RequestType.DOCUMENT, adsEnabled = true, trackersEnabled = false)
         return if (decision.block) NetworkVerdict.BlockDocument(url) else NetworkVerdict.Allow
     }

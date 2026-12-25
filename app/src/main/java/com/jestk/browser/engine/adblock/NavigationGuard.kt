@@ -1,6 +1,7 @@
 package com.jestk.browser.engine.adblock
 
 import com.jestk.browser.engine.AdBlockerEngine
+import com.jestk.browser.engine.PageEnhancementPolicy
 import com.jestk.browser.util.UrlSecurityUtils
 
 /** One main-frame navigation of a tab, as `shouldOverrideUrlLoading` sees it. */
@@ -57,6 +58,8 @@ class NavigationGuard(
      * native engine is loaded: the ad list check above is then the same `$document` check.
      */
     private val isBlockPageAvailable: () -> Boolean = AdBlockerEngine::isNativeReady,
+    /** Search-result and CAPTCHA/security-check pages are never treated as a listed ad URL. */
+    private val isSearchOrChallengePage: (String) -> Boolean = PageEnhancementPolicy::shouldSkipPageEnhancements,
 ) {
     fun evaluate(nav: GuardedNavigation, settings: GuardSettings): GuardVerdict {
         val url = nav.url
@@ -67,7 +70,9 @@ class NavigationGuard(
         // A tapped link to a listed host gets the block page, which explains and offers both
         // "Go back" and "Proceed anyway"; stopping it here as well would ask twice. A script jump
         // without a tap is still stopped here, so the user stays on the page they were reading.
-        if (adBlockActive && isListedAdUrl(url) && !(nav.hasGesture && isBlockPageAvailable())) {
+        if (adBlockActive && isListedAdUrl(url) && !isSearchOrChallengePage(url) &&
+            !(nav.hasGesture && isBlockPageAvailable())
+        ) {
             return GuardVerdict.BLOCK_LISTED
         }
 

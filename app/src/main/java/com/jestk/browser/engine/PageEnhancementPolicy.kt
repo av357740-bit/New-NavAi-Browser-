@@ -61,9 +61,22 @@ object PageEnhancementPolicy {
     fun shouldSkipPageEnhancements(url: String?, title: String? = null): Boolean {
         if (url.isNullOrBlank() || url == "about:blank") return true
         if (JestkWebViewClient.isSecurityChallengePage(url, title)) return true
-        val host = SearchEngineHosts.hostOf(url) ?: return false
+        // `hostOf` uses java.net.URI, which throws on a raw space or an un-encoded non-ASCII
+        // query (a Devanagari search). Falling back to null here meant "not a search engine", so
+        // the zoom/viewport/script guards were skipped on exactly those searches.
+        val host = SearchEngineHosts.hostOf(url) ?: hostFromRawUrl(url) ?: return false
         if (host.lowercase() in NON_SEARCH_GOOGLE_SUBDOMAINS) return false
         return SearchEngineHosts.isSearchEngineHost(host) || isChallengeHost(host)
+    }
+
+    /** Host taken straight from the URL text, for URLs [java.net.URI] refuses to parse. */
+    private fun hostFromRawUrl(url: String): String? {
+        val afterScheme = url.substringAfter("://", missingDelimiterValue = "")
+        if (afterScheme.isEmpty()) return null
+        val host = afterScheme.substringBefore('/').substringBefore('?').substringBefore('#')
+            .substringBefore('@').substringBefore(':')
+            .trim().lowercase().removePrefix("www.")
+        return host.takeIf { it.isNotEmpty() && it.contains('.') }
     }
 
     /**

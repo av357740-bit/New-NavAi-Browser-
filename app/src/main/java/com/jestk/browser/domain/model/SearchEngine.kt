@@ -48,9 +48,11 @@ data class SearchEngine(
         val lower = url.lowercase()
         when (id.lowercase()) {
             "google" -> {
-                if (!((lower.contains("google.") || lower.contains("google.com")) &&
-                    lower.contains("/search") &&
-                    (lower.contains("?q=") || lower.contains("&q=")))) return null
+                // Check the PATH, not a substring anywhere: Google's /sorry/index?continue=.../search?q=...
+                // challenge page contains both "/search" and "&q=" and was read as a search query.
+                val path = runCatching { java.net.URI(url).path }.getOrNull().orEmpty().lowercase()
+                if (!path.startsWith("/search")) return null
+                if (!(lower.contains("?q=") || lower.contains("&q="))) return null
             }
             "duckduckgo" -> {
                 if (!(lower.contains("duckduckgo.com") && (lower.contains("?q=") || lower.contains("&q=")))) return null
