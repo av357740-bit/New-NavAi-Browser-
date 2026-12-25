@@ -157,10 +157,16 @@ internal fun WebViewPool.applyWebPrefs(
     } else {
         state.appliedMetadata
     }
+    // A failed client-hint apply must not be retried on every navigation: `metadataNeedsSync`
+    // stayed true forever, so `setUserAgentMetadata` ran again on each main-frame request and
+    // Chromium restarted the load — the page kept reloading and never finished (worst on search
+    // engines, which are navigated to constantly). Treat a supported-but-failed apply as settled;
+    // it is retried only when the desktop/mobile mode actually changes.
+    val metadataSettled = metadataApplied || metadataSupported
     val next = state.copy(
         prefs = prefs,
         appliedDesktopUa = effectiveDesktop,
-        appliedMetadata = metadataApplied,
+        appliedMetadata = metadataSettled,
         appliedExempt = isExempt,
     )
     webView.setTag(R.id.web_prefs, next)
