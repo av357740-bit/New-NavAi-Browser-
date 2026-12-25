@@ -214,6 +214,7 @@ internal fun ExtensionPopupSheetView(
                     AndroidView(
                         factory = { ctx ->
                             GeckoView(ctx).apply {
+                                setViewBackend(GeckoView.BACKEND_TEXTURE_VIEW)
                                 setSession(livePopupSession)
                             }
                         },
