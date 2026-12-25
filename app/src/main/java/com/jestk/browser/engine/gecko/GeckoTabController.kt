@@ -1,5 +1,6 @@
 package com.jestk.browser.engine.gecko
 
+import android.util.Log
 import com.jestk.browser.engine.core.BrowserEngineType
 import com.jestk.browser.engine.core.BrowserTabController
 import com.jestk.browser.engine.core.BrowserTabEvent
@@ -23,6 +24,8 @@ import java.lang.ref.WeakReference
  * Never calls `loadUri("javascript:...")` (Q14) and keeps all navigation/lifecycle callbacks
  * routed through [events] so the UI layer remains engine-agnostic.
  */
+private const val TAG = "GeckoTabController"
+
 class GeckoTabController(
     override val tabId: String,
     val session: GeckoSession,
@@ -156,6 +159,8 @@ class GeckoTabController(
                             ),
                         )
                     }
+                    _isLoading.value = false
+                    _hasPainted.value = true
                     onLoadErrorClassified?.invoke(uri, classified)
                     // Never bypass untrusted certificates automatically (Q16).
                     return null
@@ -184,6 +189,10 @@ class GeckoTabController(
                 override fun onProgressChange(session: GeckoSession, progress: Int) {
                     val clamped = progress.coerceIn(0, 100)
                     if (clamped >= 20) _hasPainted.value = true
+                    // A page that reaches 100% is no longer loading even if onPageStop never arrives
+                    // (denied load, stopped navigation). Without this the tab stayed "loading", the
+                    // first-paint hold was never released and Home stayed drawn over the page forever.
+                    if (clamped >= 100) _isLoading.value = false
                     _events.tryEmit(BrowserTabEvent.ProgressChanged(clamped))
                 }
 
@@ -287,12 +296,22 @@ class GeckoTabController(
         }
         _currentUrl.value = safeUrl
         _isLoading.value = true
-        session.loadUri(safeUrl)
+        runCatching { session.loadUri(safeUrl) }.onFailure { error ->
+            // A refused load never calls onPageStart/onPageStop, so clear the flag here or the tab
+            // stays "loading" (and the first-paint placeholder stays up) for the rest of the session.
+            _isLoading.value = false
+            _hasPainted.value = true
+            Log.w(TAG, "loadUri failed", error)
+        }
     }
 
     override fun reload() {
+        if (_currentUrl.value.isNullOrBlank()) return
         _isLoading.value = true
-        session.reload()
+        runCatching { session.reload() }.onFailure { error ->
+            _isLoading.value = false
+            Log.w(TAG, "reload failed", error)
+        }
     }
 
     override fun stop() {
