@@ -65,7 +65,7 @@ class VaultSecurityTest {
 
     @Test
     fun vaultPackage_containsZeroAndroidImportsForWindowsReuse() {
-        val file = File("src/main/java/com/jestk/browser/vault/VaultSecurity.kt")
+        val file = File("src/main/kotlin/com/jestk/browser/vault/VaultSecurity.kt")
         assertThat(file.exists()).isTrue()
         assertThat(file.readText()).doesNotContain("import android.")
     }
