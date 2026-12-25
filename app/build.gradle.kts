@@ -157,6 +157,7 @@ apply(from = rootProject.file("gradle/test-watchdog.gradle.kts"))
 dependencies {
     // Network & HTTP Client
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation(project(":core-shared"))
     implementation("androidx.work:work-runtime-ktx:2.9.1")
 
     // AndroidX Core & Lifecycle

@@ -33,8 +33,11 @@ jobs:
       - name: Run Guardrails & Room Migration Gate
         run: bash tools/guardrails.sh
 
+      - name: Run Shared & Desktop JVM Tests
+        run: bash ./gradlew :core-shared:test :desktop-app:test --no-daemon --stacktrace
+
       - name: Run Unit & Visual Tests
-        run: bash ./gradlew testDebugUnitTest -PfastBuild --no-daemon --stacktrace
+        run: bash ./gradlew :app:testDebugUnitTest -PfastBuild --no-daemon --stacktrace
 
       - name: Run Android Lint
         run: bash ./gradlew :app:lintDebug -PfastBuild --no-daemon --stacktrace

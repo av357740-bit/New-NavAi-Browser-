@@ -35,3 +35,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "jestk-browser"
 include(":app")
+include(":core-shared")
+include(":desktop-app")
