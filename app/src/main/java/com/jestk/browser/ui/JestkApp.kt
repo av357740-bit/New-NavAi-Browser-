@@ -94,7 +94,7 @@ import com.jestk.browser.ui.views.CertificateErrorLayer
 import com.jestk.browser.ui.views.HomeScreen
 import com.jestk.browser.ui.views.TabSwitchPageHost
 import com.jestk.browser.ui.views.WebViewClientDeps
-import com.jestk.browser.ui.views.WebViewContainer
+import com.jestk.browser.ui.views.BrowserViewportHost
 import com.jestk.browser.ui.views.recordHomePage
 import com.jestk.browser.util.findActivity
 import com.navai.browser.ui.effects.AiActionOverlay
@@ -350,7 +350,7 @@ private fun JestkMainViewport(
             .background(appBackgroundBrush),
     ) {
         uiState.activeTabId?.let { activeId ->
-            WebViewContainer(
+            BrowserViewportHost(
                 tabId = activeId,
                 webViewPool = webViewPool,
                 uiState = uiState,

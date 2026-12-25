@@ -852,5 +852,12 @@
     <string name="address_bar_shortcut_favorites">Избранное</string>
     <string name="extensions_quick_bar_manage">Управление расширениями</string>
     <string name="extensions_quick_bar_empty">Расширения ещё не установлены. Нажмите «Управление», чтобы добавить uBlock Origin, Dark Reader или .xpi.</string>
+    <string name="extensions_switch_to_gecko">Включить GeckoView</string>
+    <string name="extension_install_prompt_title">Добавить %1$s?</string>
+    <string name="extension_install_prompt_version">Версия %1$s</string>
+    <string name="extension_install_prompt_permissions_label">Запрашиваемый доступ:</string>
+    <string name="extension_install_prompt_permission_item">• %1$s</string>
+    <string name="extension_install_prompt_add">Добавить</string>
+    <string name="extension_install_prompt_cancel">Отмена</string>
     <string name="licenses_close">Закрыть</string>
 </resources>

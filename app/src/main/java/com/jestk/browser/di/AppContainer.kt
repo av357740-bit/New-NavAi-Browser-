@@ -40,12 +40,16 @@ import com.jestk.browser.engine.FaviconManager
 import com.jestk.browser.engine.SnapshotEngine
 import com.jestk.browser.engine.WebViewPool
 import com.jestk.browser.engine.core.BrowserEnginePool
+import com.jestk.browser.engine.core.BrowserEngineType
 import com.jestk.browser.engine.core.ExtensionManager
 import com.jestk.browser.engine.download.DownloadLocations
 import com.jestk.browser.engine.download.HoriDownloadManager
 import com.jestk.browser.engine.gecko.GeckoRuntimeHolder
+import com.jestk.browser.engine.gecko.GeckoSessionPool
+import com.jestk.browser.engine.gecko.extensions.GeckoExtensionInstallCoordinator
 import com.jestk.browser.engine.gecko.extensions.GeckoExtensionManager
 import com.jestk.browser.engine.webview.WebViewEnginePool
+import com.jestk.browser.ui.screens.BrowserEnginePreferenceStore
 import com.jestk.browser.ui.viewmodel.BrowserViewModel
 
 interface AppContainer {
@@ -59,6 +63,7 @@ interface AppContainer {
     val userScriptRepository: UserScriptRepository
     val extensionRepository: ExtensionRepository
     val extensionManager: ExtensionManager
+    val extensionInstallCoordinator: GeckoExtensionInstallCoordinator
     val historyRepository: HistoryRepository
     val favoriteRepository: FavoriteRepository
     val settingsRepository: SettingsRepository
@@ -66,6 +71,7 @@ interface AppContainer {
     val downloadManager: HoriDownloadManager
     val searchEngineRepository: SearchEngineRepository
     val webViewPool: WebViewPool
+    val geckoSessionPool: GeckoSessionPool
     val browserEnginePool: BrowserEnginePool
     val viewModelFactory: ViewModelProvider.Factory
 
@@ -106,8 +112,19 @@ class DefaultAppContainer(
 
     override val webViewPool: WebViewPool by webViewPoolDelegate
 
+    private val geckoSessionPoolDelegate =
+        lazy {
+            GeckoSessionPool(context.applicationContext)
+        }
+
+    override val geckoSessionPool: GeckoSessionPool by geckoSessionPoolDelegate
+
     override val browserEnginePool: BrowserEnginePool by lazy {
-        WebViewEnginePool(webViewPool)
+        if (BrowserEnginePreferenceStore.load(context) == BrowserEngineType.GECKOVIEW) {
+            geckoSessionPool
+        } else {
+            WebViewEnginePool(webViewPool)
+        }
     }
 
     override val tabRepository: TabRepository by lazy {
@@ -146,6 +163,12 @@ class DefaultAppContainer(
         GeckoExtensionManager(
             repository = extensionRepository,
             controllerProvider = { GeckoRuntimeHolder.getOrCreate(context).webExtensionController },
+        )
+    }
+
+    override val extensionInstallCoordinator: GeckoExtensionInstallCoordinator by lazy {
+        GeckoExtensionInstallCoordinator(
+            extensionManager = extensionManager as GeckoExtensionManager,
         )
     }
 
@@ -198,9 +221,13 @@ class DefaultAppContainer(
         }
 
     override fun shutdown() {
-        // The pool is created lazily: only tear it down when it was actually instantiated.
+        // The pools are created lazily: only tear them down when actually instantiated.
         if (webViewPoolDelegate.isInitialized()) {
             webViewPoolDelegate.value.shutdown()
+        }
+        if (geckoSessionPoolDelegate.isInitialized()) {
+            geckoSessionPoolDelegate.value.saveAllStates()
+            geckoSessionPoolDelegate.value.clearAll()
         }
         SnapshotEngine.shutdown()
         FaviconManager.shutdown()

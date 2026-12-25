@@ -836,5 +836,12 @@
     <string name="address_bar_shortcut_favorites">Favorites</string>
     <string name="extensions_quick_bar_manage">Manage extensions</string>
     <string name="extensions_quick_bar_empty">No extensions installed yet. Tap Manage to add uBlock Origin, Dark Reader, or .xpi files.</string>
+    <string name="extensions_switch_to_gecko">Enable GeckoView</string>
+    <string name="extension_install_prompt_title">Add %1$s?</string>
+    <string name="extension_install_prompt_version">Version %1$s</string>
+    <string name="extension_install_prompt_permissions_label">Requested access:</string>
+    <string name="extension_install_prompt_permission_item">• %1$s</string>
+    <string name="extension_install_prompt_add">Add</string>
+    <string name="extension_install_prompt_cancel">Cancel</string>
     <string name="licenses_close">Close</string>
 </resources>

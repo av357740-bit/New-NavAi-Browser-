@@ -44,6 +44,45 @@ internal fun NavigationCommandEffect(
                 context.pinSiteShortcut(command.url, command.title, command.faviconUrl)
                 return@collectLatest
             }
+            val appContainer = (context.applicationContext as? com.jestk.browser.JestkApplication)?.container
+            val isGecko = com.jestk.browser.ui.screens.BrowserEnginePreferenceStore.load(context) ==
+                com.jestk.browser.engine.core.BrowserEngineType.GECKOVIEW
+            if (isGecko && appContainer != null) {
+                val geckoPool = appContainer.geckoSessionPool
+                val state = viewModel.uiState.value
+                when (command) {
+                    is NavigationCommand.DropWebView -> {
+                        geckoPool.remove(command.tabId, keepState = false)
+                        return@collectLatest
+                    }
+                    is NavigationCommand.GoBackInTab -> {
+                        geckoPool.getGeckoController(command.tabId)?.goBack()
+                        return@collectLatest
+                    }
+                    is NavigationCommand.ReloadTab -> {
+                        geckoPool.getGeckoController(command.tabId)?.reload()
+                        return@collectLatest
+                    }
+                    else -> Unit
+                }
+                val activeId = state.activeTabId ?: return@collectLatest
+                val currentTab = state.allTabs.find { it.id == activeId } ?: state.tabs.find { it.id == activeId }
+                val activeWorkspaceId = currentTab?.workspaceId ?: state.activeWorkspaceId
+                when (command) {
+                    is NavigationCommand.LoadUrl -> {
+                        val targetTab = currentTab?.let { if (it.url == command.url) it else it.copy(url = command.url) }
+                        val targetPrefs = webPrefsFor(targetTab, state.workspaces, activeWorkspaceId)
+                        val controller = geckoPool.getOrCreate(activeId, activeWorkspaceId, currentTab?.isIncognito ?: false)
+                        controller.setDesktopMode(targetPrefs.desktopUa)
+                        controller.loadUrl(command.url)
+                    }
+                    is NavigationCommand.GoBack -> geckoPool.getGeckoController(activeId)?.goBack()
+                    is NavigationCommand.StopLoading -> geckoPool.getGeckoController(activeId)?.stop()
+                    is NavigationCommand.ExitFullscreen -> geckoPool.getGeckoController(activeId)?.exitFullscreen()
+                    else -> Unit
+                }
+                return@collectLatest
+            }
             if (command is NavigationCommand.DropWebView) {
                 dropWebView(webViewPool, command.tabId)
                 return@collectLatest

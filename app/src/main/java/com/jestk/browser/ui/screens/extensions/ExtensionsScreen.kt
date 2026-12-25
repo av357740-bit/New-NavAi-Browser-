@@ -73,6 +73,7 @@ fun ExtensionsScreen(
     activePageUrl: String? = null,
     lastInstallError: ExtensionInstallError? = null,
     onDismissError: () -> Unit = {},
+    onSwitchToGeckoView: (() -> Unit)? = null,
 ) {
     var searchQuery by remember { mutableStateOf("") }
     val filtered = remember(searchQuery, installedExtensions, catalogEntries) {
@@ -106,6 +107,8 @@ fun ExtensionsScreen(
                     InfoBannerCard(
                         text = stringResource(R.string.extensions_engine_note),
                         isError = false,
+                        actionLabel = if (onSwitchToGeckoView != null) stringResource(R.string.extensions_switch_to_gecko) else null,
+                        onDismiss = onSwitchToGeckoView,
                     )
                 }
             }
@@ -373,6 +376,7 @@ private fun ChromeWebStoreHelperCard(
 private fun InfoBannerCard(
     text: String,
     isError: Boolean,
+    actionLabel: String? = null,
     onDismiss: (() -> Unit)? = null,
 ) {
     val bg = if (isError) MaterialTheme.colorScheme.errorContainer
@@ -397,7 +401,7 @@ private fun InfoBannerCard(
             )
             if (onDismiss != null) {
                 TextButton(onClick = onDismiss) {
-                    Text(stringResource(R.string.extensions_popup_close), color = fg)
+                    Text(actionLabel ?: stringResource(R.string.extensions_popup_close), color = fg)
                 }
             }
         }

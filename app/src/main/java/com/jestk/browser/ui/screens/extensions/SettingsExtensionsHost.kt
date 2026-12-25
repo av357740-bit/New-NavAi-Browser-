@@ -41,7 +41,8 @@ internal fun SettingsExtensionsHost(
     val geckoManager = manager as? GeckoExtensionManager
     val fallbackFlow = remember { MutableStateFlow(emptyList<com.jestk.browser.engine.core.BrowserExtensionSummary>()) }
     val installed by (manager?.extensions ?: fallbackFlow).collectAsState()
-    val activeEngine = remember(context) { BrowserEnginePreferenceStore.load(context) }
+    BrowserEnginePreferenceStore.load(context)
+    val activeEngine by BrowserEnginePreferenceStore.engine.collectAsState()
     var lastError by remember { mutableStateOf<ExtensionInstallError?>(null) }
 
     LaunchedEffect(geckoManager) {
@@ -90,7 +91,13 @@ internal fun SettingsExtensionsHost(
             scope.launch { geckoManager?.setPinnedToMenu(id, pinned) }
         },
         onOpenOptions = { id ->
-            manager?.openOptions(id)
+            val optionsUrl = geckoManager?.resolveOptionsUrl(id)
+            if (!optionsUrl.isNullOrBlank()) {
+                onEvent(BrowserUiEvent.DismissOverlay)
+                onEvent(BrowserUiEvent.OpenNewTab(url = optionsUrl))
+            } else {
+                manager?.openOptions(id)
+            }
         },
         onCheckUpdate = { id ->
             scope.launch {
@@ -104,6 +111,12 @@ internal fun SettingsExtensionsHost(
         activePageUrl = uiState.activeTab?.url,
         lastInstallError = lastError,
         onDismissError = { lastError = null },
+        onSwitchToGeckoView = {
+            BrowserEnginePreferenceStore.save(
+                context,
+                com.jestk.browser.engine.core.BrowserEngineType.GECKOVIEW,
+            )
+        },
         modifier = modifier,
     )
 }
