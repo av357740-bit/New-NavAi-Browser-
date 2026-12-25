@@ -74,7 +74,10 @@ jobs:
             exit 1
           fi
           python3 tools/check_16kb_alignment.py "$RAW_APK"
-          VERSION_CODE=$(grep -E 'versionCode\s*=\s*[0-9]+' app/build.gradle.kts | head -1 | grep -oE '[0-9]+')
+          VERSION_CODE=$(grep -E 'versionCode\s*=\s*[0-9]+' app/build.gradle.kts | head -1 | grep -oE '[0-9]+' || true)
+          if [ -z "$VERSION_CODE" ]; then
+            VERSION_CODE="${{ github.run_number }}"
+          fi
           RELEASE_APK="navai-browser-${VERSION_CODE}.apk"
           RELEASE_AAB="navai-browser-${VERSION_CODE}.aab"
 

@@ -7,6 +7,9 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -30,6 +33,12 @@ jobs:
           java-version: '17'
           cache: 'gradle'
 
+      - name: Cache Fallback Debug Keystore (temporary until KEYSTORE_* secrets are set)
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: navai-fallback-debug-keystore-v1
+
       - name: Validate Gradle Wrapper
         uses: gradle/actions/wrapper-validation@v3
 
@@ -41,15 +50,15 @@ jobs:
 
       - name: Assemble Debug & Release APKs
         run: |
-          GRADLE_FLAGS="-PfastBuild"
+          GRADLE_FLAGS="-PfastBuild -PciVersionCode=${{ github.run_number }}"
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            GRADLE_FLAGS=""
+            GRADLE_FLAGS="-PciVersionCode=${{ github.run_number }}"
           fi
           bash ./gradlew assembleDebug assembleRelease $GRADLE_FLAGS --no-daemon --stacktrace
           echo "=== Produced APK sizes ==="
           ls -lh app/build/outputs/apk/debug/*.apk app/build/outputs/apk/release/*.apk
 
-      - name: Sign & Verify Release APK (v1+v2+v3, no debug fallback)
+      - name: Sign & Verify Release APK (v1+v2+v3)
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
@@ -59,8 +68,8 @@ jobs:
         run: |
           FALLBACK_DEBUG=0
           if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_PASSWORD" ]; then
-            echo "::warning::Release signing secrets are missing, so the release APK will be signed with the debug key."
-            echo "::warning::Add KEYSTORE_BASE64, KEY_ALIAS, KEYSTORE_PASSWORD and KEY_PASSWORD to keep one stable key."
+            echo "::warning::Release signing secrets are missing, so the release APK uses the cached fallback debug key."
+            echo "::warning::Add KEYSTORE_BASE64, KEY_ALIAS, KEYSTORE_PASSWORD and KEY_PASSWORD for a permanent backup-safe signing key."
             FALLBACK_DEBUG=1
           fi
 
@@ -81,10 +90,12 @@ jobs:
           BUILD_TOOLS_DIR=$(find "${ANDROID_HOME}/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)
           APKSIGNER_BIN="${BUILD_TOOLS_DIR}/apksigner"
           AAPT_BIN="${BUILD_TOOLS_DIR}/aapt"
-          VERSION_CODE=$(grep -E 'versionCode\s*=\s*[0-9]+' app/build.gradle.kts | head -1 | grep -oE '[0-9]+')
+          VERSION_CODE="${{ github.run_number }}"
           RELEASE_OUT="app/build/outputs/apk/release/navai-browser-${VERSION_CODE}.apk"
+          RELEASE_LATEST="app/build/outputs/apk/release/navai-browser-latest.apk"
 
           if [ "$FALLBACK_DEBUG" = "1" ]; then
+            mkdir -p "$HOME/.android"
             SIGN_KS="$HOME/.android/debug.keystore"
             if [ ! -f "$SIGN_KS" ]; then
               keytool -genkeypair -v -keystore "$SIGN_KS" -storepass android -keypass android \
@@ -110,6 +121,7 @@ jobs:
             --v3-signing-enabled true \
             --out "$RELEASE_OUT" \
             "$RELEASE_RAW"
+          cp "$RELEASE_OUT" "$RELEASE_LATEST"
           rm -f release.jks
 
           echo "=== Verifying APK signature ==="
@@ -146,11 +158,13 @@ jobs:
 
           echo "VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
           echo "RELEASE_OUT=$RELEASE_OUT" >> "$GITHUB_ENV"
+          echo "RELEASE_LATEST=$RELEASE_LATEST" >> "$GITHUB_ENV"
 
       - name: Copy & Rename Debug APK
         run: |
           DEBUG_RAW=$(find app/build/outputs/apk/debug -name '*.apk' | head -1)
           cp "$DEBUG_RAW" "app/build/outputs/apk/debug/navai-debug.apk"
+          cp "$DEBUG_RAW" "app/build/outputs/apk/debug/navai-browser-debug-latest.apk"
 
       - name: Upload R8 Mapping (private retention)
         uses: actions/upload-artifact@v4
@@ -176,3 +190,20 @@ jobs:
           path: app/build/outputs/apk/release/navai-browser-*.apk
           if-no-files-found: warn
           retention-days: 7
+
+      - name: Publish Direct APK Downloads to Latest GitHub Release (No ZIP)
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="latest"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" \
+              --title "NavAI Browser — Latest Direct Downloads (APK & Windows EXE)" \
+              --notes "Direct 1-click downloads (no .zip extraction needed). Free ₹0 builds from GitHub Actions." \
+              --latest || true
+          fi
+          gh release upload "$TAG" \
+            "app/build/outputs/apk/release/navai-browser-latest.apk" \
+            "app/build/outputs/apk/debug/navai-browser-debug-latest.apk" \
+            --clobber
