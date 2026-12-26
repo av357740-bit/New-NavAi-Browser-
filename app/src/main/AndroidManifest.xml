@@ -125,6 +125,13 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".ui.player.NavAiMoviePlayerActivity"
+            android:exported="false"
+            android:theme="@style/Theme.JestkBrowser"
+            android:supportsPictureInPicture="true"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|uiMode|fontScale" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
