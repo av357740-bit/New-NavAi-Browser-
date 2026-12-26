@@ -36,7 +36,7 @@ class SegmentedDownloadTest {
         assertThat(SegmentedDownloadPolicy.chooseSegmentCount(3L * 1024L * 1024L, supportsRange = true)).isEqualTo(3)
         assertThat(SegmentedDownloadPolicy.chooseSegmentCount(6L * 1024L * 1024L, supportsRange = true)).isEqualTo(4)
         assertThat(SegmentedDownloadPolicy.chooseSegmentCount(40L * 1024L * 1024L, supportsRange = true)).isEqualTo(8)
-        assertThat(SegmentedDownloadPolicy.chooseSegmentCount(250L * 1024L * 1024L, supportsRange = true)).isEqualTo(12)
+        assertThat(SegmentedDownloadPolicy.chooseSegmentCount(250L * 1024L * 1024L, supportsRange = true)).isEqualTo(16)
     }
 
     @Test

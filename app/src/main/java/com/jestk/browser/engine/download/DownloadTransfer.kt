@@ -328,6 +328,9 @@ internal suspend fun HoriDownloadManager.runDownloadTransfer(
         }
 
         _activeDownloads.update { it - id }
+        if (SegmentedDownloadPolicy.isVideoFile(completedItem.fileName, completedItem.mimeType)) {
+            DownloadRangeTracker.markCompleted(id, completedItem.filePath, completedTotal)
+        }
         _completedDownloads.emit(completedItem)
         Log.d(TAG, "Completed download $id ($completedTotal bytes)")
 
@@ -351,6 +354,7 @@ internal suspend fun HoriDownloadManager.runDownloadTransfer(
         if (!job.isActive) return
         Log.e(TAG, "Download $id failed", t)
         val errorMsg = t.message ?: context.getString(R.string.downloads_failed)
+        DownloadRangeTracker.markFailed(id, errorMsg)
         downloadRepository.updateStatus(id, DownloadStatus.FAILED, errorMsg)
 
         _activeDownloads.update { current ->
@@ -426,6 +430,11 @@ private suspend fun HoriDownloadManager.runSingleStreamTransfer(
 
     val inputStream = body.byteStream()
     val outputStream = FileOutputStream(partFile, append)
+    val trackVideo = SegmentedDownloadPolicy.isVideoFile(item.fileName, item.mimeType)
+    if (trackVideo) {
+        DownloadRangeTracker.register(id, partFile.absolutePath, totalBytes)
+        if (downloadedBytes > 0L) DownloadRangeTracker.markWritten(id, 0L, downloadedBytes)
+    }
     val buffer = ByteArray(BUFFER_SIZE)
     var bytesRead: Int
     var lastProgressEmitTime = System.currentTimeMillis()
@@ -437,7 +446,9 @@ private suspend fun HoriDownloadManager.runSingleStreamTransfer(
     try {
         while (inputStream.read(buffer).also { bytesRead = it } != -1) {
             job.ensureActive()
+            val chunkOffset = downloadedBytes
             outputStream.write(buffer, 0, bytesRead)
+            if (trackVideo) DownloadRangeTracker.markWritten(id, chunkOffset, bytesRead.toLong())
             downloadedBytes += bytesRead
             speedBytesAccumulator += bytesRead
 
