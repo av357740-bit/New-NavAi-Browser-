@@ -128,9 +128,7 @@ object AiConnectorStore {
             if (current <= 0) break
             if (activeWorkCount.compareAndSet(current, current - 1)) {
                 if (current == 1) {
-                    if (!_isConnectorMode.value || !_isAiEnabled.value || !hasActiveUsableConnector()) {
-                        appContextRef?.let { AiAutomationService.stop(it) }
-                    }
+                    appContextRef?.let { AiAutomationService.stop(it) }
                     AiActionBannerController.scheduleRunIdle()
                 }
                 break
@@ -386,7 +384,6 @@ object AiConnectorStore {
         }
         val identity = AiDeviceKeyStore.getOrCreateIdentity(appContext)
         _deviceId.value = identity.deviceId
-        if (_isAiEnabled.value && _isConnectorMode.value) AiAutomationService.start(appContext)
         AiBridgeClient.connectWebSocket(
             identity = identity,
             onState = { state, errorKind, statusCode, body ->

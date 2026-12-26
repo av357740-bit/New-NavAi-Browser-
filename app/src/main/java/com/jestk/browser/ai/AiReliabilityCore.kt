@@ -77,6 +77,7 @@ object AiReliabilityCore {
 
     private val connectionSeq = AtomicLong(0L)
     private val correlationSeq = AtomicLong(0L)
+    private val bootId: String = java.util.UUID.randomUUID().toString().replace("-", "").take(6)
     private val duplicateBlockedCount = AtomicLong(0L)
     private val droppedRequestsCount = AtomicLong(0L)
 
@@ -109,6 +110,8 @@ object AiReliabilityCore {
         "inspect-screen",
         "read-viewport",
         "read-full-page",
+        "extract-table",
+        "get-page-diff",
         "scroll-page",
         "scroll-to-element",
         "click-target",
@@ -177,7 +180,7 @@ object AiReliabilityCore {
 
     fun nextConnectionSeq(): Long = connectionSeq.incrementAndGet()
     fun currentConnectionSeq(): Long = connectionSeq.get()
-    fun nextCorrelationId(): String = "corr-${correlationSeq.incrementAndGet()}"
+    fun nextCorrelationId(): String = "corr-$bootId-${correlationSeq.incrementAndGet()}"
 
     fun setAppLifecycleState(state: AiAppLifecycleState) {
         appLifecycleState = state
@@ -188,7 +191,7 @@ object AiReliabilityCore {
     fun isScreenOn(): Boolean = appLifecycleState != AiAppLifecycleState.SCREEN_OFF
 
     fun policyFor(toolName: String, baseTimeoutMs: Long = 15_000L): AiToolPolicy {
-        val key = AiToolRegistry.normalizeToolName(toolName)
+        val key = AiToolRegistry.lookup(toolName)?.name ?: AiToolRegistry.normalizeToolName(toolName)
         val isReadOnly = key in readOnlyTools
         return AiToolPolicy(
             timeoutMs = baseTimeoutMs,

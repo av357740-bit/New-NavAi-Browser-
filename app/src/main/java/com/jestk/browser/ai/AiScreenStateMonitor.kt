@@ -50,6 +50,7 @@ object AiScreenStateMonitor {
             AiReliabilityCore.setAppLifecycleState(AiAppLifecycleState.SCREEN_OFF)
             AiBridgeClient.notifyAppState(AiAppLifecycleState.SCREEN_OFF)
             AiToolExecutor.cancelAll()
+            AiBrowserBridge.appContext()?.let { AiAutomationService.stop(it) }
             if (AiConnectorStore.sessionState.value is AiSessionState.Working) {
                 AiRunPauseController.pause()
             }

@@ -83,7 +83,12 @@ internal object AiSystemAndPlanTools {
             val gecko = com.jestk.browser.ai.AiBrowserBridge.geckoControllerFor(tab.id)
                 ?: throw ToolExecutionException("tab_missing", "No live WebView or GeckoView session for tab: ${tab.id}")
             withContext(Dispatchers.Main.immediate) { gecko.findAll(query) }
-            return JSONObject().put("query", query).put("matchCount", -1).put("engine", "geckoview")
+            return JSONObject()
+                .put("query", query)
+                .put("matchCount", -1)
+                .put("pending", true)
+                .put("note", "Search highlights triggered; GeckoView Finder does not expose match counts synchronously.")
+                .put("engine", "geckoview")
         }
         val count = withContext(Dispatchers.Main.immediate) {
             suspendCancellableCoroutine<Int> { cont ->
@@ -143,6 +148,8 @@ internal object AiSystemAndPlanTools {
             .put("activeTabId", snap.activeTabId ?: JSONObject.NULL)
             .put("tabCount", snap.tabCount)
             .put("recentCheckpoints", com.jestk.browser.ai.AiWorkflowCheckpoints.summaryJson())
+        val dropDiag = AiBridgeClient.lastDropDiagnostics()
+        dropDiag.keys().forEach { k -> obj.put(k, dropDiag.get(k)) }
         diag.keys().forEach { k -> obj.put(k, diag.get(k)) }
         return obj
     }

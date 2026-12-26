@@ -40,6 +40,10 @@ internal object AiBridgeClient {
     @Volatile private var activeSocket: WebSocket? = null
     @Volatile private var activeSocketDeviceId: String? = null
     @Volatile private var connectedSinceMs: Long = 0L
+    @Volatile private var connectStartedMs: Long = 0L
+    @Volatile private var lastDropAtMs: Long = 0L
+    @Volatile private var lastDropCode: Int? = null
+    @Volatile private var lastDropReason: String? = null
     @Volatile private var lastFrameAtMs: Long = 0L
     @Volatile private var lastFrameId: String? = null
     @Volatile private var lastRoundTripMs: Long? = null
@@ -60,6 +64,12 @@ internal object AiBridgeClient {
     private val totalDrops = AtomicLong(0L)
     private val framesReceived = AtomicLong(0L)
     private val framesAnswered = AtomicLong(0L)
+
+    fun lastDropDiagnostics(): JSONObject = JSONObject()
+        .put("socketAgeMs", if (connectedSinceMs > 0L) (System.currentTimeMillis() - connectedSinceMs).coerceAtLeast(0L) else 0L)
+        .put("lastDropAtMs", lastDropAtMs.takeIf { it > 0L } ?: JSONObject.NULL)
+        .put("lastDropCode", lastDropCode ?: JSONObject.NULL)
+        .put("lastDropReason", lastDropReason ?: JSONObject.NULL)
 
     /** Exponential backoff (1s -> 2s -> 4s -> 8s -> 15s -> 30s) with optional jitter. */
     internal fun computeReconnectBackoffMs(attempt: Int, jitterMs: Long = 0L): Long {
@@ -146,9 +156,12 @@ internal object AiBridgeClient {
         force: Boolean = false,
     ) {
         desiredOpen.set(true)
-        if (!force && activeSocket != null && socketConnectingOrOpen.get() && activeSocketDeviceId == identity.deviceId) return
+        val now = System.currentTimeMillis()
+        val sameDeviceActive = activeSocket != null && socketConnectingOrOpen.get() && activeSocketDeviceId == identity.deviceId
+        if (sameDeviceActive && (!force || (!handshakeComplete.get() && (now - connectStartedMs) < 3_000L))) return
         stopWatchers(); cancelPendingReconnect()
         val previous = activeSocket; activeSocket = null
+        connectStartedMs = now
         handshakeComplete.set(false); isCurrentlyStale = false; lastSocketStateName = "connecting"
         socketConnectingOrOpen.set(true); activeSocketDeviceId = identity.deviceId
         AiReliabilityCore.nextConnectionSeq()
@@ -252,10 +265,13 @@ internal object AiBridgeClient {
         override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
             if (activeSocket !== webSocket || !closedHandled.compareAndSet(false, true)) return
             val unexpected = desiredOpen.get()
+            if (unexpected) {
+                lastDropAtMs = System.currentTimeMillis(); lastDropCode = code; lastDropReason = reason.take(120)
+                android.util.Log.w("AiBridgeClient", "WS closed code=$code reason=${lastDropReason.orEmpty()}")
+            }
             markSocketClosed(countAsDrop = unexpected)
-            if (!unexpected) {
-                onState(AiSessionState.Disconnected, AiBridgeErrorKind.NONE, code, null)
-            } else {
+            if (!unexpected) onState(AiSessionState.Disconnected, AiBridgeErrorKind.NONE, code, null)
+            else {
                 onState(AiSessionState.Disconnected, AiBridgeErrorKind.PHONE_OFFLINE, code, reason.take(200))
                 scheduleReconnect(identity, onState, onToolMessage, onReconnectScheduled)
             }
@@ -264,8 +280,12 @@ internal object AiBridgeClient {
         override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
             if (activeSocket !== webSocket || !closedHandled.compareAndSet(false, true)) return
             val unexpected = desiredOpen.get()
-            markSocketClosed(countAsDrop = unexpected)
             val code = response?.code
+            if (unexpected) {
+                lastDropAtMs = System.currentTimeMillis(); lastDropCode = code; lastDropReason = t.javaClass.simpleName
+                android.util.Log.w("AiBridgeClient", "WS failed http=$code err=${lastDropReason.orEmpty()}")
+            }
+            markSocketClosed(countAsDrop = unexpected)
             val kind = if (code != null) AiBridgeHttp.mapHttpError(code, response.message) else AiBridgeErrorKind.NETWORK_ERROR
             onState(AiSessionState.Disconnected, kind, code, t.javaClass.simpleName)
             if (unexpected) scheduleReconnect(identity, onState, onToolMessage, onReconnectScheduled)
