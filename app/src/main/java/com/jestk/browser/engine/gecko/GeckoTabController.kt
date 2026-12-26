@@ -429,6 +429,30 @@ class GeckoTabController(
         session.finder.find(query, GeckoSession.FINDER_FIND_FORWARD)
     }
 
+    /** Runs GeckoView Finder and returns the total match count when reported (null if unavailable). */
+    suspend fun findAllWithCount(query: String): Int? {
+        lastFindQuery = query
+        return kotlinx.coroutines.withTimeoutOrNull(2_500L) {
+            kotlinx.coroutines.suspendCancellableCoroutine { cont ->
+                val result = runCatching {
+                    session.finder.find(query, GeckoSession.FINDER_FIND_FORWARD)
+                }.getOrNull()
+                if (result == null) {
+                    if (cont.isActive) cont.resumeWith(Result.success(null))
+                    return@suspendCancellableCoroutine
+                }
+                result.accept(
+                    { finderResult ->
+                        if (cont.isActive) cont.resumeWith(Result.success(finderResult?.total))
+                    },
+                    {
+                        if (cont.isActive) cont.resumeWith(Result.success(null))
+                    },
+                )
+            }
+        }
+    }
+
     override fun findNext() {
         val query = lastFindQuery ?: return
         session.finder.find(query, GeckoSession.FINDER_FIND_FORWARD)

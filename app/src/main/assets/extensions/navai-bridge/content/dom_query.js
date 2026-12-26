@@ -230,12 +230,62 @@
     return { ok: true, result: { links: links, images: images, media: media } };
   }
 
+  function checkCondition(payload) {
+    var body = (document.body && document.body.innerText) || "";
+    var p = payload || {};
+    if (p.textAppears) return { ok: true, result: { matched: body.indexOf(String(p.textAppears)) !== -1 } };
+    if (p.textDisappears) return { ok: true, result: { matched: body.indexOf(String(p.textDisappears)) === -1 } };
+    if (p.urlContains) return { ok: true, result: { matched: (location.href || "").indexOf(String(p.urlContains)) !== -1 } };
+    if (p.selector) {
+      var el = null;
+      try { el = document.querySelector(String(p.selector)); } catch (_) { el = null; }
+      var wantHidden = String(p.state || "visible").toLowerCase() === "hidden";
+      if (!el) return { ok: true, result: { matched: wantHidden } };
+      var st = getComputedStyle(el);
+      var vis = st.display !== "none" && st.visibility !== "hidden" && el.offsetWidth > 0;
+      return { ok: true, result: { matched: wantHidden ? !vis : vis } };
+    }
+    return { ok: true, result: { matched: true } };
+  }
+
+  function readPdfOrCanvas(maxChars) {
+    var cap = typeof maxChars === "number" ? Math.max(200, Math.min(Math.floor(maxChars), 15000)) : 15000;
+    var isPdf = (document.contentType === "application/pdf") || /\.pdf(\?|$)/i.test(location.href || "");
+    var textLayer = document.querySelector(".textLayer, .pdfViewer");
+    if (textLayer && textLayer.innerText && textLayer.innerText.trim()) {
+      return { ok: true, result: { supported: true, kind: "pdf_text_layer", text: clampText(textLayer.innerText, cap) } };
+    }
+    var svgTexts = document.querySelectorAll("svg text");
+    if (svgTexts && svgTexts.length > 0) {
+      var parts = [];
+      for (var i = 0; i < svgTexts.length && parts.length < 200; i++) {
+        var t = clampText(svgTexts[i].textContent || "", 200);
+        if (t) parts.push(t);
+      }
+      if (parts.length > 0) {
+        return { ok: true, result: { supported: true, kind: "svg_text", text: clampText(parts.join(" "), cap) } };
+      }
+    }
+    var canvases = document.querySelectorAll("canvas");
+    var ariaParts = [];
+    for (var j = 0; j < canvases.length; j++) {
+      var label = clampText(canvases[j].getAttribute("aria-label") || "", 200);
+      if (label) ariaParts.push(label);
+    }
+    if (ariaParts.length > 0) {
+      return { ok: true, result: { supported: true, kind: "canvas_aria", text: clampText(ariaParts.join("\n"), cap) } };
+    }
+    return { ok: true, result: { supported: false, kind: isPdf ? "pdf" : (canvases.length > 0 ? "canvas" : "none"), canvases: canvases.length } };
+  }
+
   globalThis.__navaiDomQuery = {
     getPageSummary: getPageSummary,
     queryElements: queryElements,
     findByText: findByText,
     extractTable: extractTable,
     extractCards: extractCards,
-    extractLinksAndMedia: extractLinksAndMedia
+    extractLinksAndMedia: extractLinksAndMedia,
+    checkCondition: checkCondition,
+    readPdfOrCanvas: readPdfOrCanvas
   };
 })();

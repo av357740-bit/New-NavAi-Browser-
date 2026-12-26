@@ -35,7 +35,11 @@ internal object AiSystemAndPlanTools {
         val volume = if (rawVolume.isFinite()) rawVolume.coerceIn(0.0, 1.0) else -1.0
         val rawSeek = args.optDouble("positionSec", args.optDouble("time", args.optDouble("seek", rawValue)))
         val seekSec = if (rawSeek.isFinite() && rawSeek >= 0.0) rawSeek else -1.0
-        val wv = AiToolHelpers.requireWebView(tabId)
+        val tab = AiToolHelpers.guardTab(tabId)
+        val wv = com.jestk.browser.ai.AiBrowserBridge.webViewFor(tab.id)
+        if (wv == null) {
+            return AiGeckoToolDispatch.controlMedia(tab.id, action, volume, seekSec, rawValue)
+        }
         val mutateScript = """
             (function(){
               var m=document.querySelector('video,audio');
@@ -87,12 +91,11 @@ internal object AiSystemAndPlanTools {
         if (wv == null) {
             val gecko = com.jestk.browser.ai.AiBrowserBridge.geckoControllerFor(tab.id)
                 ?: throw ToolExecutionException("tab_missing", "No live WebView or GeckoView session for tab: ${tab.id}")
-            withContext(Dispatchers.Main.immediate) { gecko.findAll(query) }
+            val matchCount = withContext(Dispatchers.Main.immediate) { gecko.findAllWithCount(query) }
             return JSONObject()
                 .put("query", query)
-                .put("matchCount", -1)
-                .put("pending", true)
-                .put("note", "Search highlights triggered; GeckoView Finder does not expose match counts synchronously.")
+                .put("matchCount", matchCount ?: JSONObject.NULL)
+                .put("pending", matchCount == null)
                 .put("engine", "geckoview")
         }
         val count = withContext(Dispatchers.Main.immediate) {
@@ -136,6 +139,8 @@ internal object AiSystemAndPlanTools {
             .put("bridgeReachable", snap.bridgeReachable)
             .put("socketState", snap.socketState)
             .put("extensionState", snap.extensionState)
+            .put("geckoBridgeConnected", com.jestk.browser.ai.AiGeckoBridgeHost.isConnected())
+            .put("geckoBridgeError", com.jestk.browser.ai.AiGeckoBridgeHost.lastEnsureError ?: JSONObject.NULL)
             .put("appState", snap.appState)
             .put("isStale", snap.isStale)
             .put("lastFrameAtMs", snap.lastFrameAtMs ?: JSONObject.NULL)

@@ -124,6 +124,8 @@ internal object AiOpenApiCompat {
             if (clickNextText.isNotEmpty()) clickArgs.put("textMatch", clickNextText)
             steps.put(JSONObject().put("tool", "click-target").put("arguments", clickArgs))
         }
-        return if (steps.length() > 0) steps else null
+        val hasAnyPlanKey = args.has("fill") || args.has("dropdowns") || args.has("actions") ||
+            args.has("clickNextId") || args.has("clickNextText")
+        return if (steps.length() > 0 || hasAnyPlanKey) steps else null
     }
 }

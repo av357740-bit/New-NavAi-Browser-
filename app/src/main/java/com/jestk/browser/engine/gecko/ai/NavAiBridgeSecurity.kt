@@ -39,6 +39,13 @@ object NavAiBridgeSecurity {
         "extract_table",
         "extract_cards",
         "extract_links_and_media",
+        "fill_form",
+        "select_option",
+        "set_value",
+        "press_key",
+        "control_media",
+        "check_condition",
+        "read_pdf_or_canvas",
     )
 
     /** Actions that alter installed browser extensions and always require Human Pause approval. */

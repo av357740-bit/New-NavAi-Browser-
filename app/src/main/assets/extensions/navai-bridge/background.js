@@ -227,7 +227,11 @@
       return browser.tabs.get(tabId);
     }
     var active = await browser.tabs.query({ active: true, currentWindow: true });
-    return active && active.length > 0 ? active[0] : null;
+    if (active && active.length > 0) return active[0];
+    var anyActive = await browser.tabs.query({ active: true });
+    if (anyActive && anyActive.length > 0) return anyActive[0];
+    var all = await browser.tabs.query({});
+    return all && all.length > 0 ? all[0] : null;
   }
 
   async function handleCommand(msg) {
@@ -306,11 +310,27 @@
     }
   }
 
+  var reconnectTimer = null;
+
+  function scheduleReconnect(delayMs) {
+    if (reconnectTimer !== null) return;
+    reconnectTimer = setTimeout(function () {
+      reconnectTimer = null;
+      connect();
+    }, delayMs);
+  }
+
   function connect() {
+    if (port) return;
     try {
       port = browser.runtime.connectNative(NATIVE_APP);
     } catch (_) {
       port = null;
+      scheduleReconnect(1000);
+      return;
+    }
+    if (!port) {
+      scheduleReconnect(1000);
       return;
     }
     port.onMessage.addListener(function (message) {
@@ -318,7 +338,7 @@
     });
     port.onDisconnect.addListener(function () {
       port = null;
-      setTimeout(connect, 2000);
+      scheduleReconnect(1000);
     });
   }
 

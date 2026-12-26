@@ -143,10 +143,136 @@
     return { ok: true, result: { percent: pct, applied: true } };
   }
 
+  function fillForm(payload) {
+    var items = payload && Array.isArray(payload.fields) ? payload.fields : [];
+    var filled = 0;
+    var skipped = 0;
+    var lastTarget = null;
+    for (var i = 0; i < items.length; i++) {
+      var item = items[i];
+      if (!item || typeof item !== "object") continue;
+      var el = resolveTarget(item);
+      if (!el) { skipped++; continue; }
+      if (globalThis.__navaiFormGuard && globalThis.__navaiFormGuard.isElementSensitive(el)) {
+        return { ok: false, error: "sensitive_element_requires_human" };
+      }
+      var val = item.value != null ? String(item.value) : (item.text != null ? String(item.text) : "");
+      el.focus();
+      var proto = Object.getPrototypeOf(el);
+      var desc = Object.getOwnPropertyDescriptor(proto, "value") ||
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value") ||
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value");
+      if (desc && desc.set) desc.set.call(el, val);
+      else el.value = val;
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+      filled++;
+      lastTarget = rectInfo(el);
+    }
+    return { ok: true, result: { filled: filled, skipped: skipped, target: lastTarget } };
+  }
+
+  function selectOption(payload) {
+    var el = resolveTarget(payload);
+    if (!el || !el.options) return { ok: false, error: "element_not_found" };
+    var want = String((payload && (payload.valueOrLabel || payload.value)) || "").trim();
+    var wantLower = want.toLowerCase();
+    var matched = -1;
+    for (var i = 0; i < el.options.length; i++) {
+      var opt = el.options[i];
+      if (opt.value === want || (opt.text || "").trim() === want) { matched = i; break; }
+    }
+    if (matched === -1 && wantLower) {
+      for (var j = 0; j < el.options.length; j++) {
+        var o2 = el.options[j];
+        if ((o2.value || "").toLowerCase() === wantLower || (o2.text || "").toLowerCase().indexOf(wantLower) !== -1) {
+          matched = j; break;
+        }
+      }
+    }
+    if (matched === -1) return { ok: false, error: "option_not_found" };
+    el.selectedIndex = matched;
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+    return { ok: true, result: { selected: true, value: el.options[matched].value, label: el.options[matched].text, target: rectInfo(el) } };
+  }
+
+  function setValue(payload) {
+    var el = resolveTarget(payload);
+    if (!el) return { ok: false, error: "element_not_found" };
+    var val = payload && payload.value != null ? String(payload.value) : "";
+    var desc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+    if (desc && desc.set) desc.set.call(el, val);
+    else el.value = val;
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+    return { ok: true, result: { ok: true, value: el.value, target: rectInfo(el) } };
+  }
+
+  function pressKey(payload) {
+    var key = String((payload && payload.key) || "");
+    var target = (payload && (payload.selector || payload.navaiId || payload.textMatch))
+      ? resolveTarget(payload)
+      : (document.activeElement || document.body);
+    if (!target) return { ok: false, error: "element_not_found" };
+    if (target.focus) target.focus();
+    var map = { enter: 13, escape: 27, esc: 27, tab: 9, backspace: 8, space: 32, " ": 32, arrowdown: 40, arrowup: 38, arrowleft: 37, arrowright: 39 };
+    var code = map[key.toLowerCase()] || 0;
+    var evs = ["keydown", "keypress", "keyup"];
+    for (var i = 0; i < evs.length; i++) {
+      target.dispatchEvent(new KeyboardEvent(evs[i], {
+        key: key, keyCode: code, which: code,
+        ctrlKey: !!(payload && payload.ctrl),
+        shiftKey: !!(payload && payload.shift),
+        altKey: !!(payload && payload.alt),
+        bubbles: true, cancelable: true
+      }));
+    }
+    if (key.toLowerCase() === "escape" && target.blur) target.blur();
+    return { ok: true, result: { ok: true, key: key, targetTag: (target.tagName || "").toLowerCase() } };
+  }
+
+  function controlMedia(payload) {
+    var action = String((payload && payload.action) || "status").toLowerCase();
+    var m = document.querySelector("video,audio");
+    if (!m) return { ok: false, error: "element_not_found" };
+    var rawVal = payload && typeof payload.value === "number" ? payload.value : -1;
+    var vol = payload && typeof payload.volume === "number" ? payload.volume : rawVal;
+    var seek = payload && typeof payload.seek === "number" ? payload.seek : rawVal;
+    if (action === "play") { var pr = m.play(); if (pr && pr.catch) pr.catch(function () {}); }
+    else if (action === "pause") m.pause();
+    else if (action === "toggle") { if (m.paused) { var p2 = m.play(); if (p2 && p2.catch) p2.catch(function () {}); } else m.pause(); }
+    else if (action === "mute") m.muted = true;
+    else if (action === "unmute") m.muted = false;
+    else if (action === "volume" && vol >= 0) m.volume = Math.min(1, Math.max(0, vol));
+    else if (action === "speed" && rawVal > 0) m.playbackRate = Math.min(4, Math.max(0.25, rawVal));
+    else if (action === "forward") m.currentTime = Math.min(isFinite(m.duration) ? m.duration : m.currentTime + 10, m.currentTime + (seek > 0 ? seek : 10));
+    else if (action === "backward") m.currentTime = Math.max(0, m.currentTime - (seek > 0 ? seek : 10));
+    else if (action === "seek" && seek >= 0) m.currentTime = Math.max(0, isFinite(m.duration) ? Math.min(m.duration, seek) : seek);
+    return {
+      ok: true,
+      result: {
+        ok: true,
+        action: action,
+        status: m.paused ? "paused" : "playing",
+        paused: m.paused,
+        muted: m.muted,
+        volume: Math.round((m.volume || 0) * 1000) / 1000,
+        currentTime: Math.round((m.currentTime || 0) * 100) / 100,
+        duration: isFinite(m.duration) ? Math.round(m.duration * 100) / 100 : null
+      }
+    };
+  }
+
   globalThis.__navaiDomActions = {
     clickElement: clickElement,
     fillInput: fillInput,
     scrollPage: scrollPage,
-    setZoom: setZoom
+    setZoom: setZoom,
+    fillForm: fillForm,
+    selectOption: selectOption,
+    setValue: setValue,
+    pressKey: pressKey,
+    controlMedia: controlMedia
   };
 })();

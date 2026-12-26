@@ -82,12 +82,17 @@ class GeckoDomBridge(
 
         override fun onConnect(port: WebExtension.Port) {
             val sender = port.sender
+            val extId = runCatching { sender.webExtension.id }.getOrNull()
+            val envType = sender.environmentType
             val trusted = NavAiBridgeSecurity.isTrustedSender(
-                extensionId = sender.webExtension.id,
+                extensionId = extId,
                 nativeApp = port.name,
-                environmentType = sender.environmentType,
+                environmentType = envType,
             )
             if (!trusted) {
+                runCatching {
+                    android.util.Log.w("GeckoDomBridge", "Rejected port ext=$extId app=${port.name} env=$envType")
+                }
                 runCatching { port.disconnect() }
                 return
             }
@@ -103,6 +108,7 @@ class GeckoDomBridge(
                     }
                 },
             )
+            runCatching { android.util.Log.i("GeckoDomBridge", "Connected port ext=$extId app=${port.name}") }
             onPortConnected(transport)
         }
     }

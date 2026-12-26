@@ -289,24 +289,37 @@ internal object AiReadAndExtractTools {
 
     suspend fun readPdfOrCanvas(@Suppress("UNUSED_PARAMETER") rawId: Any?, args: JSONObject): JSONObject {
         val tabId = args.optString("tabId").ifBlank { null }
-        val wv = AiToolHelpers.requireWebView(tabId)
-        AiToolHelpers.guardSensitiveAndChallenge(wv, tabId)
-        val script = """
-            (function(){
-              var isPdf=(document.contentType==='application/pdf')||/\.pdf(\?|$)/i.test(location.href);
-              var canvases=document.querySelectorAll('canvas').length;
-              var textLayer=document.querySelector('.textLayer, .pdfViewer');
-              if(textLayer&&textLayer.innerText){ return JSON.stringify({supported:true,kind:'pdf_text_layer',text:textLayer.innerText.slice(0,15000)}); }
-              if(isPdf||canvases>0){ return JSON.stringify({supported:false,kind:isPdf?'pdf':'canvas',canvases:canvases}); }
-              return JSON.stringify({supported:false,kind:'none',canvases:0});
-            })();
-        """.trimIndent()
-        val obj = runCatching { JSONObject(AiToolHelpers.evalJs(wv, script)) }.getOrElse { JSONObject() }
+        val maxChars = args.optInt("maxChars", 15_000).coerceIn(200, 15_000)
+        val tab = AiToolHelpers.guardTab(tabId)
+        val wv = AiBrowserBridge.webViewFor(tab.id)
+        val obj = if (wv == null) {
+            val geckoRaw = com.jestk.browser.ai.AiGeckoBridgeHost.sendDomAction(
+                tabId = tab.id,
+                action = "read_pdf_or_canvas",
+                payload = JSONObject().put("maxChars", maxChars),
+            ).getOrElse { err ->
+                throw ToolExecutionException(AiGeckoToolDispatch.classifyError(err, "gecko_bridge_unavailable"), "GeckoView PDF/canvas read failed: ${err.message}")
+            }
+            runCatching { JSONObject(geckoRaw).put("engine", "geckoview") }.getOrElse { JSONObject() }
+        } else {
+            AiToolHelpers.guardSensitiveAndChallenge(wv, tab.id)
+            val script = """
+                (function(){
+                  var isPdf=(document.contentType==='application/pdf')||/\.pdf(\?|$)/i.test(location.href);
+                  var canvases=document.querySelectorAll('canvas').length;
+                  var textLayer=document.querySelector('.textLayer, .pdfViewer');
+                  if(textLayer&&textLayer.innerText){ return JSON.stringify({supported:true,kind:'pdf_text_layer',text:textLayer.innerText.slice(0,$maxChars)}); }
+                  if(isPdf||canvases>0){ return JSON.stringify({supported:false,kind:isPdf?'pdf':'canvas',canvases:canvases}); }
+                  return JSON.stringify({supported:false,kind:'none',canvases:0});
+                })();
+            """.trimIndent()
+            runCatching { JSONObject(AiToolHelpers.evalJs(wv, script)).put("engine", "webview") }.getOrElse { JSONObject() }
+        }
         if (!obj.optBoolean("supported", false)) {
             val kind = obj.optString("kind")
             val code = if (kind == "pdf") "pdf_not_supported" else "not_supported"
             val msg = if (kind == "pdf") {
-                "PDF has no readable text layer in WebView; open it in a PDF viewer"
+                "PDF has no readable text layer; open it in a PDF viewer"
             } else {
                 "No readable PDF text layer or canvas text available ($kind)"
             }
