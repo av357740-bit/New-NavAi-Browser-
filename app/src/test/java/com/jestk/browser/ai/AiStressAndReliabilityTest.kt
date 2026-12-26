@@ -8,6 +8,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -18,6 +19,14 @@ class AiStressAndReliabilityTest {
 
     @Before
     fun setUp() {
+        AiRunPauseController.resume()
+        AiReliabilityCore.resetForTests()
+        AiWorkflowCheckpoints.clear()
+    }
+
+    @After
+    fun tearDown() {
+        AiRunPauseController.resume()
         AiReliabilityCore.resetForTests()
         AiWorkflowCheckpoints.clear()
     }

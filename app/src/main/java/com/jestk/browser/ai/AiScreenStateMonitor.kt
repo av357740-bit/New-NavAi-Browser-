@@ -50,7 +50,9 @@ object AiScreenStateMonitor {
             AiReliabilityCore.setAppLifecycleState(AiAppLifecycleState.SCREEN_OFF)
             AiBridgeClient.notifyAppState(AiAppLifecycleState.SCREEN_OFF)
             AiToolExecutor.cancelAll()
-            AiRunPauseController.pause()
+            if (AiConnectorStore.sessionState.value is AiSessionState.Working) {
+                AiRunPauseController.pause()
+            }
         } else {
             val current = AiReliabilityCore.appLifecycleState()
             if (current == AiAppLifecycleState.SCREEN_OFF) {
