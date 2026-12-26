@@ -124,13 +124,22 @@ internal suspend fun HoriDownloadManager.executeSegmentedDownload(
     }
     val channel: FileChannel = raf.channel
     SegmentStateStore.save(req.partFile, req.meta)
+    val trackForPlayback = SegmentedDownloadPolicy.isVideoFile(req.item.fileName, req.item.mimeType)
+    if (trackForPlayback) {
+        DownloadRangeTracker.seedFromMeta(req.id, req.partFile.absolutePath, req.meta)
+    }
+    val priorityOrder = SegmentedDownloadPolicy.prioritizeSegmentIndices(
+        segmentCount = segmentStates.size,
+        prioritizeTailForMoov = SegmentedDownloadPolicy.isMp4Like(req.item.fileName, req.item.mimeType),
+    )
     Log.d(TAG, "Starting segmented download ${req.id} with ${segmentStates.size} connections (${req.meta.totalBytes} bytes)")
 
     var completedCleanly = false
     try {
         coroutineScope {
-            val workers = segmentStates.mapIndexed { idx, seg ->
-                if (seg.isComplete) return@mapIndexed null
+            val workers = priorityOrder.mapNotNull { idx ->
+                val seg = segmentStates[idx]
+                if (seg.isComplete) return@mapNotNull null
                 async(Dispatchers.IO) {
                     val reuseInitial = idx == 0 && seg.downloaded == 0L && req.initialResponse != null
                     downloadSegment(
@@ -144,10 +153,11 @@ internal suspend fun HoriDownloadManager.executeSegmentedDownload(
                         totalDownloaded = totalDownloaded,
                         random = random,
                         firstFailure = firstFailure,
+                        trackForPlayback = trackForPlayback,
                         onChunkWritten = { emitProgressIfDue(force = false) },
                     )
                 }
-            }.filterNotNull()
+            }
             workers.awaitAll()
         }
         completedCleanly = true
@@ -176,6 +186,7 @@ private suspend fun HoriDownloadManager.downloadSegment(
     totalDownloaded: AtomicLong,
     random: Random,
     firstFailure: AtomicBoolean,
+    trackForPlayback: Boolean,
     onChunkWritten: suspend () -> Unit,
 ) {
     var localDone = segmentProgress[segmentIndex]
@@ -262,9 +273,13 @@ private suspend fun HoriDownloadManager.downloadSegment(
                 if (read == -1) break
                 if (read == 0) continue
                 byteBuffer.position(0).limit(read)
-                var writeOffset = segment.start + localDone
+                val chunkStart = segment.start + localDone
+                var writeOffset = chunkStart
                 while (byteBuffer.hasRemaining()) {
                     writeOffset += channel.write(byteBuffer, writeOffset)
+                }
+                if (trackForPlayback) {
+                    DownloadRangeTracker.markWritten(req.id, chunkStart, read.toLong())
                 }
                 localDone += read
                 segmentProgress[segmentIndex] = localDone

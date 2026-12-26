@@ -15,13 +15,50 @@ internal object SegmentedDownloadPolicy {
     const val MEDIUM_FILE_BYTES = 10L * 1024L * 1024L
     const val LARGE_FILE_BYTES = 100L * 1024L * 1024L
     const val MAX_CONNECTIONS_MEDIUM = 8
-    const val MAX_CONNECTIONS_LARGE = 12
-    const val IO_BUFFER_BYTES = 128 * 1024
+    const val MAX_CONNECTIONS_LARGE = 16
+    const val IO_BUFFER_BYTES = 256 * 1024
     const val DELIVER_COPY_BUFFER_BYTES = 256 * 1024
     const val NOTIFICATION_EMIT_INTERVAL_MS = 650L
     const val SEGMENT_MAX_RETRIES = 4
     const val RETRY_BASE_DELAY_MS = 300L
     const val RETRY_MAX_DELAY_MS = 5_000L
+
+    private val VIDEO_EXTENSIONS = setOf(
+        "mp4", "m4v", "mkv", "webm", "mov", "avi", "flv", "wmv", "3gp", "ts", "mts", "m2ts",
+    )
+    private val MP4_LIKE_EXTENSIONS = setOf("mp4", "m4v", "mov", "3gp")
+
+    /** True when the download looks like a playable video file. */
+    fun isVideoFile(fileName: String?, mimeType: String?): Boolean {
+        val mime = mimeType?.trim()?.lowercase().orEmpty()
+        if (mime.startsWith("video/")) return true
+        val ext = fileName?.substringAfterLast('.', "")?.trim()?.lowercase().orEmpty()
+        return ext in VIDEO_EXTENSIONS
+    }
+
+    /** True when a file is MP4-family where the `moov` atom may sit at the tail of the file. */
+    fun isMp4Like(fileName: String?, mimeType: String?): Boolean {
+        val mime = mimeType?.trim()?.lowercase().orEmpty()
+        if (mime == "video/mp4" || mime == "video/quicktime" || mime == "video/x-m4v") return true
+        val ext = fileName?.substringAfterLast('.', "")?.trim()?.lowercase().orEmpty()
+        return ext in MP4_LIKE_EXTENSIONS
+    }
+
+    /**
+     * Orders segment indices so video playback starts at <= 5%:
+     * - Segment 0 (file header) is ALWAYS first.
+     * - For MP4/MOV/M4V files with >= 3 segments, the final segment (`moov` atom tail) is second.
+     * - Remaining segments run sequentially in parallel.
+     */
+    fun prioritizeSegmentIndices(segmentCount: Int, prioritizeTailForMoov: Boolean): List<Int> {
+        if (segmentCount <= 0) return emptyList()
+        if (!prioritizeTailForMoov || segmentCount < 3) return (0 until segmentCount).toList()
+        return buildList(segmentCount) {
+            add(0)
+            add(segmentCount - 1)
+            for (i in 1 until segmentCount - 1) add(i)
+        }
+    }
 
     private val CONTENT_RANGE_REGEX = Regex("""^bytes\s+(\d+)-(\d+)/(\d+|\*)$""", RegexOption.IGNORE_CASE)
 
@@ -52,7 +89,7 @@ internal object SegmentedDownloadPolicy {
     /**
      * Picks the parallel connection count for a download.
      * - Returns `1` when ranges are unsupported, response is encoded, or file `< 2 MB`.
-     * - Scales smoothly: `2–10 MB -> up to 4`, `10–100 MB -> up to 8`, `100 MB+ -> up to 12`.
+     * - Scales smoothly: `2–10 MB -> up to 4`, `10–100 MB -> up to 8`, `100 MB+ -> up to 16`.
      */
     fun chooseSegmentCount(
         totalBytes: Long,

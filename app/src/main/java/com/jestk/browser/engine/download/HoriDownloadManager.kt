@@ -203,6 +203,7 @@ class HoriDownloadManager(
             }
 
             downloadRepository.updateStatus(id, DownloadStatus.CANCELLED)
+            DownloadRangeTracker.unregister(id)
             _activeDownloads.update { it - id }
 
             if (wasActive) {
