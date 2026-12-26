@@ -963,4 +963,7 @@
     <string name="player_close">Закрыть</string>
     <string name="player_error_title">Не удалось воспроизвести здесь</string>
     <string name="player_retry">Повторить</string>
+    <string name="downloads_video_ready_to_play">Готово к просмотру в плеере NavAI</string>
+    <string name="downloads_video_buffering_hint">Буферизация… просмотр с 5%% (сейчас %1$d%%)</string>
+    <string name="a11y_open_video_external">Открыть во внешнем плеере</string>
 </resources>

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Pause
@@ -51,6 +52,8 @@ internal fun DownloadItemRow(
     onCancel: () -> Unit,
     onRetry: () -> Unit,
     onDelete: () -> Unit,
+    isPlayableVideo: Boolean = false,
+    onOpenExternal: (() -> Unit)? = null,
 ) {
     val resources = LocalContext.current.resources
 
@@ -108,6 +111,14 @@ internal fun DownloadItemRow(
                 color = if (isFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
+            if ((isDownloading || isPaused) && isPlayableVideo) {
+                Text(
+                    text = stringResource(R.string.downloads_video_ready_to_play),
+                    style = LocalProstoTypography.current.bodySm.copy(fontWeight = FontWeight.Medium),
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+
             if (isDownloading || isPaused) {
                 DownloadProgressBar(
                     fraction =
@@ -138,7 +149,12 @@ internal fun DownloadItemRow(
                     DownloadAction(Icons.Default.DeleteOutline, R.string.a11y_delete_download, onDelete)
                 }
 
-                else -> DownloadAction(Icons.Default.DeleteOutline, R.string.a11y_delete_download, onDelete)
+                else -> {
+                    if (onOpenExternal != null) {
+                        DownloadAction(Icons.AutoMirrored.Filled.OpenInNew, R.string.a11y_open_video_external, onOpenExternal)
+                    }
+                    DownloadAction(Icons.Default.DeleteOutline, R.string.a11y_delete_download, onDelete)
+                }
             }
         }
     }

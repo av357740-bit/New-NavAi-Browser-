@@ -10,11 +10,21 @@ import android.util.Log
 import android.widget.Toast
 import com.jestk.browser.R
 import com.jestk.browser.domain.model.DownloadItem
+import com.jestk.browser.domain.model.DownloadStatus
 import com.jestk.browser.engine.download.DownloadFileNameResolver
 import com.jestk.browser.engine.download.DownloadLocations
+import com.jestk.browser.engine.download.DownloadPlaybackSnapshot
+import com.jestk.browser.engine.download.DownloadRangeTracker
+import com.jestk.browser.engine.download.SegmentedDownloadPolicy
+import com.jestk.browser.ui.player.MovieQueueEntry
+import com.jestk.browser.ui.player.NavAiMoviePlayerActivity
 
 /**
  * Handles opening and executing downloaded files.
+ *
+ * For video files:
+ * - Launches the built-in NavAI Movie Player FIRST (supporting continuous 5% -> 100% streaming).
+ * - Exposes [openVideoExternally] for a 1-tap handoff to VLC / MX Player / system chooser.
  *
  * For APK files:
  * - Overrides MIME type to `application/vnd.android.package-archive`.
@@ -23,17 +33,113 @@ import com.jestk.browser.engine.download.DownloadLocations
  *   If true, directly launches `Intent.ACTION_VIEW` with `FLAG_GRANT_READ_URI_PERMISSION` and `FLAG_ACTIVITY_NEW_TASK`
  *   (without `Intent.createChooser` which drops permissions for the package installer).
  *
- * For non-APK files:
+ * For other non-APK files:
  * - Launches `Intent.createChooser` with `Intent.ACTION_VIEW`.
  */
 object DownloadFileOpener {
 
     private const val TAG = "DownloadFileOpener"
 
-    fun openDownloadedFile(
+    /** True when [download] is a video file eligible for the built-in NavAI Movie Player. */
+    fun isVideoDownload(download: DownloadItem): Boolean =
+        SegmentedDownloadPolicy.isVideoFile(download.fileName, download.mimeType)
+
+    /** True when a partial video download has enough contiguous data to start streaming immediately. */
+    fun isPartialVideoPlayable(
+        item: DownloadItem,
+        snapshot: DownloadPlaybackSnapshot?,
+        bytesDownloaded: Long,
+        totalBytes: Long,
+    ): Boolean {
+        if (!isVideoDownload(item)) return false
+        if (item.status == DownloadStatus.COMPLETED) return true
+        if (snapshot != null) return snapshot.isPlayableReady
+        return DownloadRangeTracker.isPlayableThresholdMet(bytesDownloaded, totalBytes)
+    }
+
+    /** Builds the video queue (filtered to video items) and returns `(queueEntries, startIndex)`. */
+    fun buildVideoQueue(
+        target: DownloadItem,
+        allItems: List<DownloadItem>,
+        activePathResolver: (Long) -> String? = { DownloadRangeTracker.activeFilePath(it) },
+    ): Pair<List<MovieQueueEntry>, Int> {
+        val candidates = allItems.filter { isVideoDownload(it) }.ifEmpty { listOf(target) }
+        val ordered = if (candidates.any { it.id == target.id }) candidates else listOf(target) + candidates
+        val entries = ordered.map { item ->
+            MovieQueueEntry(
+                downloadId = item.id,
+                filePath = activePathResolver(item.id) ?: item.filePath,
+                title = item.fileName.ifBlank { "Video" },
+                mimeType = DownloadFileNameResolver.resolveMimeType(item.fileName, item.mimeType),
+            )
+        }
+        val startIndex = ordered.indexOfFirst { it.id == target.id }.coerceAtLeast(0)
+        return entries to startIndex
+    }
+
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    fun openInNavAiPlayer(
+        context: Context,
+        download: DownloadItem,
+        queue: List<DownloadItem> = emptyList(),
+    ): Boolean {
+        return try {
+            val activePath = DownloadRangeTracker.activeFilePath(download.id) ?: download.filePath
+            val isTrackedActive = DownloadRangeTracker.snapshotFor(download.id) != null
+            if (!isTrackedActive && !DownloadLocations.exists(context, activePath)) {
+                val partPath = "$activePath.crdownload"
+                if (!DownloadLocations.exists(context, partPath)) {
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.download_file_not_found, download.fileName),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                    return false
+                }
+            }
+            val (entries, startIndex) = buildVideoQueue(download, queue)
+            val resolvedMime = DownloadFileNameResolver.resolveMimeType(download.fileName, download.mimeType)
+            val intent = NavAiMoviePlayerActivity.createIntent(
+                context = context,
+                downloadId = download.id,
+                filePath = activePath,
+                title = download.fileName,
+                mimeType = resolvedMime,
+                queue = entries,
+                startIndex = startIndex,
+            )
+            context.startActivity(intent)
+            true
+        } catch (e: Exception) {
+            Log.e(TAG, "Cannot launch NavAI Movie Player for: ${download.fileName}", e)
+            openVideoExternally(context, download)
+        }
+    }
+
+    /** Opens a video download in an external phone player (VLC, MX Player, etc.). */
+    fun openVideoExternally(
         context: Context,
         download: DownloadItem,
     ): Boolean {
+        val activePath = DownloadRangeTracker.activeFilePath(download.id) ?: download.filePath
+        val resolvedMime = DownloadFileNameResolver.resolveMimeType(download.fileName, download.mimeType)
+            .takeIf { it.startsWith("video/") } ?: "video/*"
+        return openFile(
+            context = context,
+            filePath = activePath,
+            fileName = download.fileName,
+            mimeType = resolvedMime,
+        )
+    }
+
+    fun openDownloadedFile(
+        context: Context,
+        download: DownloadItem,
+        videoQueue: List<DownloadItem> = emptyList(),
+    ): Boolean {
+        if (isVideoDownload(download)) {
+            return openInNavAiPlayer(context, download, videoQueue)
+        }
         return openFile(
             context = context,
             filePath = download.filePath,

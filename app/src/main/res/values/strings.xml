@@ -947,4 +947,7 @@
     <string name="player_close">Close</string>
     <string name="player_error_title">Could not play this video here</string>
     <string name="player_retry">Retry</string>
+    <string name="downloads_video_ready_to_play">Ready to play in NavAI Player</string>
+    <string name="downloads_video_buffering_hint">Buffering… playable at 5%% (now %1$d%%)</string>
+    <string name="a11y_open_video_external">Open in external player</string>
 </resources>
