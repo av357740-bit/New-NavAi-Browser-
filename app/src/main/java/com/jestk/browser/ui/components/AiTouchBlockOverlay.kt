@@ -40,8 +40,9 @@ fun AiTouchBlockOverlay(
     modifier: Modifier = Modifier,
 ) {
     val sessionState by AiConnectorStore.sessionState.collectAsStateWithLifecycle()
+    val isRunActive by com.jestk.browser.ai.AiActionBannerController.isRunActive.collectAsStateWithLifecycle()
     val pauseState by AiRunPauseController.state.collectAsStateWithLifecycle()
-    val shouldLock = sessionState is AiSessionState.Working && !pauseState.isPaused
+    val shouldLock = (sessionState is AiSessionState.Working || isRunActive) && !pauseState.isPaused
 
     var hasShownHint by remember { mutableStateOf(false) }
     var showHint by remember { mutableStateOf(false) }

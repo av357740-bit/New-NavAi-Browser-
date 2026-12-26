@@ -22,49 +22,50 @@ object AiStepLabelTable {
     const val MAX_LABEL_LENGTH = 40
 
     private val table: Map<String, Triple<String, String, String>> = mapOf(
-        "open-url" to Triple("Opening page", "पेज खुल रहा है", "Page khul raha hai"),
-        "browser-back-forward" to Triple("Navigating history", "आगे-पीछे जा रहे हैं", "History badal rahi hai"),
-        "reload-page" to Triple("Reloading page", "पेज रीलोड हो रहा है", "Page reload ho raha hai"),
-        "list-tabs" to Triple("Checking tabs", "टैब देख रहे हैं", "Tabs dekh rahe hain"),
-        "open-tab" to Triple("Opening new tab", "नया टैब खुल रहा है", "Naya tab khul raha hai"),
-        "switch-tab" to Triple("Switching tab", "टैब बदल रहे हैं", "Tab badal rahe hain"),
-        "close-tab" to Triple("Closing tab", "टैब बंद हो रहा है", "Tab band ho raha hai"),
-        "close-duplicate-tabs" to Triple("Cleaning extra tabs", "डुप्लिकेट टैब हट रहे", "Extra tabs hat rahe"),
-        "inspect-screen" to Triple("Reading screen layout", "स्क्रीन पढ़ रहे हैं", "Screen padh rahe hain"),
-        "read-viewport" to Triple("Reading visible text", "स्क्रीन टेक्स्ट पढ़ रहे", "Visible text padh rahe"),
-        "read-full-page" to Triple("Reading full page", "पूरा पेज पढ़ रहे हैं", "Poora page padh rahe"),
-        "extract-table" to Triple("Reading table rows", "टेबल डेटा निकाल रहे", "Table data nikal rahe"),
-        "extract-cards" to Triple("Scanning page items", "पेज कार्ड पढ़ रहे हैं", "Page items scan ho rahe"),
-        "extract-links-and-media" to Triple("Listing links & media", "लिंक व मीडिया देख रहे", "Links aur media mil rahe"),
-        "read-pdf-or-canvas" to Triple("Checking PDF content", "PDF जाँच रहे हैं", "PDF check ho raha hai"),
-        "get-page-diff" to Triple("Checking page changes", "पेज बदलाव जाँच रहे", "Page change check"),
-        "scroll-page" to Triple("Scrolling page", "पेज स्क्रॉल हो रहा है", "Page scroll ho raha hai"),
-        "scroll-to-element" to Triple("Moving to field", "फ़ील्ड पर जा रहे हैं", "Field par ja rahe hain"),
-        "click-target" to Triple("Tapping control", "बटन दबा रहे हैं", "Button daba rahe hain"),
-        "type-text" to Triple("Filling field", "फ़ील्ड भर रहे हैं", "Field bhar rahe hain"),
-        "fill-form-steps" to Triple("Filling form steps", "फ़ॉर्म भर रहे हैं", "Form bhar rahe hain"),
-        "select-option" to Triple("Selecting option", "विकल्प चुन रहे हैं", "Option chun rahe hain"),
-        "set-date-or-slider" to Triple("Setting value", "मान सेट हो रहा है", "Value set ho rahi hai"),
-        "press-key" to Triple("Pressing key", "कुंजी दबा रहे हैं", "Key daba rahe hain"),
-        "wait-for-condition" to Triple("Waiting for page", "पेज का इंतज़ार है", "Page ka intezaar hai"),
-        "control-media" to Triple("Updating media", "मीडिया बदल रहे हैं", "Media control ho raha"),
-        "find-in-page" to Triple("Searching on page", "पेज में खोज रहे हैं", "Page me khoj rahe hain"),
-        "get-clock-and-locale" to Triple("Reading time & locale", "समय देख रहे हैं", "Time check ho raha hai"),
-        "get-bridge-health" to Triple("Checking link health", "कनेक्शन जाँच रहे हैं", "Link check ho raha hai"),
-        "request-human-step" to Triple("Waiting for your tap", "आपकी मंज़ूरी चाहिए", "Aapki permission chahiye"),
-        "execute-step-plan" to Triple("Running step plan", "स्टेप प्लान चल रहा", "Step plan chal raha hai"),
-        "clear-highlights" to Triple("Clearing highlight", "हाइलाइट हटा रहे हैं", "Highlight hat raha hai"),
-        "ui-new-tab" to Triple("Opening browser tab", "नया टैब खोल रहे", "Naya tab khol rahe"),
-        "ui-open-search" to Triple("Opening search bar", "सर्च खोल रहे हैं", "Search khol rahe hain"),
-        "ui-press-back" to Triple("Going back", "पीछे जा रहे हैं", "Peeche ja rahe hain"),
-        "ui-focus-address" to Triple("Focusing address bar", "पता बार खोल रहे", "Address bar khul raha"),
-        "ui-open-menu" to Triple("Opening browser menu", "मेनू खोल रहे हैं", "Menu khul raha hai"),
-        "page-zoom" to Triple("Adjusting page zoom", "पेज ज़ूम बदल रहे", "Page zoom badal raha"),
-        "resume-check" to Triple("Checking your edits", "आपके बदलाव जाँच रहे", "Aapke edits check"),
+        "open-url" to Triple("Opening page", "पेज खुल रहा है", "Opening · पेज खुल रहा है"),
+        "browser-back-forward" to Triple("Navigating history", "आगे-पीछे जा रहे हैं", "History · आगे-पीछे"),
+        "reload-page" to Triple("Reloading page", "पेज रीलोड हो रहा है", "Reload · पेज रीलोड"),
+        "list-tabs" to Triple("Checking tabs", "टैब देख रहे हैं", "Tabs · टैब देख रहे"),
+        "open-tab" to Triple("Opening new tab", "नया टैब खुल रहा है", "New tab · नया टैब"),
+        "switch-tab" to Triple("Switching tab", "टैब बदल रहे हैं", "Switch · टैब बदल रहे"),
+        "close-tab" to Triple("Closing tab", "टैब बंद हो रहा है", "Close · टैब बंद"),
+        "close-duplicate-tabs" to Triple("Cleaning extra tabs", "डुप्लिकेट टैब हट रहे", "Tabs · अतिरिक्त टैब हटाना"),
+        "inspect-screen" to Triple("Reading screen layout", "स्क्रीन पढ़ रहे हैं", "Inspect · स्क्रीन जाँच"),
+        "read-viewport" to Triple("Reading visible text", "स्क्रीन टेक्स्ट पढ़ रहे", "Read · स्क्रीन टेक्स्ट"),
+        "read-full-page" to Triple("Reading full page", "पूरा पेज पढ़ रहे हैं", "Read · पूरा पेज"),
+        "extract-table" to Triple("Reading table rows", "टेबल डेटा निकाल रहे", "Table · टेबल डेटा"),
+        "extract-cards" to Triple("Scanning page items", "पेज कार्ड पढ़ रहे हैं", "Cards · पेज आइटम"),
+        "extract-links-and-media" to Triple("Listing links & media", "लिंक व मीडिया देख रहे", "Links · लिंक व मीडिया"),
+        "read-pdf-or-canvas" to Triple("Checking PDF content", "PDF जाँच रहे हैं", "PDF · सामग्री जाँच"),
+        "get-page-diff" to Triple("Checking page changes", "पेज बदलाव जाँच रहे", "Diff · पेज बदलाव"),
+        "scroll-page" to Triple("Scrolling page", "पेज स्क्रॉल हो रहा है", "Scroll · पेज स्क्रॉल"),
+        "scroll-to-element" to Triple("Moving to field", "फ़ील्ड पर जा रहे हैं", "Move · फ़ील्ड पर"),
+        "click-target" to Triple("Tapping control", "बटन दबा रहे हैं", "Click · बटन क्लिक"),
+        "type-text" to Triple("Filling field", "फ़ील्ड भर रहे हैं", "Type · फ़ील्ड भर रहे"),
+        "fill-form-steps" to Triple("Filling form steps", "फ़ॉर्म भर रहे हैं", "Form · फ़ॉर्म भर रहे"),
+        "select-option" to Triple("Selecting option", "विकल्प चुन रहे हैं", "Select · विकल्प चयन"),
+        "set-date-or-slider" to Triple("Setting value", "मान सेट हो रहा है", "Set · मान सेट"),
+        "press-key" to Triple("Pressing key", "कुंजी दबा रहे हैं", "Key · कुंजी दबा रहे"),
+        "wait-for-condition" to Triple("Waiting for page", "पेज का इंतज़ार है", "Wait · पेज इंतज़ार"),
+        "control-media" to Triple("Updating media", "मीडिया बदल रहे हैं", "Media · मीडिया कंट्रोल"),
+        "find-in-page" to Triple("Searching on page", "पेज में खोज रहे हैं", "Find · पेज में खोज"),
+        "get-clock-and-locale" to Triple("Reading time & locale", "समय देख रहे हैं", "Clock · समय जाँच"),
+        "get-bridge-health" to Triple("Checking link health", "कनेक्शन जाँच रहे हैं", "Health · कनेक्शन जाँच"),
+        "request-human-step" to Triple("Waiting for your tap", "आपकी मंज़ूरी चाहिए", "Wait · आपकी मंज़ूरी"),
+        "execute-step-plan" to Triple("Running step plan", "स्टेप प्लान चल रहा", "Plan · स्टेप प्लान"),
+        "clear-highlights" to Triple("Clearing highlight", "हाइलाइट हटा रहे हैं", "Clear · हाइलाइट हटाना"),
+        "ui-new-tab" to Triple("Opening browser tab", "नया टैब खोल रहे", "New tab · नया टैब"),
+        "ui-open-search" to Triple("Opening search bar", "सर्च खोल रहे हैं", "Search · सर्च बार"),
+        "ui-press-back" to Triple("Going back", "पीछे जा रहे हैं", "Back · पीछे जा रहे"),
+        "ui-focus-address" to Triple("Focusing address bar", "पता बार खोल रहे", "Address · पता बार"),
+        "ui-open-menu" to Triple("Opening browser menu", "मेनू खोल रहे हैं", "Menu · मेनू खोल रहे"),
+        "page-zoom" to Triple("Adjusting page zoom", "पेज ज़ूम बदल रहे", "Zoom · पेज ज़ूम"),
+        "resume-check" to Triple("Checking your edits", "आपके बदलाव जाँच रहे", "Resume · बदलाव जाँच"),
     )
 
     fun allEntries(): Map<String, Triple<String, String, String>> = table
 
+    /** Never uses Hinglish: defaults to clean English + Hindi Devanagari mix. */
     fun defaultLanguage(): AiLabelLanguage = when (Locale.getDefault().language.lowercase(Locale.ROOT)) {
         "hi" -> AiLabelLanguage.HI
         else -> AiLabelLanguage.HINGLISH
@@ -80,7 +81,7 @@ object AiStepLabelTable {
         val base = when (language) {
             AiLabelLanguage.EN -> entry?.first ?: "Working on page"
             AiLabelLanguage.HI -> entry?.second ?: "पेज पर काम जारी"
-            AiLabelLanguage.HINGLISH -> entry?.third ?: "Page par kaam jari"
+            AiLabelLanguage.HINGLISH -> entry?.third ?: "Working · काम जारी"
         }
         val cleanHint = stepHint?.trim().orEmpty()
         val combined = if (cleanHint.isNotEmpty() && cleanHint.length <= 14 && !cleanHint.contains(Regex("[.#\\[\\]>]"))) {

@@ -634,7 +634,11 @@
     <string name="ai_connector_set_active">Выбрать</string>
     <string name="ai_connector_meta_format">%1$s · %2$s</string>
     <string name="ai_connector_last_used_format">Использован: %1$s</string>
+    <string name="ai_connector_calls_format">Вызовы: %1$d</string>
     <string name="ai_connector_copy_token">Копировать токен</string>
+    <string name="ai_connector_copy_url">Копировать URL</string>
+    <string name="ai_connector_url_mcp_format">MCP URL: %1$s</string>
+    <string name="ai_connector_url_api_format">API URL: %1$s</string>
     <string name="ai_connector_delete">Удалить</string>
 
     <string name="ai_guide_title">Инструкция подключения клиента</string>

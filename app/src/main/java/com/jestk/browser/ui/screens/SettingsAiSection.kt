@@ -358,7 +358,8 @@ private fun SettingsAiConnectorsPanel() {
 
     SettingsSectionHeader(title = stringResource(R.string.ai_guide_title))
     val guideSnippet = buildString {
-        appendLine("Base URL: ${AiProtocolConstants.CONNECTOR_ENDPOINT}")
+        appendLine("ChatGPT MCP URL: ${AiProtocolConstants.CONNECTOR_ENDPOINT}${com.jestk.browser.ai.AiReliabilityCore.MCP_ENDPOINT_PATH}")
+        appendLine("Sarvam / API Base URL: ${AiProtocolConstants.CONNECTOR_ENDPOINT}")
         appendLine("Header: Authorization: Bearer ${activeToken.ifBlank { "<token>" }}")
         append("Example: POST ${AiProtocolConstants.CONNECTOR_ENDPOINT}${AiProtocolConstants.LIST_TABS_PATH} body {}")
     }

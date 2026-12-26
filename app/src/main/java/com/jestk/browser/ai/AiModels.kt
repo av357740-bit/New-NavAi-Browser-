@@ -62,6 +62,7 @@ data class AiConnectorProfile(
     val lastUsedAtMs: Long? = null,
     val enabled: Boolean = true,
     val isActive: Boolean = false,
+    val callCount: Long = 0L,
 )
 
 enum class AiBridgeErrorKind {
@@ -104,6 +105,11 @@ data class AiBridgeHealthSnapshot(
     val activeEngine: String = "none",
     val activeTabId: String? = null,
     val tabCount: Int = 0,
+    val connectionSeq: Long = 0L,
+    val appState: String = AiAppLifecycleState.FOREGROUND.tag,
+    val bridgeReachable: Boolean = false,
+    val extensionState: String = "standby",
+    val readyForTools: Boolean = false,
 )
 
 /** Snapshot for the floating pause/resume button and thin elapsed pill. */

@@ -23,6 +23,53 @@
     return tag + ":nth-of-type(" + (index + 1) + ")";
   }
 
+  function collectAcrossRoots(root, selector, cap, out, depth) {
+    if (!root || out.length >= cap || depth > 3) return;
+    var nodes;
+    try {
+      nodes = root.querySelectorAll(selector);
+    } catch (_) {
+      nodes = [];
+    }
+    for (var i = 0; i < nodes.length && out.length < cap; i++) {
+      var el = nodes[i];
+      if (!isVisible(el)) continue;
+      var r = el.getBoundingClientRect();
+      var type = ((el.getAttribute && el.getAttribute("type")) || "").toLowerCase();
+      out.push({
+        selector: buildSelector(el, i),
+        tag: (el.tagName || "").toLowerCase(),
+        type: type,
+        label: clampText(el.innerText || el.value || el.placeholder || el.getAttribute("aria-label") || "", 120),
+        text: clampText(el.innerText || el.value || el.getAttribute("aria-label") || "", 120),
+        manualOnly: type === "password" || type === "file",
+        inShadow: depth > 0,
+        rect: { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) }
+      });
+    }
+    if (out.length >= cap || !root.querySelectorAll) return;
+    var all;
+    try {
+      all = root.querySelectorAll("*");
+    } catch (_) {
+      return;
+    }
+    for (var j = 0; j < all.length && out.length < cap; j++) {
+      var node = all[j];
+      if (node.shadowRoot) {
+        collectAcrossRoots(node.shadowRoot, selector, cap, out, depth + 1);
+      } else if (node.tagName && node.tagName.toLowerCase() === "iframe") {
+        try {
+          if (node.contentDocument) {
+            collectAcrossRoots(node.contentDocument, selector, cap, out, depth + 1);
+          }
+        } catch (_) {
+          // Cross-origin iframe safely skipped.
+        }
+      }
+    }
+  }
+
   function getPageSummary(maxTextLength) {
     var limit = typeof maxTextLength === "number" ? Math.max(200, Math.min(maxTextLength, 20000)) : 8000;
     var bodyText = document.body ? document.body.innerText || "" : "";
@@ -42,28 +89,9 @@
 
   function queryElements(selector, limit) {
     var cap = typeof limit === "number" ? Math.max(1, Math.min(limit, 120)) : 40;
-    var nodes;
-    try {
-      nodes = document.querySelectorAll(selector || "a, button, input, select, textarea");
-    } catch (_) {
-      return [];
-    }
+    var sel = selector || "a, button, input, select, textarea";
     var out = [];
-    for (var i = 0; i < nodes.length && out.length < cap; i++) {
-      var el = nodes[i];
-      if (!isVisible(el)) continue;
-      var r = el.getBoundingClientRect();
-      var type = ((el.getAttribute && el.getAttribute("type")) || "").toLowerCase();
-      out.push({
-        selector: buildSelector(el, i),
-        tag: (el.tagName || "").toLowerCase(),
-        type: type,
-        label: clampText(el.innerText || el.value || el.placeholder || el.getAttribute("aria-label") || "", 120),
-        text: clampText(el.innerText || el.value || el.getAttribute("aria-label") || "", 120),
-        manualOnly: type === "password" || type === "file",
-        rect: { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) }
-      });
-    }
+    collectAcrossRoots(document, sel, cap, out, 0);
     return out;
   }
 

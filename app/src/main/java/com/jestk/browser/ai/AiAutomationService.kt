@@ -55,8 +55,10 @@ class AiAutomationService : Service() {
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        // Owner removed NavAI from Recents: cancel in-flight tools and stop cleanly.
+        // Owner swiped NavAI away from Recents: inform bridge cleanly that the app is closed.
         releaseAllWakeLocks()
+        AiReliabilityCore.setAppLifecycleState(AiAppLifecycleState.CLOSED)
+        AiBridgeClient.notifyAppClosing()
         AiToolExecutor.cancelAll()
         AiRunPauseController.resume()
         stopSelfCleanly()

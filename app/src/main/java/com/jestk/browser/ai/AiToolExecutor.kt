@@ -39,29 +39,51 @@ internal object AiToolExecutor {
         val idKey = rawId?.toString() ?: "no-id-${System.nanoTime()}"
         val spec = AiToolRegistry.lookup(toolName)
         if (spec == null) {
-            sendError(rawId, "unsupported_tool", "Unknown tool: $toolName", isBridgeCallId)
+            sendError(rawId, AiReliabilityCore.ERR_UNSUPPORTED_TOOL, "Unknown tool: $toolName", isBridgeCallId)
             return
         }
 
+        // Prevent duplicate side-effect execution when a caller or bridge retries the same callId.
+        if (rawId != null) {
+            val cached = AiReliabilityCore.reserveOrGetCached(idKey)
+            if (cached != null) {
+                if (cached == "__IN_PROGRESS__") {
+                    sendError(rawId, AiReliabilityCore.ERR_DUPLICATE_IN_PROGRESS, "Request $idKey is already executing", isBridgeCallId)
+                } else {
+                    AiBridgeClient.sendJson(cached)
+                    AiBridgeClient.recordFrameAnswered(idKey)
+                }
+                return
+            }
+        }
+
+        val corrId = AiReliabilityCore.nextCorrelationId()
+        val policy = AiReliabilityCore.policyFor(spec.name, spec.timeoutMs)
         pendingStatusClear?.cancel()
         pendingStatusClear = null
 
         val job = scope.launch {
+            val startedAtMs = System.currentTimeMillis()
+            var succeeded = false
             val appContext = AiBrowserBridge.appContext()
             AiAutomationService.acquireExecutionWakeLock(appContext, spec.timeoutMs + 5_000L)
             AiConnectorStore.beginWork()
             try {
-                // Honor hold-not-fail Pause BEFORE running the tool.
-                val resumed = AiRunPauseController.awaitIfPaused(idKey)
-                if (!resumed) {
-                    sendError(rawId, "timeout_$toolName", "Paused hold ceiling exceeded", isBridgeCallId)
+                if (AiReliabilityCore.appLifecycleState() == AiAppLifecycleState.CLOSED) {
+                    sendError(rawId, AiReliabilityCore.ERR_APP_CLOSED, "NavAI Browser is closed", isBridgeCallId, corrId)
                     return@launch
                 }
 
-                // Validate required arguments.
+                // Honor hold-not-fail Pause BEFORE running the tool.
+                val resumed = AiRunPauseController.awaitIfPaused(idKey)
+                if (!resumed) {
+                    sendError(rawId, AiReliabilityCore.ERR_TIMEOUT_PAUSED, "Paused hold ceiling exceeded", isBridgeCallId, corrId)
+                    return@launch
+                }
+
                 for (req in spec.requiredArgs) {
                     if (!args.has(req) || args.isNull(req)) {
-                        sendError(rawId, "invalid_arguments", "Missing required argument: $req", isBridgeCallId)
+                        sendError(rawId, AiReliabilityCore.ERR_INVALID_ARGUMENTS, "Missing required argument: $req", isBridgeCallId, corrId)
                         return@launch
                     }
                 }
@@ -69,23 +91,28 @@ internal object AiToolExecutor {
                 val label = AiStepLabelTable.labelFor(spec.name, args.optString("label").ifBlank { args.optString("selector") })
                 AiStepStatusController.updateStep(spec.name, label)
 
-                val result = runWithPauseAwareTimeout(toolName, spec.timeoutMs) {
-                    if (spec.requiresMainThread) {
-                        withContext(Dispatchers.Main.immediate) {
-                            spec.handler(rawId, args)
-                        }
-                    } else {
-                        spec.handler(rawId, args)
-                    }
+                val result = executeWithSafeRetry(spec, rawId, args, policy)
+                AiResumeChangeChecker.consumePendingDiff()?.let { diffNote ->
+                    result.put("ownerEditedDuringPause", diffNote)
+                    result.put("resumePriorityNote", "Owner modified the page while paused. Respect and inspect these changes first before continuing.")
                 }
-                sendResult(rawId, result, isBridgeCallId)
+                result.put("corrId", corrId)
+                result.put("appState", AiReliabilityCore.appLifecycleState().tag)
+                val frame = sendResult(rawId, result, isBridgeCallId)
+                if (rawId != null) AiReliabilityCore.completeCached(idKey, frame)
+                AiConnectorStore.incrementActiveCallCount()
+                succeeded = true
             } catch (e: ToolExecutionException) {
-                sendError(rawId, e.code, e.message, isBridgeCallId)
+                if (rawId != null) AiReliabilityCore.releaseInProgress(idKey)
+                sendError(rawId, e.code, e.message, isBridgeCallId, corrId)
             } catch (e: CancellationException) {
+                if (rawId != null) AiReliabilityCore.releaseInProgress(idKey)
                 throw e
             } catch (e: Exception) {
-                sendError(rawId, "tool_error", e.message ?: e.javaClass.simpleName, isBridgeCallId)
+                if (rawId != null) AiReliabilityCore.releaseInProgress(idKey)
+                sendError(rawId, AiReliabilityCore.ERR_TOOL_ERROR, e.message ?: e.javaClass.simpleName, isBridgeCallId, corrId)
             } finally {
+                AiReliabilityCore.recordToolOutcome(spec.name, succeeded, System.currentTimeMillis() - startedAtMs)
                 inFlight.remove(idKey)
                 AiConnectorStore.endWork()
                 AiAutomationService.releaseExecutionWakeLock()
@@ -103,10 +130,33 @@ internal object AiToolExecutor {
         inFlight[idKey] = job
     }
 
-    /**
-     * Enforces [timeoutMs] of *active* (unpaused) execution time. While paused, the active timer
-     * freezes and only the model-timeout hold ceiling ([AiProtocolConstants.MAX_PAUSE_HOLD_MS]) applies.
-     */
+    private suspend fun executeWithSafeRetry(
+        spec: AiToolSpec,
+        rawId: Any?,
+        args: JSONObject,
+        policy: AiToolPolicy,
+    ): JSONObject {
+        var attempt = 0
+        while (true) {
+            try {
+                return runWithPauseAwareTimeout(spec.name, policy.timeoutMs) {
+                    if (spec.requiresMainThread) {
+                        withContext(Dispatchers.Main.immediate) { spec.handler(rawId, args) }
+                    } else {
+                        spec.handler(rawId, args)
+                    }
+                }
+            } catch (e: ToolExecutionException) {
+                val retryable = policy.idempotentReadOnly &&
+                    attempt < policy.maxTransientRetries &&
+                    (e.code == AiReliabilityCore.ERR_DEVICE_OFFLINE || e.code == AiReliabilityCore.ERR_GECKO_BRIDGE_UNAVAILABLE)
+                if (!retryable) throw e
+                attempt++
+                delay(250L)
+            }
+        }
+    }
+
     private suspend fun <T> runWithPauseAwareTimeout(
         toolName: String,
         timeoutMs: Long,
@@ -126,7 +176,7 @@ internal object AiToolExecutor {
                     pausedElapsed += delta
                     if (pausedElapsed >= AiProtocolConstants.MAX_PAUSE_HOLD_MS) {
                         work.cancel(CancellationException("paused_hold_ceiling"))
-                        throw ToolExecutionException("timeout_paused", "Paused hold ceiling exceeded")
+                        throw ToolExecutionException(AiReliabilityCore.ERR_TIMEOUT_PAUSED, "Paused hold ceiling exceeded")
                     }
                 } else {
                     pausedElapsed = 0L
@@ -140,10 +190,7 @@ internal object AiToolExecutor {
             work.await()
         }
         select {
-            work.onAwait { res ->
-                watcher.cancel()
-                res
-            }
+            work.onAwait { res -> watcher.cancel(); res }
             watcher.onAwait { res -> res }
         }
     }
@@ -158,7 +205,7 @@ internal object AiToolExecutor {
 
     fun inFlightCount(): Int = inFlight.size
 
-    private fun sendResult(rawId: Any?, result: JSONObject, isBridgeCallId: Boolean) {
+    private fun sendResult(rawId: Any?, result: JSONObject, isBridgeCallId: Boolean): String {
         val frame = if (isBridgeCallId) {
             JSONObject()
                 .put("type", "tool_result")
@@ -173,28 +220,27 @@ internal object AiToolExecutor {
                 .put("result", result)
                 .toString()
         }
-        val sent = AiBridgeClient.sendJson(frame)
-        if (sent) AiBridgeClient.recordFrameAnswered(rawId?.toString())
+        if (AiBridgeClient.sendJson(frame)) AiBridgeClient.recordFrameAnswered(rawId?.toString())
+        return frame
     }
 
-    private fun sendError(rawId: Any?, code: String, message: String, isBridgeCallId: Boolean) {
+    private fun sendError(rawId: Any?, code: String, message: String, isBridgeCallId: Boolean, corrId: String? = null) {
+        val suffix = if (corrId != null) " [$corrId]" else ""
         val frame = if (isBridgeCallId) {
-            // Bridge v1.4.0 needs ok=false + string error; otherwise it swallows the error into HTTP 200 ok=true.
             JSONObject()
                 .put("type", "tool_result")
                 .put("callId", rawId?.toString().orEmpty())
                 .put("ok", false)
-                .put("error", "$code: $message")
+                .put("error", "$code: $message$suffix")
                 .toString()
         } else {
-            val err = JSONObject().put("code", code).put("message", message)
+            val err = JSONObject().put("code", code).put("message", "$message$suffix")
             JSONObject()
                 .put("jsonrpc", "2.0")
                 .put("id", rawId ?: JSONObject.NULL)
                 .put("error", err)
                 .toString()
         }
-        val sent = AiBridgeClient.sendJson(frame)
-        if (sent) AiBridgeClient.recordFrameAnswered(rawId?.toString())
+        if (AiBridgeClient.sendJson(frame)) AiBridgeClient.recordFrameAnswered(rawId?.toString())
     }
 }

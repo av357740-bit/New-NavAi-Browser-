@@ -64,8 +64,10 @@ private const val PAUSE_GLOW_CYCLE_MS = 2600
  */
 @Composable
 fun AiPauseOverlay(
+    isVisible: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
+    if (!isVisible) return
     val sessionState by AiConnectorStore.sessionState.collectAsStateWithLifecycle()
     val isRunActive by AiActionBannerController.isRunActive.collectAsStateWithLifecycle()
     val pauseState by AiRunPauseController.state.collectAsStateWithLifecycle()

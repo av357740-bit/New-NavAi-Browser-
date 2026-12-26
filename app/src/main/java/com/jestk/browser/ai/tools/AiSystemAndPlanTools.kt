@@ -116,8 +116,15 @@ internal object AiSystemAndPlanTools {
     suspend fun getBridgeHealth(@Suppress("UNUSED_PARAMETER") rawId: Any?, @Suppress("UNUSED_PARAMETER") args: JSONObject): JSONObject {
         val activeId = AiConnectorStore.connectors.value.firstOrNull { it.isActive && it.enabled }?.id
         val snap = AiBridgeClient.healthSnapshot(activeId)
-        return JSONObject()
+        val diag = com.jestk.browser.ai.AiReliabilityCore.diagnosticsJson()
+        val obj = JSONObject()
+            .put("ok", snap.readyForTools)
+            .put("online", snap.socketState == "connected" && snap.browserAttached)
+            .put("readyForTools", snap.readyForTools)
+            .put("bridgeReachable", snap.bridgeReachable)
             .put("socketState", snap.socketState)
+            .put("extensionState", snap.extensionState)
+            .put("appState", snap.appState)
             .put("isStale", snap.isStale)
             .put("lastFrameAtMs", snap.lastFrameAtMs ?: JSONObject.NULL)
             .put("lastFrameId", snap.lastFrameId ?: JSONObject.NULL)
@@ -133,6 +140,9 @@ internal object AiSystemAndPlanTools {
             .put("activeEngine", snap.activeEngine)
             .put("activeTabId", snap.activeTabId ?: JSONObject.NULL)
             .put("tabCount", snap.tabCount)
+            .put("recentCheckpoints", com.jestk.browser.ai.AiWorkflowCheckpoints.summaryJson())
+        diag.keys().forEach { k -> obj.put(k, diag.get(k)) }
+        return obj
     }
 
     suspend fun requestHumanStep(@Suppress("UNUSED_PARAMETER") rawId: Any?, args: JSONObject): JSONObject {
@@ -170,8 +180,13 @@ internal object AiSystemAndPlanTools {
 
     suspend fun executeStepPlan(rawId: Any?, args: JSONObject): JSONObject {
         val steps = args.optJSONArray("steps") ?: throw ToolExecutionException("invalid_arguments", "steps must be an array")
+        val maxSteps = steps.length().coerceAtMost(com.jestk.browser.ai.AiWorkflowCheckpoints.MAX_WORKFLOW_STEPS)
+        val workflowId = args.optString("workflowId").ifBlank { "wf-${System.currentTimeMillis()}" }
+        val existing = if (args.optBoolean("resume", false)) com.jestk.browser.ai.AiWorkflowCheckpoints.get(workflowId) else null
+        val startIndex = existing?.nextStepIndex?.coerceIn(0, maxSteps)
+            ?: args.optInt("startFromStep", 0).coerceIn(0, maxSteps)
         val results = JSONArray()
-        for (i in 0 until steps.length()) {
+        for (i in startIndex until maxSteps) {
             AiToolHelpers.pausePoint(rawId)
             val step = steps.optJSONObject(i) ?: continue
             val toolName = step.optString("tool").ifBlank { step.optString("name").ifBlank { step.optString("action") } }
@@ -180,26 +195,64 @@ internal object AiSystemAndPlanTools {
                 ?: com.jestk.browser.ai.AiToolRouter.extractObject(step, "params")
                 ?: JSONObject()
             val spec = AiToolRegistry.lookup(toolName)
-                ?: return JSONObject()
-                    .put("completed", false)
-                    .put("failedStep", i)
-                    .put("error", "unsupported_tool")
-                    .put("message", "Unknown tool: $toolName")
-                    .put("results", results)
+                ?: return saveFailedCheckpoint(workflowId, maxSteps, i, toolName, "unsupported_tool: Unknown tool: $toolName", results)
             val missing = spec.requiredArgs.firstOrNull { !stepArgs.has(it) || stepArgs.isNull(it) }
             if (missing != null) {
                 results.put(JSONObject().put("step", i).put("tool", toolName).put("ok", false).put("code", "invalid_arguments").put("message", "Missing required argument: $missing"))
-                return JSONObject().put("completed", false).put("failedStep", i).put("results", results)
+                return saveFailedCheckpoint(workflowId, maxSteps, i, toolName, "invalid_arguments:$missing", results)
             }
             try {
                 val res = spec.handler(rawId, stepArgs)
                 results.put(JSONObject().put("step", i).put("tool", toolName).put("ok", true).put("result", res))
+                com.jestk.browser.ai.AiWorkflowCheckpoints.save(
+                    com.jestk.browser.ai.AiWorkflowCheckpoint(
+                        workflowId = workflowId, totalSteps = maxSteps, nextStepIndex = i + 1,
+                        completedSteps = i + 1, status = "running", lastTool = toolName,
+                        lastError = null, updatedAtMs = System.currentTimeMillis(),
+                    ),
+                )
             } catch (e: ToolExecutionException) {
                 results.put(JSONObject().put("step", i).put("tool", toolName).put("ok", false).put("code", e.code).put("message", e.message))
-                return JSONObject().put("completed", false).put("failedStep", i).put("results", results)
+                return saveFailedCheckpoint(workflowId, maxSteps, i, toolName, "${e.code}:${e.message}", results)
             }
         }
-        return JSONObject().put("completed", true).put("results", results)
+        com.jestk.browser.ai.AiWorkflowCheckpoints.save(
+            com.jestk.browser.ai.AiWorkflowCheckpoint(
+                workflowId = workflowId, totalSteps = maxSteps, nextStepIndex = maxSteps,
+                completedSteps = maxSteps, status = "completed", lastTool = null,
+                lastError = null, updatedAtMs = System.currentTimeMillis(),
+            ),
+        )
+        return JSONObject()
+            .put("completed", true)
+            .put("workflowId", workflowId)
+            .put("resumedFromStep", startIndex)
+            .put("totalSteps", maxSteps)
+            .put("results", results)
+    }
+
+    private fun saveFailedCheckpoint(
+        workflowId: String,
+        totalSteps: Int,
+        failedIndex: Int,
+        toolName: String,
+        error: String,
+        results: JSONArray,
+    ): JSONObject {
+        com.jestk.browser.ai.AiWorkflowCheckpoints.save(
+            com.jestk.browser.ai.AiWorkflowCheckpoint(
+                workflowId = workflowId, totalSteps = totalSteps, nextStepIndex = failedIndex,
+                completedSteps = failedIndex, status = "interrupted", lastTool = toolName,
+                lastError = error, updatedAtMs = System.currentTimeMillis(),
+            ),
+        )
+        return JSONObject()
+            .put("completed", false)
+            .put("workflowId", workflowId)
+            .put("failedStep", failedIndex)
+            .put("nextStepIndex", failedIndex)
+            .put("error", error)
+            .put("results", results)
     }
 
     suspend fun clearHighlights(@Suppress("UNUSED_PARAMETER") rawId: Any?, args: JSONObject): JSONObject {
