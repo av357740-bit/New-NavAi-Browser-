@@ -1,11 +1,11 @@
-# Cloudflare Worker Bridge (`navai-browser.av357740.workers.dev`) Fix Checklist
+# Cloudflare Worker Bridge (`navai-browser.linkwa.workers.dev`) Fix Checklist
 
 This repository contains the Android & Desktop browser clients only. The deployed Cloudflare Worker source is maintained separately. Based on the 2026-12-26 live diagnostic audit (ChatGPT MCP + Sarvam AI 32-tool report), apply these **6 required Worker-side fixes**:
 
 ## Verified Endpoints
-- **ChatGPT / MCP endpoint:** `https://navai-browser.av357740.workers.dev/api/mcp`
-- **Sarvam AI / Custom REST base URL:** `https://navai-browser.av357740.workers.dev`
-- **Device WebSocket endpoint:** `wss://navai-browser.av357740.workers.dev/ws/device`
+- **ChatGPT / MCP endpoint:** `https://navai-browser.linkwa.workers.dev/api/mcp`
+- **Sarvam AI / Custom REST base URL:** `https://navai-browser.linkwa.workers.dev`
+- **Device WebSocket endpoint:** `wss://navai-browser.linkwa.workers.dev/ws/device`
 
 ## Required Server-Side Fixes
 1. **Fast-fail offline calls with HTTP `503` (never hang 20s):**
