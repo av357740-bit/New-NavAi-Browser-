@@ -48,6 +48,7 @@ object AiBrowserBridge {
                 geckoPoolRef = WeakReference(it)
             }
         }
+        AiConnectorStore.onBrowserAttached(context.applicationContext)
     }
 
     fun attachGeckoPool(pool: GeckoSessionPool) {
@@ -60,6 +61,7 @@ object AiBrowserBridge {
             viewModelRef = null
             webViewPoolRef = null
             geckoPoolRef = null
+            AiConnectorStore.onBrowserDetached()
         }
     }
 

@@ -111,6 +111,8 @@ object AiReliabilityCore {
         "read-viewport",
         "read-full-page",
         "extract-table",
+        "extract-cards",
+        "extract-links-and-media",
         "get-page-diff",
         "scroll-page",
         "scroll-to-element",

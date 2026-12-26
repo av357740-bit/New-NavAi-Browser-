@@ -33,7 +33,7 @@ internal object AiToolRegistry {
             AiToolSpec("list-tabs", handler = AiNavAndTabTools::listTabs),
             AiToolSpec("open-tab", requiresMainThread = true, handler = AiNavAndTabTools::openTab),
             AiToolSpec("switch-tab", requiredArgs = listOf("tabId"), requiresMainThread = true, handler = AiNavAndTabTools::switchTab),
-            AiToolSpec("close-tab", requiredArgs = listOf("tabId"), requiresMainThread = true, handler = AiNavAndTabTools::closeTab),
+            AiToolSpec("close-tab", requiresMainThread = true, handler = AiNavAndTabTools::closeTab),
             AiToolSpec("close-duplicate-tabs", requiresMainThread = true, handler = AiNavAndTabTools::closeDuplicateTabs),
 
             // 9..16 Reading & Extraction
@@ -46,14 +46,14 @@ internal object AiToolRegistry {
             AiToolSpec("read-pdf-or-canvas", requiresMainThread = true, handler = AiReadAndExtractTools::readPdfOrCanvas),
             AiToolSpec("get-page-diff", requiresMainThread = true, handler = AiReadAndExtractTools::getPageDiff),
 
-            // 17..25 Actions & Forms
+            // 17..25 Actions & Forms (OpenAPI v1.4.0 sends navaiId/textMatch/fields/valueOrLabel)
             AiToolSpec("scroll-page", requiresMainThread = true, handler = AiActionTools::scrollPage),
-            AiToolSpec("scroll-to-element", requiredArgs = listOf("selector"), requiresMainThread = true, handler = AiActionTools::scrollToElement),
+            AiToolSpec("scroll-to-element", requiresMainThread = true, handler = AiActionTools::scrollToElement),
             AiToolSpec("click-target", requiresMainThread = true, handler = AiActionTools::clickTarget),
-            AiToolSpec("type-text", requiredArgs = listOf("selector", "text"), requiresMainThread = true, handler = AiActionTools::typeText),
-            AiToolSpec("fill-form-steps", requiredArgs = listOf("steps"), requiresMainThread = true, handler = AiActionTools::fillFormSteps),
-            AiToolSpec("select-option", requiredArgs = listOf("selector", "value"), requiresMainThread = true, handler = AiActionTools::selectOption),
-            AiToolSpec("set-date-or-slider", requiredArgs = listOf("selector", "value"), requiresMainThread = true, handler = AiActionTools::setDateOrSlider),
+            AiToolSpec("type-text", requiredArgs = listOf("text"), requiresMainThread = true, handler = AiActionTools::typeText),
+            AiToolSpec("fill-form-steps", requiresMainThread = true, handler = AiActionTools::fillFormSteps),
+            AiToolSpec("select-option", requiresMainThread = true, handler = AiActionTools::selectOption),
+            AiToolSpec("set-date-or-slider", requiredArgs = listOf("value"), requiresMainThread = true, handler = AiActionTools::setDateOrSlider),
             AiToolSpec("press-key", requiredArgs = listOf("key"), requiresMainThread = true, handler = AiActionTools::pressKey),
             AiToolSpec("wait-for-condition", timeoutMs = AiToolSpec.WAIT_FOR_CONDITION_TIMEOUT_MS, requiresMainThread = true, handler = AiActionTools::waitForCondition),
 
@@ -63,7 +63,7 @@ internal object AiToolRegistry {
             AiToolSpec("get-clock-and-locale", handler = AiSystemAndPlanTools::getClockAndLocale),
             AiToolSpec("get-bridge-health", handler = AiSystemAndPlanTools::getBridgeHealth),
             AiToolSpec("request-human-step", timeoutMs = AiProtocolConstants.MAX_PAUSE_HOLD_MS, requiredArgs = listOf("reason"), requiresMainThread = true, handler = AiSystemAndPlanTools::requestHumanStep),
-            AiToolSpec("execute-step-plan", timeoutMs = AiToolSpec.WAIT_FOR_CONDITION_TIMEOUT_MS, requiredArgs = listOf("steps"), requiresMainThread = true, handler = AiSystemAndPlanTools::executeStepPlan),
+            AiToolSpec("execute-step-plan", timeoutMs = AiToolSpec.WAIT_FOR_CONDITION_TIMEOUT_MS, requiresMainThread = true, handler = AiSystemAndPlanTools::executeStepPlan),
             AiToolSpec("clear-highlights", requiresMainThread = true, handler = AiSystemAndPlanTools::clearHighlights),
 
             // 33..37 Browser UI Controls (V6 F9)

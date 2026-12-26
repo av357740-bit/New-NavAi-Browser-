@@ -190,8 +190,9 @@ internal object AiNavAndTabTools {
     }
 
     suspend fun closeTab(@Suppress("UNUSED_PARAMETER") rawId: Any?, args: JSONObject): JSONObject {
-        val tabId = args.optString("tabId")
-        if (AiBrowserBridge.allTabs().none { it.id == tabId }) {
+        if (AiBrowserBridge.uiState() == null) throw ToolExecutionException("device_offline", "Browser not attached")
+        val tabId = args.optString("tabId").ifBlank { AiBrowserBridge.activeTab()?.id.orEmpty() }
+        if (tabId.isBlank() || AiBrowserBridge.allTabs().none { it.id == tabId }) {
             throw ToolExecutionException("tab_missing", "Tab not found: $tabId")
         }
         withContext(Dispatchers.Main) {
@@ -203,6 +204,7 @@ internal object AiNavAndTabTools {
     }
 
     suspend fun closeDuplicateTabs(@Suppress("UNUSED_PARAMETER") rawId: Any?, @Suppress("UNUSED_PARAMETER") args: JSONObject): JSONObject {
+        if (AiBrowserBridge.uiState() == null) throw ToolExecutionException("device_offline", "Browser not attached")
         val tabs = AiBrowserBridge.allTabs()
         val seen = mutableSetOf<String>()
         val closedIds = JSONArray()

@@ -96,9 +96,14 @@ object AiConnectorStore {
         syncActiveTokenMirror()
         isInitialized = true
         enforceInactivityAutoRevoke(appContext)
-        if (_isAiEnabled.value && _isConnectorMode.value && hasActiveUsableConnector()) connectWebSocket(appContext)
+        // Never open a headless zombie socket before MainActivity attaches AiBrowserBridge.
+        if (_isAiEnabled.value && _isConnectorMode.value && hasActiveUsableConnector() && AiBrowserBridge.isAttached()) connectWebSocket(appContext)
     }
-
+    fun onBrowserAttached(context: Context) {
+        appContextRef = context.applicationContext
+        AiBridgeLifecycleHooks.onBrowserAttached(context, isInitialized, _isAiEnabled.value && _isConnectorMode.value && hasActiveUsableConnector()) { connectWebSocket(it) }
+    }
+    fun onBrowserDetached() { AiBridgeLifecycleHooks.onBrowserDetached(isInitialized, ::disconnectWebSocket) }
     fun openSheet() { if (_isAiEnabled.value) _isSheetVisible.value = true }
     fun closeSheet() { _isSheetVisible.value = false }
     fun updateVisualTarget(target: AiVisualTarget?) {

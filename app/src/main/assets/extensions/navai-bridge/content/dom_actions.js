@@ -10,6 +10,35 @@
     }
   }
 
+  function resolveTarget(payload) {
+    if (!payload) return null;
+    if (payload.selector) {
+      var bySel = findElement(payload.selector);
+      if (bySel) return bySel;
+    }
+    if (payload.navaiId) {
+      var nid = String(payload.navaiId).trim();
+      if (nid) {
+        var byNavai = findElement('[data-navai-id="' + nid.replace(/"/g, '\\"') + '"]') ||
+          findElement("#" + nid) ||
+          findElement(nid);
+        if (byNavai) return byNavai;
+      }
+    }
+    if (payload.textMatch) {
+      var needle = String(payload.textMatch).toLowerCase().trim();
+      if (needle) {
+        var els = document.querySelectorAll('a,button,input,select,textarea,[role="button"],[role="link"],label');
+        for (var i = 0; i < els.length; i++) {
+          var el = els[i];
+          var txt = (el.innerText || el.value || el.placeholder || el.getAttribute("aria-label") || "").toLowerCase();
+          if (txt.indexOf(needle) !== -1) return el;
+        }
+      }
+    }
+    return null;
+  }
+
   function rectInfo(el) {
     var r = el.getBoundingClientRect();
     var vw = Math.max(innerWidth || 1, 1);
@@ -53,7 +82,7 @@
   }
 
   function clickElement(payload) {
-    var el = findElement(payload && payload.selector);
+    var el = resolveTarget(payload);
     if (!el) return { ok: false, error: "element_not_found" };
     if (globalThis.__navaiFormGuard && globalThis.__navaiFormGuard.isElementSensitive(el)) {
       return { ok: false, error: "sensitive_element_requires_human" };
@@ -68,7 +97,7 @@
   }
 
   function fillInput(payload) {
-    var el = findElement(payload && payload.selector);
+    var el = resolveTarget(payload);
     if (!el) return { ok: false, error: "element_not_found" };
     if (globalThis.__navaiFormGuard && globalThis.__navaiFormGuard.isElementSensitive(el)) {
       return { ok: false, error: "sensitive_element_requires_human" };
@@ -91,8 +120,8 @@
     var to = payload && typeof payload.to === "string" ? payload.to.toLowerCase() : "";
     var dy = payload && typeof payload.deltaY === "number" ? payload.deltaY : 480;
     var dur = payload && typeof payload.durationMs === "number" ? payload.durationMs : 580;
-    if (payload && payload.selector) {
-      var el = findElement(payload.selector);
+    if (payload && (payload.selector || payload.navaiId || payload.textMatch)) {
+      var el = resolveTarget(payload);
       if (!el) return { ok: false, error: "element_not_found" };
       var r = el.getBoundingClientRect();
       var elEndY = Math.max(0, startY + r.top - ((innerHeight || 0) * 0.42));
