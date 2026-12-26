@@ -259,7 +259,13 @@ class GeckoTabController(
                 }
 
                 override fun onExternalResponse(session: GeckoSession, response: WebResponse) {
-                    _events.tryEmit(navigationPolicy.toDownloadEvent(response))
+                    val downloadEvent = navigationPolicy.toDownloadEvent(response)
+                    if (!downloadEvent.url.startsWith("blob:", ignoreCase = true)) {
+                        runCatching { response.body?.close() }
+                    }
+                    if (_events.subscriptionCount.value == 0 || !_events.tryEmit(downloadEvent)) {
+                        GeckoDownloadBridge.enqueuePending(tabId, downloadEvent)
+                    }
                 }
 
                 override fun onCrash(session: GeckoSession) {
