@@ -22,6 +22,7 @@ import kotlin.math.abs
  * - Horizontal swipe: live seek preview
  * - Multi-touch pinch-to-zoom (1x..4x) & pan
  */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 fun Modifier.moviePlayerGestures(
     activity: Activity?,

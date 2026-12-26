@@ -42,6 +42,7 @@ import com.jestk.browser.R
 import kotlin.math.roundToInt
 
 /** Renders the active bottom sheet or info dialog for Speed, Audio/EQ, Subtitles, More Tools, and Video Info. */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 fun MoviePlayerSheetsHost(
     state: MoviePlayerUiState,
@@ -65,6 +66,7 @@ fun MoviePlayerSheetsHost(
     }
 }
 
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 private fun SpeedSheetContent(state: MoviePlayerUiState, controller: MoviePlayerController) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp).verticalScroll(rememberScrollState())) {
@@ -94,6 +96,7 @@ private fun SpeedSheetContent(state: MoviePlayerUiState, controller: MoviePlayer
     }
 }
 
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 private fun AudioEqSheetContent(state: MoviePlayerUiState, controller: MoviePlayerController) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp).verticalScroll(rememberScrollState())) {
@@ -144,6 +147,7 @@ private fun AudioEqSheetContent(state: MoviePlayerUiState, controller: MoviePlay
     }
 }
 
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 private fun SubtitlesSheetContent(
     state: MoviePlayerUiState,
@@ -213,6 +217,7 @@ private fun SubtitlesSheetContent(
     }
 }
 
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 private fun MoreToolsSheetContent(
     state: MoviePlayerUiState,

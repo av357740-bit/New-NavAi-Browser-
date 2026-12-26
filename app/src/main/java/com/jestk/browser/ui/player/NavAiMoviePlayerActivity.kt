@@ -223,6 +223,7 @@ class NavAiMoviePlayerActivity : ComponentActivity() {
     }
 }
 
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 private fun NavAiMoviePlayerRoot(
     activity: ComponentActivity,

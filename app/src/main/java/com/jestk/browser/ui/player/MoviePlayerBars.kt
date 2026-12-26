@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.sp
 import com.jestk.browser.R
 import kotlin.math.roundToInt
 
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 fun MoviePlayerControlsOverlay(
     state: MoviePlayerUiState,
@@ -132,6 +133,7 @@ fun MoviePlayerControlsOverlay(
     }
 }
 
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 private fun CenterPlaybackCluster(state: MoviePlayerUiState, controller: MoviePlayerController, modifier: Modifier = Modifier) {
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
@@ -204,6 +206,7 @@ private fun TopPlayerBar(
     }
 }
 
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 private fun BottomPlayerBar(
     state: MoviePlayerUiState,
