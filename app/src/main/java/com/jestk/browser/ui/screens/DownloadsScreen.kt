@@ -24,6 +24,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,6 +44,7 @@ import com.jestk.browser.domain.model.DownloadItem
 import com.jestk.browser.domain.model.DownloadStatus
 import com.jestk.browser.domain.model.arranged
 import com.jestk.browser.engine.download.DownloadPrefs
+import com.jestk.browser.engine.download.DownloadRangeTracker
 import com.jestk.browser.domain.model.ThemeMode
 import com.jestk.browser.ui.components.GroupedListGap
 import com.jestk.browser.ui.theme.JestkBrowserTheme
@@ -70,10 +72,24 @@ fun DownloadsScreen(
     val prefs = remember(context) { DownloadPrefs(context) }
     var sort by remember { mutableStateOf(prefs.sort) }
     var query by rememberSaveable { mutableStateOf("") }
+    val playbackSnapshots by DownloadRangeTracker.snapshots.collectAsState()
+    val arranged = uiState.downloads.arranged(query, sort)
     val (unfinished, completed) =
-        uiState.downloads.arranged(query, sort).partition { item ->
+        arranged.partition { item ->
             (uiState.downloadProgressMap[item.id]?.status ?: item.status) in UNFINISHED_STATUSES
         }
+    val playableVideoQueue =
+        completed.filter { DownloadFileOpener.isVideoDownload(it) } +
+            unfinished.filter { item ->
+                val p = uiState.downloadProgressMap[item.id]
+                val snap = playbackSnapshots[item.id]
+                DownloadFileOpener.isPartialVideoPlayable(
+                    item = item,
+                    snapshot = snap,
+                    bytesDownloaded = p?.bytesDownloaded ?: item.bytesDownloaded,
+                    totalBytes = p?.totalBytes ?: item.totalBytes,
+                )
+            }
     val sections =
         listOf(
             R.string.downloads_section_in_progress to unfinished,
@@ -127,21 +143,51 @@ fun DownloadsScreen(
 
                 itemsIndexed(items = items, key = { _, item -> item.id }) { index, item ->
                     val progressInfo = uiState.downloadProgressMap[item.id]
+                    val currentStatus = progressInfo?.status ?: item.status
+                    val isVideo = DownloadFileOpener.isVideoDownload(item)
+                    val snap = playbackSnapshots[item.id]
+                    val bytesDown = progressInfo?.bytesDownloaded ?: item.bytesDownloaded
+                    val total = progressInfo?.totalBytes ?: item.totalBytes
+                    val isPlayableNow =
+                        isVideo &&
+                            currentStatus != DownloadStatus.FAILED &&
+                            currentStatus != DownloadStatus.CANCELLED &&
+                            DownloadFileOpener.isPartialVideoPlayable(item, snap, bytesDown, total)
+                    val bufferingHint =
+                        if (isVideo && total > 0L && !isPlayableNow) {
+                            val pct = ((bytesDown * 100L) / total).toInt().coerceIn(0, 100)
+                            stringResource(R.string.downloads_video_buffering_hint, pct)
+                        } else {
+                            null
+                        }
 
                     DownloadItemRow(
                         position = RowPosition(index, items.size),
                         item = item,
                         progressInfo = progressInfo,
+                        isPlayableVideo = isPlayableNow,
+                        onOpenExternal =
+                            if (isVideo && currentStatus == DownloadStatus.COMPLETED) {
+                                { DownloadFileOpener.openVideoExternally(context, item) }
+                            } else {
+                                null
+                            },
                         onClick = {
-                            val currentStatus = progressInfo?.status ?: item.status
-                            if (currentStatus == DownloadStatus.DOWNLOADING || currentStatus == DownloadStatus.PENDING ||
-                                currentStatus == DownloadStatus.PAUSED
-                            ) {
-                                Toast.makeText(context, R.string.downloads_in_progress_hint, Toast.LENGTH_SHORT).show()
-                            } else if (currentStatus == DownloadStatus.FAILED) {
-                                Toast.makeText(context, R.string.downloads_failed_retry_hint, Toast.LENGTH_SHORT).show()
-                            } else if (currentStatus != DownloadStatus.CANCELLED) {
-                                DownloadFileOpener.openDownloadedFile(context, item)
+                            when {
+                                isPlayableNow -> DownloadFileOpener.openInNavAiPlayer(context, item, playableVideoQueue)
+                                currentStatus == DownloadStatus.DOWNLOADING ||
+                                    currentStatus == DownloadStatus.PENDING ||
+                                    currentStatus == DownloadStatus.PAUSED -> {
+                                    if (bufferingHint != null) {
+                                        Toast.makeText(context, bufferingHint, Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        Toast.makeText(context, R.string.downloads_in_progress_hint, Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                                currentStatus == DownloadStatus.FAILED ->
+                                    Toast.makeText(context, R.string.downloads_failed_retry_hint, Toast.LENGTH_SHORT).show()
+                                currentStatus != DownloadStatus.CANCELLED ->
+                                    DownloadFileOpener.openDownloadedFile(context, item, playableVideoQueue)
                             }
                         },
                         onPause = { onEvent(BrowserUiEvent.PauseDownload(item.id)) },
