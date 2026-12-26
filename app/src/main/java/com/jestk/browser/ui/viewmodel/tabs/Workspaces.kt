@@ -200,7 +200,9 @@ internal class Workspaces(
                 val tab = tabRepository.getTabById(tabId) ?: return@withLock
                 val workspaces = getCurrentState().workspaces
                 val workspacePrefs = workspaces.find { it.id == tab.workspaceId }?.webPrefs ?: WebPrefs()
+                val liveGeckoUrl = com.jestk.browser.ai.AiBrowserBridge.geckoControllerFor(tabId)?.currentUrl?.value
                 val liveUrl = (webViewPool?.getWebView(tabId) as? com.jestk.browser.engine.NestedWebView)?.desktopReloadTargetUrl()
+                    ?: liveGeckoUrl?.takeIf { it.isNotBlank() && !it.equals("about:blank", ignoreCase = true) }
                     ?: tab.url
                 val effectiveTab = if (liveUrl != tab.url && liveUrl.isNotBlank()) tab.copy(url = liveUrl) else tab
                 val previousPrefs = webPrefsFor(effectiveTab, workspaces, tab.workspaceId)
@@ -223,6 +225,15 @@ internal class Workspaces(
                 val incognitoTabIds = if (tab.isIncognito) setOf(tabId) else emptySet()
                 if (needsReload || webViewPool?.getWebView(tabId) != null) {
                     webViewPool?.applyTabWebPrefs(mapOf(tabId to resolvedPrefs), incognitoTabIds)
+                }
+                val geckoController = com.jestk.browser.ai.AiBrowserBridge.geckoControllerFor(tabId)
+                if (geckoController != null && (desktopChanged || needsReload)) {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
+                        geckoController.setDesktopMode(requestedDesktop, reloadIfChanged = true)
+                    }
+                    if (needsReload && !desktopChanged) {
+                        ctx.emitNavigation(com.jestk.browser.ui.viewmodel.NavigationCommand.ReloadTab(tabId))
+                    }
                 }
             }
         }

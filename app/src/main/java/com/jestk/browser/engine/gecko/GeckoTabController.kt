@@ -39,9 +39,14 @@ class GeckoTabController(
     private val onLoadErrorClassified: ((uri: String?, error: GeckoClassifiedError) -> Unit)? = null,
     val permissionBridge: GeckoPermissionBridge = GeckoPermissionBridge(),
     val promptBridge: GeckoPromptBridge = GeckoPromptBridge(),
-    val mediaBridge: GeckoMediaBridge = GeckoMediaBridge(),
+    mediaBridge: GeckoMediaBridge? = null,
+    private val onZoomChanged: (tabId: String, percent: Int) -> Unit = { _, _ -> },
 ) : BrowserTabController {
     override val engineType: BrowserEngineType = BrowserEngineType.GECKOVIEW
+
+    val mediaBridge: GeckoMediaBridge = mediaBridge ?: GeckoMediaBridge { keepAlive ->
+        setKeepVisibleForAudio(keepAlive)
+    }
 
     private val _currentUrl = MutableStateFlow<String?>(null)
     override val currentUrl: StateFlow<String?> = _currentUrl.asStateFlow()
@@ -58,6 +63,12 @@ class GeckoTabController(
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
+    private val _scrollY = MutableStateFlow(0)
+    val scrollY: StateFlow<Int> = _scrollY.asStateFlow()
+
+    private val _zoomPercent = MutableStateFlow(100)
+    val zoomPercent: StateFlow<Int> = _zoomPercent.asStateFlow()
+
     private val _events = MutableSharedFlow<BrowserTabEvent>(extraBufferCapacity = 32)
     override val events: SharedFlow<BrowserTabEvent> = _events.asSharedFlow()
 
@@ -66,6 +77,9 @@ class GeckoTabController(
 
     @Volatile
     private var lastScrollY: Int = 0
+
+    @Volatile
+    private var appliedDesktopMode: Boolean? = null
 
     @Volatile
     private var activeActivityRef: WeakReference<Any>? = null
@@ -255,6 +269,7 @@ class GeckoTabController(
                 override fun onScrollChanged(session: GeckoSession, scrollX: Int, scrollY: Int) {
                     val deltaY = scrollY - lastScrollY
                     lastScrollY = scrollY
+                    _scrollY.value = scrollY.coerceAtLeast(0)
                     _events.tryEmit(BrowserTabEvent.ScrollChanged(scrollY = scrollY, deltaY = deltaY))
                 }
             },
@@ -336,6 +351,13 @@ class GeckoTabController(
     }
 
     override fun setDesktopMode(enabled: Boolean) {
+        setDesktopMode(enabled, reloadIfChanged = false)
+    }
+
+    /** Switches GeckoView user-agent and viewport mode, reloading the active page when toggled live. */
+    fun setDesktopMode(enabled: Boolean, reloadIfChanged: Boolean) {
+        val previous = appliedDesktopMode
+        appliedDesktopMode = enabled
         val settings = session.settings
         settings.setUserAgentMode(
             if (enabled) GeckoSessionSettings.USER_AGENT_MODE_DESKTOP
@@ -345,14 +367,23 @@ class GeckoTabController(
             if (enabled) GeckoSessionSettings.VIEWPORT_MODE_DESKTOP
             else GeckoSessionSettings.VIEWPORT_MODE_MOBILE,
         )
+        runCatching { settings.setUserAgentOverride(null) }
+        val current = _currentUrl.value.orEmpty()
+        if (reloadIfChanged && previous != null && previous != enabled &&
+            current.isNotBlank() && !current.equals("about:blank", ignoreCase = true)
+        ) {
+            reload()
+        }
     }
 
     override fun setZoomPercent(percent: Int) {
-        // Per-site CSS/zoom integration follows in Phase 3.6.
+        val clamped = percent.coerceIn(50, 200)
+        _zoomPercent.value = clamped
+        onZoomChanged(tabId, clamped)
     }
 
     override fun setTextZoomPercent(percent: Int) {
-        // Managed globally via GeckoRuntime font settings in Phase 3.6.
+        setZoomPercent(percent)
     }
 
     override fun setActive(active: Boolean) {

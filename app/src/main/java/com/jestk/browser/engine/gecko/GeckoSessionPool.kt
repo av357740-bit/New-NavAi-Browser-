@@ -98,6 +98,7 @@ class GeckoSessionPool(
             contextId = isolation.contextId,
             onThemeChanged = themeApplier,
             onDestroyRequested = { id -> remove(id, keepState = false) },
+            onZoomChanged = { id, percent -> onZoomChanged?.invoke(id, percent) },
         )
 
         lru.getSavedState(tabId)?.let { saved ->
@@ -111,6 +112,10 @@ class GeckoSessionPool(
         updateLoadedTabIds()
         return controller
     }
+
+    /** Optional hook applying per-site CSS zoom via the bundled `navai-bridge` extension. */
+    @Volatile
+    var onZoomChanged: ((tabId: String, percent: Int) -> Unit)? = null
 
     override fun get(tabId: String): BrowserTabController? = controllers[tabId]
 
@@ -181,6 +186,8 @@ class GeckoSessionPool(
     private fun evictToLimit(keepTabId: String?, maxSessions: Int) {
         val victims = lru.evictionCandidates(keepTabId = keepTabId, maxLiveSessions = maxSessions)
         for (victimId in victims) {
+            val playingAudio = controllers[victimId]?.mediaBridge?.state?.value?.shouldKeepAliveInBackground == true
+            if (playingAudio) continue
             remove(victimId, keepState = true)
         }
     }

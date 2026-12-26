@@ -191,4 +191,47 @@ class AiStressAndReliabilityTest {
         val arr = JSONArray()
         assertNotNull(arr)
     }
+
+    @Test
+    fun test11_screenOffMarksUnavailableAndScreenOnRestores() {
+        AiReliabilityCore.setAppLifecycleState(AiAppLifecycleState.FOREGROUND)
+        assertTrue(AiReliabilityCore.isScreenOn())
+
+        AiScreenStateMonitor.onScreenPowerChanged(screenOn = false)
+        assertEquals(AiAppLifecycleState.SCREEN_OFF, AiReliabilityCore.appLifecycleState())
+        assertFalse(AiReliabilityCore.isScreenOn())
+        val offHealth = AiReliabilityCore.buildLayeredHealth(
+            bridgeReachable = true,
+            webSocketState = "connected",
+            extensionConnected = true,
+            browserUiAttached = true,
+            engineName = "geckoview",
+        )
+        assertFalse("SCREEN_OFF must never report readyForTools=true", offHealth.readyForTools)
+
+        AiScreenStateMonitor.onScreenPowerChanged(screenOn = true)
+        assertTrue(AiReliabilityCore.isScreenOn())
+        assertEquals(AiAppLifecycleState.MINIMIZED, AiReliabilityCore.appLifecycleState())
+        val restoredHealth = AiReliabilityCore.buildLayeredHealth(
+            bridgeReachable = true,
+            webSocketState = "connected",
+            extensionConnected = true,
+            browserUiAttached = true,
+            engineName = "geckoview",
+        )
+        assertTrue("Screen back ON (minimized) keeps AI ready", restoredHealth.readyForTools)
+    }
+
+    @Test
+    fun test12_capabilitiesJsonAndGeckoPolicyParity() {
+        val geckoCaps = AiReliabilityCore.capabilitiesJson("geckoview")
+        assertTrue(geckoCaps.getBoolean("geckoview"))
+        assertTrue(geckoCaps.getBoolean("perSiteZoom"))
+        assertTrue(geckoCaps.getBoolean("desktopMode"))
+        assertTrue(geckoCaps.getBoolean("pullRefreshPill"))
+        assertTrue(geckoCaps.getBoolean("backgroundAudio"))
+        assertTrue(geckoCaps.getBoolean("screenStateAware"))
+        assertTrue(AiReliabilityCore.policyFor("page-zoom").supportsGeckoView)
+        assertFalse(AiReliabilityCore.policyFor("extract-table").supportsGeckoView)
+    }
 }
