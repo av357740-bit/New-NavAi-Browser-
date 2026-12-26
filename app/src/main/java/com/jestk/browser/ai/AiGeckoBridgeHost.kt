@@ -31,16 +31,33 @@ internal object AiGeckoBridgeHost {
                 ?: AiBrowserBridge.geckoControllerFor(tabId)?.currentUrl?.value
         },
         geckoTabIdResolver = { null },
-    )
+    ).also { domBridge ->
+        com.jestk.browser.engine.gecko.GeckoAdBlockerSync.bindControlSender(domBridge::postControlMessage)
+        domBridge.onTelemetryEvent = { type, payload ->
+            com.jestk.browser.engine.gecko.GeckoAdBlockerSync.onTelemetryEvent(type, payload)
+        }
+        domBridge.onConnected = {
+            com.jestk.browser.engine.gecko.GeckoAdBlockerSync.onBridgeConnected(AiBrowserBridge.appContext())
+            val active = AiBrowserBridge.activeTab()
+            val gecko = active?.let { AiBrowserBridge.geckoControllerFor(it.id) }
+            if (active != null && gecko != null) {
+                val url = gecko.currentUrl.value.orEmpty().ifBlank { active.url }
+                val targetZoom = com.jestk.browser.engine.SiteZoomStore.shared.resolveForUrl(url, active.isIncognito)
+                if (targetZoom != 100 || gecko.appliedZoomPercent != targetZoom) {
+                    gecko.setZoomPercent(targetZoom)
+                }
+            }
+        }
+    }
 
     fun isConnected(): Boolean = bridge.isConnected.value
 
     /** Lazily installs and attaches the built-in `navai-bridge` extension when GeckoView is live. */
-    suspend fun ensureReady(): Boolean {
+    suspend fun ensureReady(context: android.content.Context? = null): Boolean {
         if (bridge.isConnected.value && attachedExtensionId == NavAiBridgeSecurity.BUILT_IN_EXTENSION_ID) {
             return true
         }
-        val app = AiBrowserBridge.appContext() as? JestkApplication ?: return false
+        val app = (context?.applicationContext ?: AiBrowserBridge.appContext()) as? JestkApplication ?: return false
         val manager = app.container.extensionManager as? GeckoExtensionManager ?: return false
         val attached = ensureMutex.withLock {
             val existing = manager.getLiveExtension(NavAiBridgeSecurity.BUILT_IN_EXTENSION_ID)

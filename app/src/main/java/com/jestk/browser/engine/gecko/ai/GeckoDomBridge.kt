@@ -56,6 +56,12 @@ class GeckoDomBridge(
     private val _isConnected = MutableStateFlow(false)
     val isConnected: StateFlow<Boolean> = _isConnected.asStateFlow()
 
+    @Volatile
+    var onConnected: (() -> Unit)? = null
+
+    @Volatile
+    var onTelemetryEvent: ((type: String, payload: JSONObject) -> Unit)? = null
+
     /** GeckoView delegate attached strictly to the bundled `navai-bridge` extension. */
     val messageDelegate: WebExtension.MessageDelegate = object : WebExtension.MessageDelegate {
         override fun onMessage(
@@ -185,6 +191,12 @@ class GeckoDomBridge(
         return outcome
     }
 
+    /** Sends a trusted internal control message (e.g. adblock_config / adblock_rules_chunk) over the active port. */
+    fun postControlMessage(message: JSONObject): Boolean {
+        val port = activePort.get() ?: return false
+        return runCatching { port.postMessage(message) }.isSuccess
+    }
+
     internal fun onPortConnected(transport: NavAiPortTransport) {
         val previous = activePort.getAndSet(transport)
         if (previous != null && previous !== transport) {
@@ -192,6 +204,7 @@ class GeckoDomBridge(
             runCatching { previous.disconnect() }
         }
         _isConnected.value = true
+        onConnected?.invoke()
     }
 
     internal fun onPortDisconnected(transport: NavAiPortTransport) {
@@ -203,6 +216,11 @@ class GeckoDomBridge(
 
     internal fun onIncomingPortMessage(rawMessage: Any?) {
         val json = toJsonObject(rawMessage) ?: return
+        val eventType = json.optString("type", "").trim()
+        if (eventType.isNotEmpty() && !json.has("id")) {
+            onTelemetryEvent?.invoke(eventType, json)
+            return
+        }
         val id = json.optString("id", "").trim()
         if (id.isEmpty()) return
         val deferred = pending.remove(id) ?: return

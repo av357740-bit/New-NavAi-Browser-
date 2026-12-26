@@ -86,6 +86,7 @@ class GeckoExtensionManager(
         val now = clockMs()
         for (ext in installed) {
             liveExtensions[ext.id] = ext
+            if (ext.id == com.jestk.browser.engine.gecko.ai.NavAiBridgeSecurity.BUILT_IN_EXTENSION_ID) continue
             attachActionDelegate(ext)
             fetchAndCacheIcon(ext.id, ext.metaData?.icon)
             val existing = repository.getById(ext.id)
@@ -430,9 +431,13 @@ class GeckoExtensionManager(
     )
 
     private fun publishSummaries(records: List<BrowserExtension>) {
-        _extensions.value = records.map { record ->
+        val all = records.map { record ->
             record.toSummary().copy(action = actionStates[record.id])
         }
+        _extensions.value = all
+        com.jestk.browser.engine.gecko.GeckoAdBlockerSync.updateExtensions(
+            all.filterNot { it.id == com.jestk.browser.engine.gecko.ai.NavAiBridgeSecurity.BUILT_IN_EXTENSION_ID },
+        )
     }
 
     private companion object {

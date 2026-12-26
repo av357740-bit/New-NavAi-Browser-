@@ -247,14 +247,17 @@ internal fun GeckoTabContainer(
         }.getOrNull() ?: return@LaunchedEffect
         installCoordinator.attachTo(runtimeController)
         runCatching { geckoManager?.syncFromRuntime() }
+        // Start built-in navai-bridge eagerly so BOTH built-in ad blocking and per-site zoom work
+        // immediately from page #1 — even when no external AI connector is active.
+        runCatching { com.jestk.browser.ai.AiGeckoBridgeHost.ensureReady(context.applicationContext) }
     }
 
     LaunchedEffect(controller, desktopUa) {
         controller.setDesktopMode(desktopUa, reloadIfChanged = true)
     }
 
-    LaunchedEffect(controller, resolvedZoom) {
-        if (controller.zoomPercent.value != resolvedZoom) {
+    LaunchedEffect(controller, resolvedZoom, effectiveUrl) {
+        if (controller.appliedZoomPercent != resolvedZoom) {
             controller.setZoomPercent(resolvedZoom)
         }
     }
