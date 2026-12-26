@@ -69,6 +69,15 @@ class GeckoTabController(
     private val _zoomPercent = MutableStateFlow(100)
     val zoomPercent: StateFlow<Int> = _zoomPercent.asStateFlow()
 
+    @Volatile
+    var appliedZoomPercent: Int? = null
+        private set
+
+    /** Records the zoom value only after `navai-bridge` confirms `set_zoom` succeeded. */
+    fun markZoomApplied(percent: Int) {
+        appliedZoomPercent = percent.coerceIn(50, 200)
+    }
+
     private val _events = MutableSharedFlow<BrowserTabEvent>(extraBufferCapacity = 32)
     override val events: SharedFlow<BrowserTabEvent> = _events.asSharedFlow()
 
@@ -187,6 +196,9 @@ class GeckoTabController(
                 override fun onPageStart(session: GeckoSession, url: String) {
                     _currentUrl.value = url
                     _isLoading.value = true
+                    lastScrollY = 0
+                    _scrollY.value = 0
+                    appliedZoomPercent = null
                     _events.tryEmit(BrowserTabEvent.PageStarted(url))
                 }
 
@@ -311,6 +323,9 @@ class GeckoTabController(
         }
         _currentUrl.value = safeUrl
         _isLoading.value = true
+        lastScrollY = 0
+        _scrollY.value = 0
+        appliedZoomPercent = null
         runCatching { session.loadUri(safeUrl) }.onFailure { error ->
             // A refused load never calls onPageStart/onPageStop, so clear the flag here or the tab
             // stays "loading" (and the first-paint placeholder stays up) for the rest of the session.

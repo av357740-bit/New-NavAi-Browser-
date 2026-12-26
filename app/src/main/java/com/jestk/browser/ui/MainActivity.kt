@@ -196,6 +196,24 @@ class MainActivity : ComponentActivity(), FileChooserHandler, FullscreenViewHost
                 .collect { enabled -> if (!enabled) backgroundPlayback.stop() }
         }
 
+        lifecycleScope.launch {
+            container.settingsRepository.getSettings()
+                .map { it.isAdBlockerEnabled to it.isTrackingProtectionEnabled }
+                .distinctUntilChanged()
+                .collect { (adsOn, trackersOn) ->
+                    com.jestk.browser.engine.gecko.GeckoAdBlockerSync.updateSettings(adsOn, trackersOn)
+                }
+        }
+
+        lifecycleScope.launch {
+            container.siteAllowlistRepository.observe()
+                .map { entries -> entries.map { it.host }.distinct() }
+                .distinctUntilChanged()
+                .collect { hosts ->
+                    com.jestk.browser.engine.gecko.GeckoAdBlockerSync.updateAllowlist(hosts)
+                }
+        }
+
         setContent {
             val vibration =
                 remember {
@@ -245,10 +263,11 @@ class MainActivity : ComponentActivity(), FileChooserHandler, FullscreenViewHost
     override fun onPause() {
         super.onPause()
         if (!isChangingConfigurations) {
-            val next = if (isFinishing) {
-                com.jestk.browser.ai.AiAppLifecycleState.CLOSING
-            } else {
-                com.jestk.browser.ai.AiAppLifecycleState.MINIMIZED
+            val screenOn = (getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager)?.isInteractive ?: true
+            val next = when {
+                isFinishing -> com.jestk.browser.ai.AiAppLifecycleState.CLOSING
+                !screenOn -> com.jestk.browser.ai.AiAppLifecycleState.SCREEN_OFF
+                else -> com.jestk.browser.ai.AiAppLifecycleState.MINIMIZED
             }
             com.jestk.browser.ai.AiReliabilityCore.setAppLifecycleState(next)
             com.jestk.browser.ai.AiBridgeClient.notifyAppState(next)
@@ -265,8 +284,14 @@ class MainActivity : ComponentActivity(), FileChooserHandler, FullscreenViewHost
 
     override fun onResume() {
         super.onResume()
-        com.jestk.browser.ai.AiReliabilityCore.setAppLifecycleState(com.jestk.browser.ai.AiAppLifecycleState.FOREGROUND)
-        com.jestk.browser.ai.AiBridgeClient.notifyAppState(com.jestk.browser.ai.AiAppLifecycleState.FOREGROUND)
+        val screenOn = (getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager)?.isInteractive ?: true
+        val resumeState = if (screenOn) {
+            com.jestk.browser.ai.AiAppLifecycleState.FOREGROUND
+        } else {
+            com.jestk.browser.ai.AiAppLifecycleState.SCREEN_OFF
+        }
+        com.jestk.browser.ai.AiReliabilityCore.setAppLifecycleState(resumeState)
+        com.jestk.browser.ai.AiBridgeClient.notifyAppState(resumeState)
         AiRunPauseController.onAppForegrounded()
         backgroundPlayback.onActivityResumed()
         viewModel.updateDefaultBrowserStatus(DefaultBrowserHelper.isDefaultBrowser(this))

@@ -50,6 +50,7 @@ object GeckoRuntimeHolder {
             val config = configOverride ?: GeckoRuntimeConfig.forApp(isDebug = isDebug)
             val runtime = GeckoRuntime.create(appContext, config.toSettings())
             runtime.notifyTelemetryPrefChanged(config.telemetryEnabled)
+            GeckoAdBlockerSync.applyToRuntime(runtime)
             runtime.setDelegate {
                 Log.w(TAG, "GeckoRuntime signaled shutdown")
                 synchronized(lock) {

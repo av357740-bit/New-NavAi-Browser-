@@ -120,14 +120,24 @@ class DefaultAppContainer(
     private val geckoSessionPoolDelegate =
         lazy {
             GeckoSessionPool(context.applicationContext).apply {
+                val pool = this
                 onZoomChanged = { tabId, percent ->
                     geckoZoomScope.launch {
                         runCatching {
-                            com.jestk.browser.ai.AiGeckoBridgeHost.sendDomAction(
+                            val controller = pool.getGeckoController(tabId)
+                            val expectedHost = controller?.currentUrl?.value
+                                ?.let { com.jestk.browser.domain.model.SiteZoomPolicy.normalizeHost(it) }
+                                .orEmpty()
+                            val payload = org.json.JSONObject().put("percent", percent)
+                            if (expectedHost.isNotEmpty()) payload.put("expectedHost", expectedHost)
+                            val res = com.jestk.browser.ai.AiGeckoBridgeHost.sendDomAction(
                                 tabId = tabId,
                                 action = "set_zoom",
-                                payload = org.json.JSONObject().put("percent", percent),
+                                payload = payload,
                             )
+                            if (res.isSuccess) {
+                                controller?.markZoomApplied(percent)
+                            }
                         }
                     }
                 }
