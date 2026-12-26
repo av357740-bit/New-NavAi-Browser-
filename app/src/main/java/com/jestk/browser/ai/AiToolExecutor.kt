@@ -69,8 +69,24 @@ internal object AiToolExecutor {
             AiAutomationService.acquireExecutionWakeLock(appContext, spec.timeoutMs + 5_000L)
             AiConnectorStore.beginWork()
             try {
-                if (AiReliabilityCore.appLifecycleState() == AiAppLifecycleState.CLOSED) {
+                val appState = AiReliabilityCore.appLifecycleState()
+                if (appState == AiAppLifecycleState.CLOSED || appState == AiAppLifecycleState.CLOSING) {
                     sendError(rawId, AiReliabilityCore.ERR_APP_CLOSED, "NavAI Browser is closed", isBridgeCallId, corrId)
+                    return@launch
+                }
+                if (appState == AiAppLifecycleState.SCREEN_OFF) {
+                    sendError(rawId, AiReliabilityCore.ERR_APP_CLOSED, "Device screen is off; NavAI Browser is unavailable", isBridgeCallId, corrId)
+                    return@launch
+                }
+                val engine = AiBrowserBridge.activeEngineName()
+                if (engine == "geckoview" && !policy.supportsGeckoView) {
+                    sendError(
+                        rawId,
+                        AiReliabilityCore.ERR_UNSUPPORTED_ON_ENGINE,
+                        "Tool ${spec.name} is not supported on geckoview engine yet",
+                        isBridgeCallId,
+                        corrId,
+                    )
                     return@launch
                 }
 

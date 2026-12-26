@@ -236,10 +236,19 @@ private fun SettingsAiConnectionCard() {
             }
             diagnostics.lastTestSuccess?.let { passed ->
                 Spacer(modifier = Modifier.height(4.dp))
+                val msgRes = when {
+                    !passed -> R.string.ai_test_failed
+                    sessionState == AiSessionState.ConnectedIdle || sessionState == AiSessionState.Working -> R.string.ai_test_passed
+                    else -> R.string.ai_test_passed_socket_reconnecting
+                }
                 Text(
-                    text = stringResource(if (passed) R.string.ai_test_passed else R.string.ai_test_failed),
+                    text = stringResource(msgRes),
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (passed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                    color = when {
+                        !passed -> MaterialTheme.colorScheme.error
+                        sessionState == AiSessionState.ConnectedIdle || sessionState == AiSessionState.Working -> MaterialTheme.colorScheme.primary
+                        else -> HealthAmber
+                    },
                 )
             }
             Spacer(modifier = Modifier.height(8.dp))

@@ -51,6 +51,7 @@ import com.jestk.browser.engine.gecko.extensions.GeckoExtensionManager
 import com.jestk.browser.engine.webview.WebViewEnginePool
 import com.jestk.browser.ui.screens.BrowserEnginePreferenceStore
 import com.jestk.browser.ui.viewmodel.BrowserViewModel
+import kotlinx.coroutines.launch
 
 interface AppContainer {
     val database: AppDatabase
@@ -112,9 +113,25 @@ class DefaultAppContainer(
 
     override val webViewPool: WebViewPool by webViewPoolDelegate
 
+    private val geckoZoomScope = kotlinx.coroutines.CoroutineScope(
+        kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO,
+    )
+
     private val geckoSessionPoolDelegate =
         lazy {
-            GeckoSessionPool(context.applicationContext)
+            GeckoSessionPool(context.applicationContext).apply {
+                onZoomChanged = { tabId, percent ->
+                    geckoZoomScope.launch {
+                        runCatching {
+                            com.jestk.browser.ai.AiGeckoBridgeHost.sendDomAction(
+                                tabId = tabId,
+                                action = "set_zoom",
+                                payload = org.json.JSONObject().put("percent", percent),
+                            )
+                        }
+                    }
+                }
+            }
         }
 
     override val geckoSessionPool: GeckoSessionPool by geckoSessionPoolDelegate

@@ -85,9 +85,17 @@ internal object AiUiTools {
         } else {
             AiBrowserBridge.activeTab() ?: throw ToolExecutionException("tab_missing", "No active tab")
         }
-        val wv = AiToolHelpers.requireWebView(active.id)
-        val (url, title) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-            wv.url.orEmpty() to wv.title.orEmpty()
+        val wv = com.jestk.browser.ai.AiBrowserBridge.webViewFor(active.id)
+        val gecko = if (wv == null) com.jestk.browser.ai.AiBrowserBridge.geckoControllerFor(active.id) else null
+        if (wv == null && gecko == null) {
+            throw ToolExecutionException("tab_missing", "No live WebView or GeckoView session for tab: ${active.id}")
+        }
+        val (url, title) = if (wv != null) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                wv.url.orEmpty() to wv.title.orEmpty()
+            }
+        } else {
+            gecko?.currentUrl?.value.orEmpty().ifBlank { active.url } to active.title
         }
         val host = com.jestk.browser.domain.model.SiteZoomPolicy.normalizeHost(url)
         val store = com.jestk.browser.engine.SiteZoomStore.shared
@@ -128,18 +136,22 @@ internal object AiUiTools {
         } else {
             store.setGlobalDefault(target)
         }
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-            val isDesktop = com.jestk.browser.engine.isWebViewDesktopMode(wv)
-            com.jestk.browser.engine.syncSiteZoomScript(wv, active.isIncognito, store, forceDesktopUa = isDesktop)
-            if (com.jestk.browser.engine.PageEnhancementPolicy.shouldSkipPageEnhancements(url, title)) {
-                com.jestk.browser.engine.refreshEffectiveTextZoom(wv, com.jestk.browser.domain.model.SiteZoomPolicy.DEFAULT_PERCENT, url)
-            } else {
-                com.jestk.browser.engine.refreshEffectiveTextZoom(wv, target, url)
-                if (!com.jestk.browser.engine.PageEnhancementPolicy.shouldSkipViewportOverride(url, title)) {
-                    val forceDesktopVp = com.jestk.browser.domain.model.SiteZoomPolicy.shouldForceDesktopViewport(target, isDesktop)
-                    com.jestk.browser.engine.applyLiveViewportMode(wv, forceDesktopVp, url)
+        if (wv != null) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                val isDesktop = com.jestk.browser.engine.isWebViewDesktopMode(wv)
+                com.jestk.browser.engine.syncSiteZoomScript(wv, active.isIncognito, store, forceDesktopUa = isDesktop)
+                if (com.jestk.browser.engine.PageEnhancementPolicy.shouldSkipPageEnhancements(url, title)) {
+                    com.jestk.browser.engine.refreshEffectiveTextZoom(wv, com.jestk.browser.domain.model.SiteZoomPolicy.DEFAULT_PERCENT, url)
+                } else {
+                    com.jestk.browser.engine.refreshEffectiveTextZoom(wv, target, url)
+                    if (!com.jestk.browser.engine.PageEnhancementPolicy.shouldSkipViewportOverride(url, title)) {
+                        val forceDesktopVp = com.jestk.browser.domain.model.SiteZoomPolicy.shouldForceDesktopViewport(target, isDesktop)
+                        com.jestk.browser.engine.applyLiveViewportMode(wv, forceDesktopVp, url)
+                    }
                 }
             }
+        } else if (gecko != null) {
+            gecko.setZoomPercent(target)
         }
         val banner = when {
             target == com.jestk.browser.domain.model.SiteZoomPolicy.DEFAULT_PERCENT && action == "reset" -> "Zoom reset"
@@ -148,6 +160,11 @@ internal object AiUiTools {
             else -> "Zoom $target%"
         }
         com.jestk.browser.ai.AiActionBannerController.show(banner)
-        return JSONObject().put("ok", true).put("action", "page-zoom").put("percent", target).put("previous", current)
+        return JSONObject()
+            .put("ok", true)
+            .put("action", "page-zoom")
+            .put("engine", if (wv != null) "webview" else "geckoview")
+            .put("percent", target)
+            .put("previous", current)
     }
 }

@@ -12,6 +12,8 @@ class SiteDesktopMode(
     private val hostOf: (String) -> String = UrlSecurityUtils::extractHost,
 ) {
     private val snapshot = AtomicReference<Map<String, Boolean>>(emptyMap())
+    private val _version = kotlinx.coroutines.flow.MutableStateFlow(0L)
+    val version: kotlinx.coroutines.flow.StateFlow<Long> = _version
 
     fun update(entries: List<SiteDesktopModeEntity>) {
         val next = LinkedHashMap<String, Boolean>(entries.size)
@@ -25,6 +27,7 @@ class SiteDesktopMode(
             next[clean] = entry.desktopMode
         }
         snapshot.set(next)
+        _version.value = _version.value + 1L
     }
 
     fun isDesktop(hostOrUrl: String?): Boolean? {
@@ -46,6 +49,7 @@ class SiteDesktopMode(
         val next = snapshot.get().toMutableMap()
         next[clean] = desktopMode
         snapshot.set(next)
+        _version.value = _version.value + 1L
     }
 
     companion object {

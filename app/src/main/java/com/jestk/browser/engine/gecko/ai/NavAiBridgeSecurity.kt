@@ -35,6 +35,7 @@ object NavAiBridgeSecurity {
         "click",
         "fill",
         "scroll",
+        "set_zoom",
     )
 
     /** Actions that alter installed browser extensions and always require Human Pause approval. */

@@ -7,10 +7,11 @@ import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
-/** Explicit app lifecycle state reported to connected AIs so minimized != closed. */
+/** Explicit app lifecycle state reported to connected AIs so minimized != closed and screen_off == unavailable. */
 enum class AiAppLifecycleState(val tag: String) {
     FOREGROUND("foreground"),
     MINIMIZED("minimized"),
+    SCREEN_OFF("screen_off"),
     CLOSING("closing"),
     CLOSED("closed"),
 }
@@ -184,6 +185,8 @@ object AiReliabilityCore {
 
     fun appLifecycleState(): AiAppLifecycleState = appLifecycleState
 
+    fun isScreenOn(): Boolean = appLifecycleState != AiAppLifecycleState.SCREEN_OFF
+
     fun policyFor(toolName: String, baseTimeoutMs: Long = 15_000L): AiToolPolicy {
         val key = AiToolRegistry.normalizeToolName(toolName)
         val isReadOnly = key in readOnlyTools
@@ -291,7 +294,10 @@ object AiReliabilityCore {
             else -> "standby"
         }
         val wsUp = webSocketState == "connected"
-        val ready = wsUp && browserUiAttached && app != AiAppLifecycleState.CLOSING && app != AiAppLifecycleState.CLOSED
+        val ready = wsUp && browserUiAttached &&
+            app != AiAppLifecycleState.SCREEN_OFF &&
+            app != AiAppLifecycleState.CLOSING &&
+            app != AiAppLifecycleState.CLOSED
         return AiLayeredHealth(
             bridgeReachable = bridgeReachable,
             webSocketState = webSocketState,
@@ -300,6 +306,22 @@ object AiReliabilityCore {
             appState = app,
             readyForTools = ready,
         )
+    }
+
+    /** Reports engine capability flags so connected AIs know what runs natively before calling a tool. */
+    fun capabilitiesJson(engineName: String): JSONObject {
+        val isGecko = engineName == "geckoview"
+        return JSONObject()
+            .put("engine", engineName)
+            .put("webview", !isGecko)
+            .put("geckoview", isGecko)
+            .put("perSiteZoom", true)
+            .put("desktopMode", true)
+            .put("pullRefreshPill", true)
+            .put("backgroundAudio", true)
+            .put("shadowDom", true)
+            .put("sameOriginIframe", true)
+            .put("screenStateAware", true)
     }
 
     fun diagnosticsJson(): JSONObject {

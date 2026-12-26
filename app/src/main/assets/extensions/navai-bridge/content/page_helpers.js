@@ -31,6 +31,8 @@
         return actions.fillInput(payload);
       case "scroll":
         return actions.scrollPage(payload);
+      case "set_zoom":
+        return actions.setZoom(payload);
       default:
         return { ok: false, error: "unknown_action:" + action };
     }

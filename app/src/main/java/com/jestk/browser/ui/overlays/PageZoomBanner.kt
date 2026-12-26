@@ -99,6 +99,7 @@ internal fun PageZoomBannerHost(
 
     if (!uiState.isZoomBannerVisible || aiWorking || uiState.isHomeContentVisible || uiState.isReaderVisible) return
 
+    val context = androidx.compose.ui.platform.LocalContext.current
     val activeTab = uiState.activeTab ?: return
     val webUrl = uiState.webPageUrl(activeTab) ?: return
     val normalizedHost = SiteZoomPolicy.normalizeHost(webUrl)
@@ -136,6 +137,8 @@ internal fun PageZoomBannerHost(
             }
         }
         webViewPool.broadcastSiteZoom(activeTab.id)
+        val geckoPool = (context.applicationContext as? com.jestk.browser.JestkApplication)?.container?.geckoSessionPool
+        geckoPool?.getGeckoController(activeTab.id)?.setZoomPercent(snapped)
     }
 
     val dockClearance = if (uiState.isDockShown()) LocalDockBottomChrome.current + 8.dp else 0.dp

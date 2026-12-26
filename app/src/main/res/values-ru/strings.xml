@@ -615,6 +615,7 @@
     <string name="ai_error_phone_offline">Мост сообщает, что телефон не в сети (502/503/504). Оставьте приложение открытым и повторите.</string>
     <string name="ai_error_unknown">Запрос к мосту не удался. Раскройте подробности для кода HTTP.</string>
     <string name="ai_test_passed">Проверка подключения пройдена (list-tabs ответил).</string>
+    <string name="ai_test_passed_socket_reconnecting">Проверка пройдена · сокет переподключается…</string>
     <string name="ai_test_failed">Проверка подключения не удалась.</string>
     <string name="ai_action_retry">Повторить</string>
     <string name="ai_action_test_connection">Проверить связь</string>

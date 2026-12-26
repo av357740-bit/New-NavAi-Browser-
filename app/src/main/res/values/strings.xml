@@ -601,6 +601,7 @@
     <string name="ai_error_phone_offline">Bridge reports this phone is offline (502/503/504). Keep the app open and retry.</string>
     <string name="ai_error_unknown">Bridge request failed. Expand details for HTTP status.</string>
     <string name="ai_test_passed">Connection test passed (list-tabs responded).</string>
+    <string name="ai_test_passed_socket_reconnecting">Test passed · live socket reconnecting…</string>
     <string name="ai_test_failed">Connection test failed.</string>
     <string name="ai_action_retry">Retry</string>
     <string name="ai_action_test_connection">Test connection</string>

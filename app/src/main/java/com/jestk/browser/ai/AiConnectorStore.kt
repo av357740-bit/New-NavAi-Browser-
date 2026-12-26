@@ -84,7 +84,7 @@ object AiConnectorStore {
         val identity = AiDeviceKeyStore.getOrCreateIdentity(context)
         _deviceId.value = identity.deviceId
         revokedTokenHashes = AiDeviceKeyStore.loadRevokedTokenHashes(context)
-        AiRunPauseController.init(context)
+        AiRunPauseController.init(context); AiScreenStateMonitor.start(appContext)
         _isAiEnabled.value = prefs.getBoolean(KEY_AI_ENABLED, false)
         _isConnectorMode.value = prefs.getBoolean(KEY_CONNECTOR_MODE, false)
         val savedSpeed = prefs.getString(KEY_SPEED_MODE, AiAutomationSpeed.NORMAL.tag)

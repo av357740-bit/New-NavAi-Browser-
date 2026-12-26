@@ -59,7 +59,25 @@ internal fun NavigationCommandEffect(
                         return@collect
                     }
                     is NavigationCommand.ReloadTab -> {
-                        geckoPool.getGeckoController(command.tabId)?.reload()
+                        val existing = geckoPool.getGeckoController(command.tabId)
+                        if (existing != null) {
+                            val current = existing.currentUrl.value.orEmpty()
+                            if (current.isNotBlank() && !current.equals("about:blank", ignoreCase = true)) {
+                                existing.reload()
+                            } else {
+                                val tab = state.allTabs.find { it.id == command.tabId } ?: state.tabs.find { it.id == command.tabId }
+                                if (tab != null && tab.url.isNotBlank() && tab.url != "about:blank") {
+                                    existing.loadUrl(tab.url)
+                                }
+                            }
+                        } else {
+                            val tab = state.allTabs.find { it.id == command.tabId } ?: state.tabs.find { it.id == command.tabId }
+                            if (tab != null && tab.url.isNotBlank() && tab.url != "about:blank") {
+                                val created = geckoPool.getOrCreate(tab.id, tab.workspaceId, tab.isIncognito)
+                                created.setDesktopMode(webPrefsFor(tab, state.workspaces, tab.workspaceId).desktopUa)
+                                created.loadUrl(tab.url)
+                            }
+                        }
                         return@collect
                     }
                     else -> Unit

@@ -105,9 +105,19 @@
     return { ok: true, result: { scrollX: scrollX || 0, scrollY: targetY } };
   }
 
+  function setZoom(payload) {
+    var raw = payload && typeof payload.percent === "number" ? payload.percent : 100;
+    var pct = Math.max(50, Math.min(200, Math.round(raw)));
+    if (document.documentElement && document.documentElement.style) {
+      document.documentElement.style.zoom = pct === 100 ? "" : String(pct / 100);
+    }
+    return { ok: true, result: { percent: pct, applied: true } };
+  }
+
   globalThis.__navaiDomActions = {
     clickElement: clickElement,
     fillInput: fillInput,
-    scrollPage: scrollPage
+    scrollPage: scrollPage,
+    setZoom: setZoom
   };
 })();
