@@ -82,7 +82,9 @@ object AiBrowserBridge {
 
     fun activeTab(): Tab? {
         val state = uiState() ?: return null
-        return state.activeTab ?: state.tabs.find { it.id == state.activeTabId }
+        return state.activeTab
+            ?: state.tabs.find { it.id == state.activeTabId }
+            ?: state.allTabs.find { it.id == state.activeTabId }
     }
 
     fun webViewFor(tabId: String?): WebView? {

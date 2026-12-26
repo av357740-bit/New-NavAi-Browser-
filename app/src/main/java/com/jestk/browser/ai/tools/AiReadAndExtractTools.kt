@@ -129,10 +129,31 @@ internal object AiReadAndExtractTools {
 
     suspend fun extractTable(@Suppress("UNUSED_PARAMETER") rawId: Any?, args: JSONObject): JSONObject {
         val tabId = args.optString("tabId").ifBlank { null }
-        val selector = AiToolHelpers.escapeJs(args.optString("selector", "table").ifBlank { "table" })
-        val index = args.optInt("index", 0).coerceAtLeast(0)
-        val wv = AiToolHelpers.requireWebView(tabId)
-        AiToolHelpers.guardSensitiveAndChallenge(wv, tabId)
+        val selectorRaw = args.optString("selector", "table").ifBlank { "table" }
+        val selector = AiToolHelpers.escapeJs(selectorRaw)
+        val index = args.optInt("tableIndex", args.optInt("index", 0)).coerceAtLeast(0)
+        val maxRows = args.optInt("maxRows", 200).coerceIn(1, 200)
+        val tab = AiToolHelpers.guardTab(tabId)
+        val wv = AiBrowserBridge.webViewFor(tab.id)
+        if (wv == null) {
+            val payload = JSONObject()
+                .put("selector", selectorRaw)
+                .put("index", index)
+                .put("maxRows", maxRows)
+            val geckoRaw = com.jestk.browser.ai.AiGeckoBridgeHost.sendDomAction(
+                tabId = tab.id,
+                action = "extract_table",
+                payload = payload,
+            ).getOrElse { err ->
+                throw ToolExecutionException(
+                    if (err.message?.contains("selector_not_found") == true) "selector_not_found" else "gecko_bridge_unavailable",
+                    "GeckoView table extraction failed: ${err.message}",
+                )
+            }
+            val obj = runCatching { JSONObject(geckoRaw) }.getOrElse { JSONObject() }
+            return obj.put("engine", "geckoview")
+        }
+        AiToolHelpers.guardSensitiveAndChallenge(wv, tab.id)
         val script = """
             (function(){
               var tables=document.querySelectorAll('$selector');
@@ -259,17 +280,32 @@ internal object AiReadAndExtractTools {
     suspend fun getPageDiff(@Suppress("UNUSED_PARAMETER") rawId: Any?, args: JSONObject): JSONObject {
         val tabId = args.optString("tabId").ifBlank { AiBrowserBridge.activeTab()?.id.orEmpty() }
         if (tabId.isBlank()) throw ToolExecutionException("tab_missing", "No active tab")
-        val wv = AiToolHelpers.requireWebView(tabId)
-        AiToolHelpers.guardSensitiveAndChallenge(wv, tabId)
-        val currentText = AiToolHelpers.evalJs(wv, "(function(){return (document.body&&document.body.innerText||'').slice(0,20000);})();")
-        val prev = AiToolHelpers.saveSnapshot(tabId, currentText)
+        val tab = AiToolHelpers.guardTab(tabId)
+        val wv = AiBrowserBridge.webViewFor(tab.id)
+        val engine: String
+        val currentText = if (wv != null) {
+            engine = "webview"
+            AiToolHelpers.guardSensitiveAndChallenge(wv, tab.id)
+            AiToolHelpers.evalJs(wv, "(function(){return (document.body&&document.body.innerText||'').slice(0,20000);})();")
+        } else {
+            engine = "geckoview"
+            val geckoRaw = com.jestk.browser.ai.AiGeckoBridgeHost.sendDomAction(
+                tabId = tab.id,
+                action = "page_summary",
+                payload = JSONObject().put("maxTextLength", FULL_PAGE_MAX_CHARS),
+            ).getOrElse { err ->
+                throw ToolExecutionException("gecko_bridge_unavailable", "GeckoView bridge unavailable: ${err.message}")
+            }
+            runCatching { JSONObject(geckoRaw).optString("text") }.getOrElse { geckoRaw }.take(FULL_PAGE_MAX_CHARS)
+        }
+        val prev = AiToolHelpers.saveSnapshot(tab.id, currentText)
         if (prev == null) {
-            return JSONObject().put("hasPrevious", false).put("addedLines", JSONArray()).put("removedLines", JSONArray())
+            return JSONObject().put("hasPrevious", false).put("addedLines", JSONArray()).put("removedLines", JSONArray()).put("engine", engine)
         }
         val prevLines = prev.lines().map { it.trim() }.filter { it.isNotEmpty() }.toSet()
         val currLines = currentText.lines().map { it.trim() }.filter { it.isNotEmpty() }.toSet()
         val added = JSONArray().apply { (currLines - prevLines).take(100).forEach(::put) }
         val removed = JSONArray().apply { (prevLines - currLines).take(100).forEach(::put) }
-        return JSONObject().put("hasPrevious", true).put("addedLines", added).put("removedLines", removed)
+        return JSONObject().put("hasPrevious", true).put("addedLines", added).put("removedLines", removed).put("engine", engine)
     }
 }

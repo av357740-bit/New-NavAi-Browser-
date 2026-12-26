@@ -241,6 +241,26 @@ class AiStressAndReliabilityTest {
         assertTrue(geckoCaps.getBoolean("backgroundAudio"))
         assertTrue(geckoCaps.getBoolean("screenStateAware"))
         assertTrue(AiReliabilityCore.policyFor("page-zoom").supportsGeckoView)
-        assertFalse(AiReliabilityCore.policyFor("extract-table").supportsGeckoView)
+        assertTrue(AiReliabilityCore.policyFor("browser-back-forward").supportsGeckoView)
+        assertTrue(AiReliabilityCore.policyFor("navai_browser_back_forward").supportsGeckoView)
+        assertTrue(AiReliabilityCore.policyFor("extract-table").supportsGeckoView)
+        assertTrue(AiReliabilityCore.policyFor("get-page-diff").supportsGeckoView)
+        assertTrue(com.jestk.browser.engine.gecko.ai.NavAiBridgeSecurity.ALLOWED_DOM_ACTIONS.contains("extract_table"))
+    }
+
+    @Test
+    fun test13_correlationIdsAreUniqueAndBootPrefixed() {
+        val ids = (1..250).map { AiReliabilityCore.nextCorrelationId() }
+        assertEquals(250, ids.toSet().size)
+        assertTrue(ids.all { Regex("^corr-[0-9a-f]{6}-\\d+$").matches(it) })
+    }
+
+    @Test
+    fun test14_dropDiagnosticsExposeSocketAgeAndLastDropFields() {
+        val diag = AiBridgeClient.lastDropDiagnostics()
+        assertTrue(diag.has("socketAgeMs"))
+        assertTrue(diag.has("lastDropAtMs"))
+        assertTrue(diag.has("lastDropCode"))
+        assertTrue(diag.has("lastDropReason"))
     }
 }

@@ -109,9 +109,43 @@
     return matches;
   }
 
+  function extractTable(selector, index, maxRows) {
+    var sel = typeof selector === "string" && selector.trim() ? selector : "table";
+    var idx = typeof index === "number" && index >= 0 ? Math.floor(index) : 0;
+    var rowCap = typeof maxRows === "number" ? Math.max(1, Math.min(Math.floor(maxRows), 200)) : 200;
+    var tables;
+    try {
+      tables = document.querySelectorAll(sel);
+    } catch (_) {
+      return { ok: false, error: "invalid_selector" };
+    }
+    var table = tables[idx];
+    if (!table) {
+      return { ok: false, error: "selector_not_found", tablesFound: tables.length };
+    }
+    var headers = [];
+    var ths = table.querySelectorAll("thead th, tr:first-child th");
+    for (var i = 0; i < ths.length; i++) {
+      headers.push(clampText(ths[i].innerText || ths[i].textContent || "", 120));
+    }
+    var rows = [];
+    var trs = table.querySelectorAll("tbody tr, tr");
+    for (var r = 0; r < trs.length && rows.length < rowCap; r++) {
+      var tds = trs[r].querySelectorAll("td");
+      if (!tds.length) continue;
+      var row = [];
+      for (var c = 0; c < tds.length; c++) {
+        row.push(clampText(tds[c].innerText || tds[c].textContent || "", 200));
+      }
+      rows.push(row);
+    }
+    return { ok: true, result: { headers: headers, rows: rows, rowCount: rows.length, tablesFound: tables.length } };
+  }
+
   globalThis.__navaiDomQuery = {
     getPageSummary: getPageSummary,
     queryElements: queryElements,
-    findByText: findByText
+    findByText: findByText,
+    extractTable: extractTable
   };
 })();

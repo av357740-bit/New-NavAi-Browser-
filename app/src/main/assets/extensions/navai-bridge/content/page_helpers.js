@@ -33,6 +33,8 @@
         return actions.scrollPage(payload);
       case "set_zoom":
         return actions.setZoom(payload);
+      case "extract_table":
+        return query.extractTable(payload.selector, payload.index, payload.maxRows);
       default:
         return { ok: false, error: "unknown_action:" + action };
     }
