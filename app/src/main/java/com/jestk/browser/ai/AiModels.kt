@@ -135,8 +135,8 @@ data class AiVisualTarget(
 )
 
 object AiProtocolConstants {
-    const val CONNECTOR_ENDPOINT = "https://navai-browser.av357740.workers.dev"
-    const val BRIDGE_WS_URL = "wss://navai-browser.av357740.workers.dev/ws/device"
+    const val CONNECTOR_ENDPOINT = "https://navai-browser.linkwa.workers.dev"
+    const val BRIDGE_WS_URL = "wss://navai-browser.linkwa.workers.dev/ws/device"
     const val PING_PATH = "/api/device/ping"
     const val CONNECTORS_PATH = "/api/device/connectors"
     const val CONNECTORS_CREATE_PATH = "/api/device/connectors/create"

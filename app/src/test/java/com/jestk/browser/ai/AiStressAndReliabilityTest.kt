@@ -124,19 +124,19 @@ class AiStressAndReliabilityTest {
     @Test
     fun test06_endpointUrlsMatchChatGptMcpAndSarvamRest() {
         assertEquals(
-            "https://navai-browser.av357740.workers.dev/api/mcp",
+            "https://navai-browser.linkwa.workers.dev/api/mcp",
             AiReliabilityCore.endpointUrlFor("open AI", "ChatGPT Ai"),
         )
         assertEquals(
-            "https://navai-browser.av357740.workers.dev/api/mcp",
+            "https://navai-browser.linkwa.workers.dev/api/mcp",
             AiReliabilityCore.endpointUrlFor("Claude MCP", "Work MCP"),
         )
         assertEquals(
-            "https://navai-browser.av357740.workers.dev",
+            "https://navai-browser.linkwa.workers.dev",
             AiReliabilityCore.endpointUrlFor("Custom AI", "Sarvam Ai"),
         )
-        assertTrue(AiReliabilityCore.isMcpEndpoint("https://navai-browser.av357740.workers.dev/api/mcp"))
-        assertFalse(AiReliabilityCore.isMcpEndpoint("https://navai-browser.av357740.workers.dev"))
+        assertTrue(AiReliabilityCore.isMcpEndpoint("https://navai-browser.linkwa.workers.dev/api/mcp"))
+        assertFalse(AiReliabilityCore.isMcpEndpoint("https://navai-browser.linkwa.workers.dev"))
     }
 
     @Test
