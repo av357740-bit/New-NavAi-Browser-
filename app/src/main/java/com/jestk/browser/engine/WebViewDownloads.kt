@@ -64,13 +64,20 @@ internal class WebViewDownloads(
         webView: WebView?,
         confirmed: Boolean = false,
         profileName: String? = null,
+        referer: String? = null,
     ) {
         // Check for data: URI scheme
         if (url.startsWith("data:", ignoreCase = true)) {
             // WebView passes no Content-Disposition for data: URLs; the page script's `download` name stands in.
             val tappedName = webView?.let(pendingBlobDownloads::consumeDataLinkDisposition)
             val disposition = contentDisposition?.takeIf { it.isNotBlank() } ?: tappedName
-            startDataUrlDownload(url, disposition, mimeType, host = downloadHostOf(webView?.safeUrl()), confirmed)
+            startDataUrlDownload(
+                url = url,
+                contentDisposition = disposition,
+                mimeType = mimeType,
+                host = downloadHostOf(referer ?: webView?.safeUrl()),
+                confirmed = confirmed,
+            )
             return
         }
 
@@ -84,12 +91,13 @@ internal class WebViewDownloads(
             val fileName = DownloadFileNameResolver.resolveFileName(url, contentDisposition, mimeType)
             Log.d(TAG, "Download requested: $fileName from ${UrlForLog.redact(url)}")
             val downloadMgr = resolveManager()
-            val refererUrl = try {
-                webView?.url
-            } catch (t: Throwable) {
-                Log.d(TAG, "Best-effort read of referer URL failed, continuing without referer", t)
-                null
-            }
+            val refererUrl = referer?.takeIf { it.isNotBlank() && !it.equals("about:blank", ignoreCase = true) }
+                ?: try {
+                    webView?.url
+                } catch (t: Throwable) {
+                    Log.d(TAG, "Best-effort read of referer URL failed, continuing without referer", t)
+                    null
+                }
 
             if (downloadMgr != null) {
                 val enqueue: suspend () -> Unit = {
