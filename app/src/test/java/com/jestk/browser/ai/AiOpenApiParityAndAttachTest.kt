@@ -111,11 +111,56 @@ class AiOpenApiParityAndAttachTest {
     }
 
     @Test
-    fun geckoView_supportsExtractCardsAndExtractLinksAndMedia() {
-        assertTrue(AiReliabilityCore.policyFor("extract-cards").supportsGeckoView)
-        assertTrue(AiReliabilityCore.policyFor("extract-links-and-media").supportsGeckoView)
-        assertTrue(NavAiBridgeSecurity.ALLOWED_DOM_ACTIONS.contains("extract_cards"))
-        assertTrue(NavAiBridgeSecurity.ALLOWED_DOM_ACTIONS.contains("extract_links_and_media"))
+    fun geckoView_supportsAll32ToolsAndSecurityAllowlistParity() {
+        val all32 = listOf(
+            "open-url", "browser-back-forward", "reload-page", "list-tabs",
+            "open-tab", "switch-tab", "close-tab", "close-duplicate-tabs",
+            "inspect-screen", "read-viewport", "read-full-page", "extract-table",
+            "extract-cards", "extract-links-and-media", "read-pdf-or-canvas", "get-page-diff",
+            "scroll-page", "scroll-to-element", "click-target", "type-text",
+            "fill-form-steps", "select-option", "set-date-or-slider", "press-key",
+            "wait-for-condition", "control-media", "find-in-page", "get-clock-and-locale",
+            "get-bridge-health", "request-human-step", "execute-step-plan", "clear-highlights",
+        )
+        all32.forEach { tool ->
+            assertTrue("Expected GeckoView support for $tool", AiReliabilityCore.policyFor(tool).supportsGeckoView)
+        }
+        val expectedActions = listOf(
+            "extract_table", "extract_cards", "extract_links_and_media",
+            "fill_form", "select_option", "set_value", "press_key",
+            "control_media", "check_condition", "read_pdf_or_canvas",
+        )
+        expectedActions.forEach { action ->
+            assertTrue("Missing allowlist action: $action", NavAiBridgeSecurity.ALLOWED_DOM_ACTIONS.contains(action))
+        }
+    }
+
+    @Test
+    fun navAiBridgeManifestAndBackground_haveGeckoViewAddonsAndRetryLoop() {
+        val manifest = JSONObject(java.io.File("src/main/assets/extensions/navai-bridge/manifest.json").readText())
+        val permsArr = manifest.getJSONArray("permissions")
+        val perms = (0 until permsArr.length()).map { permsArr.getString(it) }
+        assertTrue(perms.contains("nativeMessaging"))
+        assertTrue(perms.contains("nativeMessagingFromContent"))
+        assertTrue(perms.contains("geckoViewAddons"))
+        assertEquals("document_end", manifest.getJSONArray("content_scripts").getJSONObject(0).getString("run_at"))
+
+        val bg = java.io.File("src/main/assets/extensions/navai-bridge/background.js").readText()
+        assertTrue(bg.contains("scheduleReconnect"))
+        assertTrue(bg.contains("browser.tabs.query({ active: true })"))
+    }
+
+    @Test
+    fun geckoErrorClassification_andEmptyStepPlan() {
+        val dispatch = com.jestk.browser.ai.tools.AiGeckoToolDispatch
+        assertEquals("gecko_bridge_unavailable", dispatch.classifyError(IllegalStateException("gecko_bridge_unavailable:port_connect_timeout")))
+        assertEquals("gecko_bridge_unavailable", dispatch.classifyError(IllegalStateException("bridge_not_connected")))
+        assertEquals("selector_not_found", dispatch.classifyError(IllegalStateException("element_not_found")))
+        assertEquals("needs_human", dispatch.classifyError(IllegalStateException("challenge_page_blocked")))
+
+        val emptyPlan = AiOpenApiCompat.normalizeStepPlan(JSONObject().put("fill", JSONArray()).put("actions", JSONArray()))
+        assertNotNull(emptyPlan)
+        assertEquals(0, emptyPlan!!.length())
     }
 
     @Test

@@ -19,11 +19,15 @@ import org.json.JSONObject
  */
 internal object AiGeckoBridgeHost {
 
-    private const val PORT_CONNECT_WAIT_MS = 1_800L
+    private const val PORT_CONNECT_WAIT_MS = 4_500L
     private val ensureMutex = Mutex()
 
     @Volatile
     private var attachedExtensionId: String? = null
+
+    @Volatile
+    var lastEnsureError: String? = null
+        private set
 
     val bridge: GeckoDomBridge = GeckoDomBridge(
         tabUrlProvider = { tabId ->
@@ -37,6 +41,7 @@ internal object AiGeckoBridgeHost {
             com.jestk.browser.engine.gecko.GeckoAdBlockerSync.onTelemetryEvent(type, payload)
         }
         domBridge.onConnected = {
+            lastEnsureError = null
             com.jestk.browser.engine.gecko.GeckoAdBlockerSync.onBridgeConnected(AiBrowserBridge.appContext())
             val active = AiBrowserBridge.activeTab()
             val gecko = active?.let { AiBrowserBridge.geckoControllerFor(it.id) }
@@ -55,15 +60,30 @@ internal object AiGeckoBridgeHost {
     /** Lazily installs and attaches the built-in `navai-bridge` extension when GeckoView is live. */
     suspend fun ensureReady(context: android.content.Context? = null): Boolean {
         if (bridge.isConnected.value && attachedExtensionId == NavAiBridgeSecurity.BUILT_IN_EXTENSION_ID) {
+            lastEnsureError = null
             return true
         }
-        val app = (context?.applicationContext ?: AiBrowserBridge.appContext()) as? JestkApplication ?: return false
-        val manager = app.container.extensionManager as? GeckoExtensionManager ?: return false
+        val app = (context?.applicationContext ?: AiBrowserBridge.appContext()) as? JestkApplication
+        if (app == null) {
+            lastEnsureError = "no_app_context"
+            return false
+        }
+        val manager = app.container.extensionManager as? GeckoExtensionManager
+        if (manager == null) {
+            lastEnsureError = "no_extension_manager"
+            return false
+        }
         val attached = ensureMutex.withLock {
             val existing = manager.getLiveExtension(NavAiBridgeSecurity.BUILT_IN_EXTENSION_ID)
             if (existing != null) {
-                if (attachedExtensionId != existing.id && bridge.attachTo(existing)) {
-                    attachedExtensionId = existing.id
+                // Re-bind message delegate whenever the port is not currently connected.
+                if (attachedExtensionId != existing.id || !bridge.isConnected.value) {
+                    if (bridge.attachTo(existing)) {
+                        attachedExtensionId = existing.id
+                    } else {
+                        lastEnsureError = "attach_existing_failed"
+                        return@withLock false
+                    }
                 }
                 return@withLock attachedExtensionId == NavAiBridgeSecurity.BUILT_IN_EXTENSION_ID
             }
@@ -72,19 +92,27 @@ internal object AiGeckoBridgeHost {
                 extensionId = NavAiBridgeSecurity.BUILT_IN_EXTENSION_ID,
             )
             if (result is ExtensionInstallResult.Failure) {
+                lastEnsureError = "ensure_builtin_failed:${result.reason}:${result.detail}"
                 return@withLock false
             }
-            val live = manager.getLiveExtension(NavAiBridgeSecurity.BUILT_IN_EXTENSION_ID) ?: return@withLock false
+            val live = manager.getLiveExtension(NavAiBridgeSecurity.BUILT_IN_EXTENSION_ID)
+            if (live == null) {
+                lastEnsureError = "live_extension_null"
+                return@withLock false
+            }
             if (bridge.attachTo(live)) {
                 attachedExtensionId = live.id
                 true
             } else {
+                lastEnsureError = "attach_returned_false"
                 false
             }
         }
         if (!attached) return false
-        return bridge.isConnected.value ||
+        val connected = bridge.isConnected.value ||
             withTimeoutOrNull(PORT_CONNECT_WAIT_MS) { bridge.isConnected.first { it } } == true
+        lastEnsureError = if (connected) null else "port_connect_timeout"
+        return connected
     }
 
     /** Executes a safe allowlisted structured DOM action on a GeckoView tab. */
@@ -94,7 +122,8 @@ internal object AiGeckoBridgeHost {
         payload: JSONObject = JSONObject(),
     ): Result<String> {
         if (!ensureReady()) {
-            return Result.failure(IllegalStateException("gecko_bridge_unavailable"))
+            val reason = lastEnsureError?.takeIf { it.isNotBlank() } ?: "unknown"
+            return Result.failure(IllegalStateException("gecko_bridge_unavailable:$reason"))
         }
         return bridge.sendCommand(tabId, action, payload.toString())
     }

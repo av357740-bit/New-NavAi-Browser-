@@ -147,7 +147,7 @@ class AiStressAndReliabilityTest {
         assertTrue(AiReliabilityCore.policyFor("click-target").supportsGeckoView)
         assertTrue(AiReliabilityCore.policyFor("type-text").supportsGeckoView)
         assertTrue(AiReliabilityCore.policyFor("find-in-page").supportsGeckoView)
-        assertFalse(AiReliabilityCore.policyFor("read-pdf-or-canvas").supportsGeckoView)
+        assertTrue(AiReliabilityCore.policyFor("read-pdf-or-canvas").supportsGeckoView)
         val scrollJs = AiToolHelpers.smoothScrollToScript("400", 580)
         assertFalse(scrollJs.contains("window.innerWidth") && scrollJs.contains("=>"))
     }

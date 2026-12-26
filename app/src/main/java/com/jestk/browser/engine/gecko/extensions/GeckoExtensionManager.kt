@@ -82,11 +82,14 @@ class GeckoExtensionManager(
             return _extensions.value
         }
         val installed = controller.list().awaitResult().getOrNull().orEmpty()
+        val builtInId = com.jestk.browser.engine.gecko.ai.NavAiBridgeSecurity.BUILT_IN_EXTENSION_ID
+        val prevBuiltIn = liveExtensions[builtInId]
         liveExtensions.clear()
+        if (prevBuiltIn != null) liveExtensions[builtInId] = prevBuiltIn
         val now = clockMs()
         for (ext in installed) {
             liveExtensions[ext.id] = ext
-            if (ext.id == com.jestk.browser.engine.gecko.ai.NavAiBridgeSecurity.BUILT_IN_EXTENSION_ID) continue
+            if (ext.id == builtInId) continue
             attachActionDelegate(ext)
             fetchAndCacheIcon(ext.id, ext.metaData?.icon)
             val existing = repository.getById(ext.id)

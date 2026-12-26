@@ -39,6 +39,20 @@
         return query.extractCards(payload.queryHint || payload.selector, payload.maxCards);
       case "extract_links_and_media":
         return query.extractLinksAndMedia(payload.filterText, payload.maxItems);
+      case "fill_form":
+        return actions.fillForm(payload);
+      case "select_option":
+        return actions.selectOption(payload);
+      case "set_value":
+        return actions.setValue(payload);
+      case "press_key":
+        return actions.pressKey(payload);
+      case "control_media":
+        return actions.controlMedia(payload);
+      case "check_condition":
+        return query.checkCondition(payload);
+      case "read_pdf_or_canvas":
+        return query.readPdfOrCanvas(payload.maxChars);
       default:
         return { ok: false, error: "unknown_action:" + action };
     }

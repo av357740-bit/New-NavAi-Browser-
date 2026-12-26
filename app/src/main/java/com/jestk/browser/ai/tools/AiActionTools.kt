@@ -67,7 +67,7 @@ internal object AiActionTools {
             if (navaiId.isNotEmpty()) payload.put("navaiId", navaiId)
             if (textMatch.isNotEmpty()) payload.put("textMatch", textMatch)
             val geckoRaw = com.jestk.browser.ai.AiGeckoBridgeHost.sendDomAction(tab.id, "scroll", payload)
-                .getOrElse { err -> throw ToolExecutionException("selector_not_found", "GeckoView scroll failed: ${err.message}") }
+                .getOrElse { err -> throw ToolExecutionException(AiGeckoToolDispatch.classifyError(err), "GeckoView scroll failed: ${err.message}") }
             val obj = runCatching { JSONObject(geckoRaw) }.getOrElse { JSONObject() }
             AiActionBannerController.show(if (obj.optString("dir") == "up") "Scrolling up" else "Scrolling down")
             delay(durMs.toLong() + 60L)
@@ -128,7 +128,7 @@ internal object AiActionTools {
             if (navaiId.isNotBlank()) payload.put("navaiId", navaiId)
             if (textMatch.isNotBlank()) payload.put("textMatch", textMatch)
             val geckoRaw = com.jestk.browser.ai.AiGeckoBridgeHost.sendDomAction(tab.id, "click", payload)
-                .getOrElse { err -> throw ToolExecutionException("selector_not_found", "GeckoView click failed: ${err.message}") }
+                .getOrElse { err -> throw ToolExecutionException(AiGeckoToolDispatch.classifyError(err), "GeckoView click failed: ${err.message}") }
             val obj = runCatching { JSONObject(geckoRaw) }.getOrElse { JSONObject() }
             AiToolHelpers.publishTargetObject(obj.optJSONObject("target"), "Clicking target")
             AiActionBannerController.show("Clicking")
@@ -221,7 +221,7 @@ internal object AiActionTools {
             if (navaiId.isNotBlank()) payload.put("navaiId", navaiId)
             if (textMatch.isNotBlank()) payload.put("textMatch", textMatch)
             val geckoRaw = com.jestk.browser.ai.AiGeckoBridgeHost.sendDomAction(tab.id, "fill", payload)
-                .getOrElse { err -> throw ToolExecutionException("selector_not_found", "GeckoView fill failed: ${err.message}") }
+                .getOrElse { err -> throw ToolExecutionException(AiGeckoToolDispatch.classifyError(err), "GeckoView fill failed: ${err.message}") }
             val obj = runCatching { JSONObject(geckoRaw) }.getOrElse { JSONObject().put("ok", true) }
             AiToolHelpers.publishTargetObject(
                 obj.optJSONObject("target"),
@@ -292,10 +292,12 @@ internal object AiActionTools {
     suspend fun fillFormSteps(rawId: Any?, args: JSONObject): JSONObject {
         AiToolHelpers.pausePoint(rawId)
         val tabId = args.optString("tabId").ifBlank { null }
-        val wv = AiToolHelpers.requireWebView(tabId)
-        AiToolHelpers.guardSensitiveAndChallenge(wv, tabId)
         val stepsArr = AiOpenApiCompat.normalizeFormFields(args)
             ?: throw ToolExecutionException("invalid_arguments", "Provide fields or steps as a JSON array")
+        val tab = AiToolHelpers.guardTab(tabId)
+        val wv = com.jestk.browser.ai.AiBrowserBridge.webViewFor(tab.id)
+        if (wv == null) return AiGeckoToolDispatch.fillForm(tab.id, stepsArr)
+        AiToolHelpers.guardSensitiveAndChallenge(wv, tab.id)
         val (ok, msg) = suspendCancellableCoroutine<Pair<Boolean, String>> { cont ->
             DomBridgeController.fillFields(wv, stepsArr.toString()) { success, message ->
                 if (cont.isActive) cont.resume(success to message)
@@ -309,12 +311,16 @@ internal object AiActionTools {
         AiToolHelpers.pausePoint(rawId)
         val tabId = args.optString("tabId").ifBlank { null }
         val selector = AiOpenApiCompat.resolveSelector(args)
+        val navaiId = AiOpenApiCompat.resolveNavaiId(args)
+        val textMatch = AiOpenApiCompat.resolveTextMatch(args)
         val value = AiOpenApiCompat.resolveOptionValue(args)
-        if (selector.isBlank() || value.isBlank()) {
-            throw ToolExecutionException("invalid_arguments", "Provide selector/navaiId and valueOrLabel/value")
+        if ((selector.isBlank() && navaiId.isBlank() && textMatch.isBlank()) || value.isBlank()) {
+            throw ToolExecutionException("invalid_arguments", "Provide selector/navaiId/textMatch and valueOrLabel/value")
         }
-        val wv = AiToolHelpers.requireWebView(tabId)
-        AiToolHelpers.guardSensitiveAndChallenge(wv, tabId)
+        val tab = AiToolHelpers.guardTab(tabId)
+        val wv = com.jestk.browser.ai.AiBrowserBridge.webViewFor(tab.id)
+        if (wv == null) return AiGeckoToolDispatch.selectOption(tab.id, selector, navaiId, textMatch, value)
+        AiToolHelpers.guardSensitiveAndChallenge(wv, tab.id)
         val ok = suspendCancellableCoroutine<Boolean> { cont ->
             DomBridgeController.selectDropdown(wv, selector, value) { res ->
                 if (cont.isActive) cont.resume(res)
@@ -328,11 +334,17 @@ internal object AiActionTools {
         AiToolHelpers.pausePoint(rawId)
         val tabId = args.optString("tabId").ifBlank { null }
         val rawSel = AiOpenApiCompat.resolveSelector(args)
-        if (rawSel.isBlank()) throw ToolExecutionException("invalid_arguments", "Provide selector or navaiId")
+        val navaiId = AiOpenApiCompat.resolveNavaiId(args)
+        val textMatch = AiOpenApiCompat.resolveTextMatch(args)
+        if (rawSel.isBlank() && navaiId.isBlank() && textMatch.isBlank()) {
+            throw ToolExecutionException("invalid_arguments", "Provide selector, navaiId, or textMatch")
+        }
+        val tab = AiToolHelpers.guardTab(tabId)
+        val wv = com.jestk.browser.ai.AiBrowserBridge.webViewFor(tab.id)
+        if (wv == null) return AiGeckoToolDispatch.setValue(tab.id, rawSel, navaiId, textMatch, args.optString("value"))
         val escSel = AiToolHelpers.escapeJs(rawSel)
         val escVal = AiToolHelpers.escapeJs(args.optString("value"))
-        val wv = AiToolHelpers.requireWebView(tabId)
-        AiToolHelpers.guardSensitiveAndChallenge(wv, tabId)
+        AiToolHelpers.guardSensitiveAndChallenge(wv, tab.id)
         val script = """
             (function(){
               var el=document.querySelector('$escSel'); if(!el) return JSON.stringify({ok:false});
@@ -354,9 +366,13 @@ internal object AiActionTools {
         val tabId = args.optString("tabId").ifBlank { null }
         val key = args.optString("key")
         val escKey = AiToolHelpers.escapeJs(key)
-        val targetSel = AiToolHelpers.escapeJs(AiOpenApiCompat.resolveSelector(args))
-        val wv = AiToolHelpers.requireWebView(tabId)
-        AiToolHelpers.guardSensitiveAndChallenge(wv, tabId)
+        val rawSel = AiOpenApiCompat.resolveSelector(args)
+        val navaiId = AiOpenApiCompat.resolveNavaiId(args)
+        val tab = AiToolHelpers.guardTab(tabId)
+        val wv = com.jestk.browser.ai.AiBrowserBridge.webViewFor(tab.id)
+        if (wv == null) return AiGeckoToolDispatch.pressKey(tab.id, args, rawSel, navaiId)
+        val targetSel = AiToolHelpers.escapeJs(rawSel)
+        AiToolHelpers.guardSensitiveAndChallenge(wv, tab.id)
         val keyCode = when (key.lowercase()) {
             "enter" -> 13
             "escape", "esc" -> 27
@@ -386,8 +402,11 @@ internal object AiActionTools {
 
     suspend fun waitForCondition(rawId: Any?, args: JSONObject): JSONObject {
         val tabId = args.optString("tabId").ifBlank { null }
-        val wv = AiToolHelpers.requireWebView(tabId)
-        val selector = AiToolHelpers.escapeJs(AiOpenApiCompat.resolveSelector(args))
+        val rawSel = AiOpenApiCompat.resolveSelector(args)
+        val tab = AiToolHelpers.guardTab(tabId)
+        val wv = com.jestk.browser.ai.AiBrowserBridge.webViewFor(tab.id)
+        if (wv == null) return AiGeckoToolDispatch.waitForCondition(rawId, tab.id, args, rawSel)
+        val selector = AiToolHelpers.escapeJs(rawSel)
         val state = args.optString("state", "visible").lowercase()
         val textAppears = AiToolHelpers.escapeJs(args.optString("textAppears").ifBlank { args.optString("text") })
         val textDisappears = AiToolHelpers.escapeJs(args.optString("textDisappears"))

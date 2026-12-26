@@ -14,6 +14,8 @@
   },
   "permissions": [
     "nativeMessaging",
+    "nativeMessagingFromContent",
+    "geckoViewAddons",
     "tabs",
     "activeTab",
     "webRequest",
@@ -48,7 +50,7 @@
         "content/dom_actions.js",
         "content/page_helpers.js"
       ],
-      "run_at": "document_idle",
+      "run_at": "document_end",
       "all_frames": false
     }
   ]
