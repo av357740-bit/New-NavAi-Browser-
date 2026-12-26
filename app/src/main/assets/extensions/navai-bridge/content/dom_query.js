@@ -142,10 +142,100 @@
     return { ok: true, result: { headers: headers, rows: rows, rowCount: rows.length, tablesFound: tables.length } };
   }
 
+  function extractCards(queryHint, maxCards) {
+    var cap = typeof maxCards === "number" ? Math.max(1, Math.min(Math.floor(maxCards), 60)) : 40;
+    var hint = typeof queryHint === "string" ? queryHint.toLowerCase().trim() : "";
+    var seen = Object.create(null);
+    var cards = [];
+    function pushCard(el) {
+      if (!el || cards.length >= cap) return;
+      var txt = clampText(el.innerText || el.textContent || "", 320);
+      if (txt.length < 10) return;
+      if (hint && txt.toLowerCase().indexOf(hint) === -1) return;
+      var key = txt.slice(0, 80);
+      if (seen[key]) return;
+      seen[key] = true;
+      var a = el.querySelector ? el.querySelector("a[href]") : null;
+      var img = el.querySelector ? el.querySelector("img[src]") : null;
+      var hd = el.querySelector ? el.querySelector("h1,h2,h3,h4") : null;
+      var firstLine = (el.innerText || txt).split("\n")[0] || "";
+      var title = clampText((hd && (hd.innerText || hd.textContent)) || firstLine, 120);
+      cards.push({ title: title, text: txt, link: a ? a.href : null, image: img ? img.src : null });
+    }
+    var els;
+    try {
+      els = document.querySelectorAll("article,[class*='card'],div[class*='item'],li");
+    } catch (_) {
+      els = [];
+    }
+    for (var i = 0; i < els.length && cards.length < cap; i++) {
+      pushCard(els[i]);
+    }
+    if (cards.length === 0) {
+      var parents = document.querySelectorAll("main,section,div,ul,ol");
+      for (var p = 0; p < parents.length && cards.length < cap; p++) {
+        var children = parents[p].children;
+        if (!children || children.length < 3) continue;
+        var buckets = Object.create(null);
+        for (var c = 0; c < children.length; c++) {
+          var ch = children[c];
+          var cls = typeof ch.className === "string" ? ch.className.trim().split(/\s+/).slice(0, 2).join(".") : "";
+          var sig = (ch.tagName || "") + "|" + cls;
+          if (!buckets[sig]) buckets[sig] = [];
+          buckets[sig].push(ch);
+        }
+        for (var k in buckets) {
+          if (buckets[k].length >= 3) {
+            for (var b = 0; b < buckets[k].length && cards.length < cap; b++) {
+              pushCard(buckets[k][b]);
+            }
+          }
+        }
+      }
+    }
+    return { ok: true, result: { cards: cards, count: cards.length } };
+  }
+
+  function extractLinksAndMedia(filterText, maxItems) {
+    var cap = typeof maxItems === "number" ? Math.max(1, Math.min(Math.floor(maxItems), 150)) : 100;
+    var filter = typeof filterText === "string" ? filterText.toLowerCase().trim() : "";
+    var links = [];
+    var images = [];
+    var media = [];
+    var as = document.querySelectorAll("a[href]");
+    for (var i = 0; i < as.length && links.length < cap; i++) {
+      var a = as[i];
+      var text = clampText(a.innerText || a.textContent || "", 80);
+      var href = a.href || "";
+      if (filter && text.toLowerCase().indexOf(filter) === -1 && href.toLowerCase().indexOf(filter) === -1) continue;
+      links.push({ text: text, href: href });
+    }
+    var imgs = document.querySelectorAll("img[src]");
+    for (var j = 0; j < imgs.length && images.length < cap; j++) {
+      var im = imgs[j];
+      var alt = im.alt || "";
+      if (filter && alt.toLowerCase().indexOf(filter) === -1 && (im.src || "").toLowerCase().indexOf(filter) === -1) continue;
+      images.push({ src: im.src, alt: alt, quality: (im.naturalWidth || 0) + "x" + (im.naturalHeight || 0) });
+    }
+    var ms = document.querySelectorAll("video,audio");
+    for (var m = 0; m < ms.length && media.length < 40; m++) {
+      var el = ms[m];
+      media.push({
+        tag: (el.tagName || "").toLowerCase(),
+        src: el.currentSrc || el.src || "",
+        quality: el.videoWidth ? (el.videoWidth + "x" + el.videoHeight) : "audio",
+        duration: isFinite(el.duration) ? Math.round(el.duration) : null
+      });
+    }
+    return { ok: true, result: { links: links, images: images, media: media } };
+  }
+
   globalThis.__navaiDomQuery = {
     getPageSummary: getPageSummary,
     queryElements: queryElements,
     findByText: findByText,
-    extractTable: extractTable
+    extractTable: extractTable,
+    extractCards: extractCards,
+    extractLinksAndMedia: extractLinksAndMedia
   };
 })();

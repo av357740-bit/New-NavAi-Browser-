@@ -26,13 +26,14 @@ internal object AiSystemAndPlanTools {
         AiToolHelpers.pausePoint(rawId)
         val tabId = args.optString("tabId").ifBlank { null }
         val action = args.optString("action").lowercase()
-        val allowed = setOf("play", "pause", "mute", "unmute", "volume", "seek", "status")
+        val allowed = setOf("play", "pause", "toggle", "mute", "unmute", "volume", "speed", "seek", "forward", "backward", "status")
         if (action !in allowed) {
             throw ToolExecutionException("invalid_arguments", "Unsupported media action: $action")
         }
-        val rawVolume = args.optDouble("volume", -1.0)
+        val rawValue = if (args.has("value") && !args.isNull("value")) args.optDouble("value", -1.0) else -1.0
+        val rawVolume = args.optDouble("volume", rawValue)
         val volume = if (rawVolume.isFinite()) rawVolume.coerceIn(0.0, 1.0) else -1.0
-        val rawSeek = args.optDouble("positionSec", args.optDouble("time", args.optDouble("seek", -1.0)))
+        val rawSeek = args.optDouble("positionSec", args.optDouble("time", args.optDouble("seek", rawValue)))
         val seekSec = if (rawSeek.isFinite() && rawSeek >= 0.0) rawSeek else -1.0
         val wv = AiToolHelpers.requireWebView(tabId)
         val mutateScript = """
@@ -41,9 +42,13 @@ internal object AiSystemAndPlanTools {
               if(!m) return JSON.stringify({ok:false,error:'selector_not_found'});
               if('$action'==='play'){ var pr=m.play(); if(pr&&pr.catch) pr.catch(function(){}); }
               else if('$action'==='pause') m.pause();
+              else if('$action'==='toggle'){ if(m.paused){var p2=m.play();if(p2&&p2.catch)p2.catch(function(){});} else m.pause(); }
               else if('$action'==='mute') m.muted=true;
               else if('$action'==='unmute') m.muted=false;
               else if('$action'==='volume'&&$volume>=0) m.volume=Math.min(1,Math.max(0,$volume));
+              else if('$action'==='speed'&&$rawValue>0) m.playbackRate=Math.min(4,Math.max(0.25,$rawValue));
+              else if('$action'==='forward') m.currentTime=Math.min(isFinite(m.duration)?m.duration:(m.currentTime+10),m.currentTime+($seekSec>0?$seekSec:10));
+              else if('$action'==='backward') m.currentTime=Math.max(0,m.currentTime-($seekSec>0?$seekSec:10));
               else if('$action'==='seek'&&$seekSec>=0) m.currentTime=Math.max(0,isFinite(m.duration)?Math.min(m.duration,$seekSec):$seekSec);
               return JSON.stringify({ok:true});
             })();
@@ -111,11 +116,13 @@ internal object AiSystemAndPlanTools {
         val now = Date()
         val tz = TimeZone.getDefault()
         val iso = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.US).apply { timeZone = tz }.format(now)
+        val attached = com.jestk.browser.ai.AiBrowserBridge.isAttached()
         return JSONObject()
             .put("epochMs", now.time)
             .put("iso", iso)
             .put("timezone", tz.id)
             .put("locale", Locale.getDefault().toLanguageTag())
+            .put("browserAttached", attached)
     }
 
     suspend fun getBridgeHealth(@Suppress("UNUSED_PARAMETER") rawId: Any?, @Suppress("UNUSED_PARAMETER") args: JSONObject): JSONObject {
@@ -156,8 +163,8 @@ internal object AiSystemAndPlanTools {
 
     suspend fun requestHumanStep(@Suppress("UNUSED_PARAMETER") rawId: Any?, args: JSONObject): JSONObject {
         val reason = HumanStepPause.PauseReason.fromTag(args.optString("reason"))
-        val label = args.optString("label").ifBlank { reason.tag }
-        val selector = args.optString("selector").ifBlank { null }
+        val label = args.optString("label").ifBlank { args.optString("message") }.ifBlank { reason.tag }
+        val selector = AiOpenApiCompat.resolveSelector(args).ifBlank { null }
         val wv = runCatching { AiToolHelpers.requireWebView(args.optString("tabId").ifBlank { null }) }.getOrNull()
         val allowed = withTimeoutOrNull(AiProtocolConstants.MAX_PAUSE_HOLD_MS) {
             suspendCancellableCoroutine<Boolean> { cont ->
@@ -188,7 +195,8 @@ internal object AiSystemAndPlanTools {
     }
 
     suspend fun executeStepPlan(rawId: Any?, args: JSONObject): JSONObject {
-        val steps = args.optJSONArray("steps") ?: throw ToolExecutionException("invalid_arguments", "steps must be an array")
+        val steps = AiOpenApiCompat.normalizeStepPlan(args)
+            ?: throw ToolExecutionException("invalid_arguments", "Provide steps or fill/dropdowns/clickNextId/clickNextText/actions")
         val maxSteps = steps.length().coerceAtMost(com.jestk.browser.ai.AiWorkflowCheckpoints.MAX_WORKFLOW_STEPS)
         val workflowId = args.optString("workflowId").ifBlank { "wf-${System.currentTimeMillis()}" }
         val existing = if (args.optBoolean("resume", false)) com.jestk.browser.ai.AiWorkflowCheckpoints.get(workflowId) else null

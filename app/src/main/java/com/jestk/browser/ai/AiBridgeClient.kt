@@ -104,6 +104,9 @@ internal object AiBridgeClient {
             .put("appState", state.tag)
             .put("screenOn", state != AiAppLifecycleState.SCREEN_OFF)
             .put("browserAttached", AiBrowserBridge.isAttached())
+            .put("activeEngine", AiBrowserBridge.activeEngineName())
+            .put("tabCount", AiBrowserBridge.tabCount())
+            .put("activeTabId", AiBrowserBridge.activeTab()?.id ?: JSONObject.NULL)
             .put("ts", System.currentTimeMillis())
             .toString()
         runCatching { sock.send(frame) }

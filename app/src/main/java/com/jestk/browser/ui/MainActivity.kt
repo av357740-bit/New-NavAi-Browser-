@@ -168,6 +168,12 @@ class MainActivity : ComponentActivity(), FileChooserHandler, FullscreenViewHost
         AdBlockerEngine.initialize(applicationContext)
 
         viewModel = ViewModelProvider(this, container.viewModelFactory)[BrowserViewModel::class.java]
+        com.jestk.browser.ai.AiBrowserBridge.attach(
+            applicationContext,
+            viewModel,
+            container.webViewPool,
+            container.geckoSessionPool,
+        )
         backgroundPlayback = BackgroundPlaybackController(this, container.webViewPool)
         viewModel.updateDefaultBrowserStatus(DefaultBrowserHelper.isDefaultBrowser(this))
         checkNotificationPermission()
@@ -406,6 +412,9 @@ class MainActivity : ComponentActivity(), FileChooserHandler, FullscreenViewHost
     override fun onDestroy() {
         super.onDestroy()
         if (isFinishing) backgroundPlayback.stop()
+        if (isFinishing && !isChangingConfigurations && ::viewModel.isInitialized) {
+            com.jestk.browser.ai.AiBrowserBridge.detach(viewModel)
+        }
         filePathCallback?.onReceiveValue(null)
         filePathCallback = null
     }

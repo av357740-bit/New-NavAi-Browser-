@@ -37,6 +37,8 @@ object NavAiBridgeSecurity {
         "scroll",
         "set_zoom",
         "extract_table",
+        "extract_cards",
+        "extract_links_and_media",
     )
 
     /** Actions that alter installed browser extensions and always require Human Pause approval. */

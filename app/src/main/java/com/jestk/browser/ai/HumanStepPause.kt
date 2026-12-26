@@ -20,9 +20,18 @@ object HumanStepPause {
         FINAL_SUBMIT("final_submit");
 
         companion object {
-            fun fromTag(tag: String?): PauseReason = entries.firstOrNull {
-                it.tag.equals(tag, ignoreCase = true)
-            } ?: FINAL_SUBMIT
+            fun fromTag(tag: String?): PauseReason {
+                val normalized = tag?.trim()?.lowercase().orEmpty()
+                entries.firstOrNull { it.tag.equals(normalized, ignoreCase = true) }?.let { return it }
+                return when {
+                    normalized.contains("captcha") -> CAPTCHA
+                    normalized.contains("otp") || normalized.contains("aadhaar") || normalized.contains("biometric") -> OTP
+                    normalized.contains("pass") -> PASSWORD
+                    normalized.contains("upload") || normalized.contains("file") -> FILE_UPLOAD
+                    normalized.contains("pay") -> PAYMENT
+                    else -> FINAL_SUBMIT
+                }
+            }
         }
     }
 

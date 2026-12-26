@@ -35,6 +35,10 @@
         return actions.setZoom(payload);
       case "extract_table":
         return query.extractTable(payload.selector, payload.index, payload.maxRows);
+      case "extract_cards":
+        return query.extractCards(payload.queryHint || payload.selector, payload.maxCards);
+      case "extract_links_and_media":
+        return query.extractLinksAndMedia(payload.filterText, payload.maxItems);
       default:
         return { ok: false, error: "unknown_action:" + action };
     }

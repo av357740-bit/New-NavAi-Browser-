@@ -181,19 +181,40 @@ internal object AiReadAndExtractTools {
     suspend fun extractCards(@Suppress("UNUSED_PARAMETER") rawId: Any?, args: JSONObject): JSONObject {
         val tabId = args.optString("tabId").ifBlank { null }
         val customSelector = args.optString("selector").trim()
+        val queryHint = args.optString("queryHint").trim()
+        val maxCards = args.optInt("maxCards", 40).coerceIn(1, 60)
+        val tab = AiToolHelpers.guardTab(tabId)
+        val wv = AiBrowserBridge.webViewFor(tab.id)
+        if (wv == null) {
+            val payload = JSONObject().put("maxCards", maxCards)
+            if (customSelector.isNotEmpty()) payload.put("selector", customSelector)
+            if (queryHint.isNotEmpty()) payload.put("queryHint", queryHint)
+            val geckoRaw = com.jestk.browser.ai.AiGeckoBridgeHost.sendDomAction(
+                tabId = tab.id,
+                action = "extract_cards",
+                payload = payload,
+            ).getOrElse { err ->
+                throw ToolExecutionException("gecko_bridge_unavailable", "GeckoView card extraction failed: ${err.message}")
+            }
+            return runCatching { JSONObject(geckoRaw).put("engine", "geckoview") }
+                .getOrElse { JSONObject().put("cards", JSONArray()).put("count", 0).put("engine", "geckoview") }
+        }
         val selector = AiToolHelpers.escapeJs(
             customSelector.ifBlank { "article,[class*='card'],div[class*='item'],li" },
         )
-        val wv = AiToolHelpers.requireWebView(tabId)
-        AiToolHelpers.guardSensitiveAndChallenge(wv, tabId)
+        val escHint = AiToolHelpers.escapeJs(queryHint.lowercase())
+        AiToolHelpers.guardSensitiveAndChallenge(wv, tab.id)
         val script = """
             (function(){
               var seen={};
               var cards=[];
+              var hint='$escHint';
+              var cap=$maxCards;
               function pushCard(el){
-                if(!el||cards.length>=60)return;
+                if(!el||cards.length>=cap)return;
                 var txt=(el.innerText||'').trim();
                 if(txt.length<10)return;
+                if(hint&&txt.toLowerCase().indexOf(hint)===-1)return;
                 var key=txt.slice(0,80);
                 if(seen[key])return;
                 seen[key]=true;
@@ -203,10 +224,10 @@ internal object AiReadAndExtractTools {
                 cards.push({title:title,text:txt.slice(0,300),link:a?a.href:null,image:img?img.src:null});
               }
               var els=document.querySelectorAll('$selector');
-              for(var i=0;i<els.length&&cards.length<60;i++){ pushCard(els[i]); }
+              for(var i=0;i<els.length&&cards.length<cap;i++){ pushCard(els[i]); }
               if(cards.length===0){
                 var parents=document.querySelectorAll('main,section,div,ul,ol');
-                for(var p=0;p<parents.length&&cards.length<60;p++){
+                for(var p=0;p<parents.length&&cards.length<cap;p++){
                   var children=parents[p].children;
                   if(!children||children.length<3)continue;
                   var buckets={};
@@ -218,7 +239,7 @@ internal object AiReadAndExtractTools {
                   }
                   for(var k in buckets){
                     if(Object.prototype.hasOwnProperty.call(buckets,k)&&buckets[k].length>=3){
-                      for(var b=0;b<buckets[k].length&&cards.length<60;b++){ pushCard(buckets[k][b]); }
+                      for(var b=0;b<buckets[k].length&&cards.length<cap;b++){ pushCard(buckets[k][b]); }
                     }
                   }
                 }
@@ -226,27 +247,44 @@ internal object AiReadAndExtractTools {
               return JSON.stringify({cards:cards,count:cards.length});
             })();
         """.trimIndent()
-        return runCatching { JSONObject(AiToolHelpers.evalJs(wv, script)) }
-            .getOrElse { JSONObject().put("cards", JSONArray()).put("count", 0) }
+        return runCatching { JSONObject(AiToolHelpers.evalJs(wv, script)).put("engine", "webview") }
+            .getOrElse { JSONObject().put("cards", JSONArray()).put("count", 0).put("engine", "webview") }
     }
 
     suspend fun extractLinksAndMedia(@Suppress("UNUSED_PARAMETER") rawId: Any?, args: JSONObject): JSONObject {
         val tabId = args.optString("tabId").ifBlank { null }
-        val wv = AiToolHelpers.requireWebView(tabId)
-        AiToolHelpers.guardSensitiveAndChallenge(wv, tabId)
+        val filterText = args.optString("filterText").trim()
+        val maxItems = args.optInt("maxItems", 100).coerceIn(1, 150)
+        val tab = AiToolHelpers.guardTab(tabId)
+        val wv = AiBrowserBridge.webViewFor(tab.id)
+        if (wv == null) {
+            val payload = JSONObject().put("maxItems", maxItems)
+            if (filterText.isNotEmpty()) payload.put("filterText", filterText)
+            val geckoRaw = com.jestk.browser.ai.AiGeckoBridgeHost.sendDomAction(
+                tabId = tab.id,
+                action = "extract_links_and_media",
+                payload = payload,
+            ).getOrElse { err ->
+                throw ToolExecutionException("gecko_bridge_unavailable", "GeckoView links extraction failed: ${err.message}")
+            }
+            return runCatching { JSONObject(geckoRaw).put("engine", "geckoview") }
+                .getOrElse { JSONObject().put("engine", "geckoview") }
+        }
+        AiToolHelpers.guardSensitiveAndChallenge(wv, tab.id)
+        val escFilter = AiToolHelpers.escapeJs(filterText.lowercase())
         val script = """
             (function(){
-              var links=[], images=[], media=[];
+              var links=[], images=[], media=[], f='$escFilter', cap=$maxItems;
               var as=document.querySelectorAll('a[href]');
-              for(var i=0;i<as.length&&links.length<150;i++){ var a=as[i]; links.push({text:(a.innerText||'').trim().slice(0,80),href:a.href}); }
+              for(var i=0;i<as.length&&links.length<cap;i++){ var a=as[i], t=(a.innerText||'').trim().slice(0,80); if(f&&t.toLowerCase().indexOf(f)===-1&&(a.href||'').toLowerCase().indexOf(f)===-1)continue; links.push({text:t,href:a.href}); }
               var imgs=document.querySelectorAll('img[src]');
-              for(var j=0;j<imgs.length&&images.length<100;j++){ var im=imgs[j]; images.push({src:im.src,alt:im.alt||'',quality:(im.naturalWidth||0)+'x'+(im.naturalHeight||0)}); }
+              for(var j=0;j<imgs.length&&images.length<cap;j++){ var im=imgs[j], alt=im.alt||''; if(f&&alt.toLowerCase().indexOf(f)===-1&&(im.src||'').toLowerCase().indexOf(f)===-1)continue; images.push({src:im.src,alt:alt,quality:(im.naturalWidth||0)+'x'+(im.naturalHeight||0)}); }
               var ms=document.querySelectorAll('video,audio');
               for(var k=0;k<ms.length&&media.length<40;k++){ var m=ms[k]; media.push({tag:m.tagName.toLowerCase(),src:m.currentSrc||m.src||'',quality:(m.videoWidth?m.videoWidth+'x'+m.videoHeight:'audio'),duration:isFinite(m.duration)?Math.round(m.duration):null}); }
               return JSON.stringify({links:links,images:images,media:media});
             })();
         """.trimIndent()
-        return runCatching { JSONObject(AiToolHelpers.evalJs(wv, script)) }.getOrElse { JSONObject() }
+        return runCatching { JSONObject(AiToolHelpers.evalJs(wv, script)).put("engine", "webview") }.getOrElse { JSONObject().put("engine", "webview") }
     }
 
     suspend fun readPdfOrCanvas(@Suppress("UNUSED_PARAMETER") rawId: Any?, args: JSONObject): JSONObject {

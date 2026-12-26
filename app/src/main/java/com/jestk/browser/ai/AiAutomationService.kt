@@ -34,17 +34,23 @@ class AiAutomationService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
+        if (intent == null || intent.action == ACTION_STOP || !AiBrowserBridge.isAttached()) {
             stopSelfCleanly()
             return START_NOT_STICKY
         }
         val notification = buildNotification(this)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
+        val startedOk = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+        }.isSuccess
+        if (!startedOk) {
+            stopSelfCleanly()
+            return START_NOT_STICKY
         }
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
     override fun onTimeout(startId: Int, fgsType: Int) {
@@ -108,6 +114,9 @@ class AiAutomationService : Service() {
         private val wakeLockLock = Any()
 
         fun start(context: Context) {
+            // Avoid launching a foreground service from background or headless OS restarts (Android 12+).
+            if (!AiBrowserBridge.isAttached()) return
+            if (AiReliabilityCore.appLifecycleState() != AiAppLifecycleState.FOREGROUND) return
             runCatching {
                 val intent = Intent(context, AiAutomationService::class.java).apply { action = ACTION_START }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
