@@ -127,7 +127,12 @@ object AiConnectorStore {
             val current = activeWorkCount.get()
             if (current <= 0) break
             if (activeWorkCount.compareAndSet(current, current - 1)) {
-                if (current == 1) { appContextRef?.let { AiAutomationService.stop(it) }; AiActionBannerController.scheduleRunIdle() }
+                if (current == 1) {
+                    if (!_isConnectorMode.value || !_isAiEnabled.value || !hasActiveUsableConnector()) {
+                        appContextRef?.let { AiAutomationService.stop(it) }
+                    }
+                    AiActionBannerController.scheduleRunIdle()
+                }
                 break
             }
         }
@@ -381,11 +386,12 @@ object AiConnectorStore {
         }
         val identity = AiDeviceKeyStore.getOrCreateIdentity(appContext)
         _deviceId.value = identity.deviceId
+        if (_isAiEnabled.value && _isConnectorMode.value) AiAutomationService.start(appContext)
         AiBridgeClient.connectWebSocket(
             identity = identity,
             onState = { state, errorKind, statusCode, body ->
                 lastWsState = state
-                if (state is AiSessionState.Disconnected || state is AiSessionState.Stale) _verifiedConnectorKeys.value = emptySet()
+                if (state is AiSessionState.Disconnected) _verifiedConnectorKeys.value = emptySet()
                 if (errorKind != null && errorKind != AiBridgeErrorKind.NONE) recordFailure(errorKind, statusCode, body)
                 else if (state is AiSessionState.ConnectedIdle) _diagnostics.value = _diagnostics.value.copy(
                     errorKind = AiBridgeErrorKind.NONE, lastHttpStatus = statusCode,
@@ -403,7 +409,15 @@ object AiConnectorStore {
 
     fun disconnectWebSocket() {
         _verifiedConnectorKeys.value = emptySet(); AiActionBannerController.forceIdle()
+        appContextRef?.let { AiAutomationService.stop(it) }
         AiBridgeClient.disconnectWebSocket { lastWsState = AiSessionState.Disconnected; publishSessionState() }
+    }
+
+    fun incrementActiveCallCount() {
+        val active = _connectors.value.firstOrNull { it.isActive && it.enabled && it.state != AiConnectorLifecycleState.REVOKED } ?: return
+        val updated = _connectors.value.map { if (it.id == active.id) it.copy(callCount = it.callCount + 1L, lastUsedAtMs = System.currentTimeMillis()) else it }
+        _connectors.value = updated
+        appContextRef?.let { AiDeviceKeyStore.saveConnectorsJson(it, AiConnectorPersistence.serialize(updated)) }
     }
 
     fun terminateAll(context: Context) {
@@ -415,7 +429,7 @@ object AiConnectorStore {
             val identity = AiDeviceKeyStore.getOrCreateIdentity(appContext)
             existing.forEach { AiBridgeClient.revokeConnector(identity, it.bridgeConnectorId) }
         }
-        AiDeviceKeyStore.clearAll(appContext)
+        AiDeviceKeyStore.clearAll(appContext); AiReliabilityCore.resetForTests(); AiWorkflowCheckpoints.clear()
         _connectors.value = emptyList(); _verifiedConnectorKeys.value = emptySet(); _connectorToken.value = ""
         _isConnectorMode.value = false; _isSheetVisible.value = false; activeWorkCount.set(0)
         AiRunPauseController.resume(); clearVisualTarget(); clearEphemeralData(); AiActionBannerController.forceIdle()
@@ -463,6 +477,7 @@ object AiConnectorStore {
     private fun recordFailure(kind: AiBridgeErrorKind, statusCode: Int?, body: String?) {
         _diagnostics.value = _diagnostics.value.copy(
             errorKind = kind, lastHttpStatus = statusCode, lastErrorBody = body,
+            lastTestSuccess = null,
             reconnectAttempt = AiBridgeClient.reconnectAttemptCount(), updatedAtMs = System.currentTimeMillis(),
         )
     }

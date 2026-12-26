@@ -620,7 +620,11 @@
     <string name="ai_connector_set_active">Use</string>
     <string name="ai_connector_meta_format">%1$s · %2$s</string>
     <string name="ai_connector_last_used_format">Last used: %1$s</string>
+    <string name="ai_connector_calls_format">Calls: %1$d</string>
     <string name="ai_connector_copy_token">Copy Token</string>
+    <string name="ai_connector_copy_url">Copy URL</string>
+    <string name="ai_connector_url_mcp_format">MCP URL: %1$s</string>
+    <string name="ai_connector_url_api_format">API URL: %1$s</string>
     <string name="ai_connector_delete">Delete</string>
 
     <string name="ai_guide_title">Client Setup Guide</string>

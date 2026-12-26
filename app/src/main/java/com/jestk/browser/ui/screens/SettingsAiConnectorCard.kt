@@ -155,6 +155,8 @@ internal fun SettingsAiConnectorCard(
 
             Spacer(modifier = Modifier.height(6.dp))
 
+            val endpointUrl = com.jestk.browser.ai.AiReliabilityCore.endpointUrlFor(profile.providerLabel, profile.name)
+            val isMcp = com.jestk.browser.ai.AiReliabilityCore.isMcpEndpoint(endpointUrl)
             Text(
                 text = maskedToken,
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
@@ -162,11 +164,50 @@ internal fun SettingsAiConnectorCard(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                text = stringResource(R.string.ai_connector_last_used_format, lastUsedText),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            if (!isRevoked) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                ) {
+                    Text(
+                        text = stringResource(
+                            if (isMcp) R.string.ai_connector_url_mcp_format else R.string.ai_connector_url_api_format,
+                            endpointUrl,
+                        ),
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(
+                        onClick = { copyText(context, "NavAI URL", endpointUrl) },
+                        modifier = Modifier.size(28.dp),
+                    ) {
+                        Icon(
+                            Icons.Default.ContentCopy,
+                            contentDescription = stringResource(R.string.ai_connector_copy_url),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(15.dp),
+                        )
+                    }
+                }
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = stringResource(R.string.ai_connector_last_used_format, lastUsedText),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = stringResource(R.string.ai_connector_calls_format, profile.callCount),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
 
             Spacer(modifier = Modifier.height(4.dp))
 

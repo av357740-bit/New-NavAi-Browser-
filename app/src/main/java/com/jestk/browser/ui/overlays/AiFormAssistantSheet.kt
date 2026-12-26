@@ -86,15 +86,15 @@ fun AiFormAssistantSheet(
     val context = LocalContext.current
     val connectors by AiConnectorStore.connectors.collectAsStateWithLifecycle()
     val sessionState by AiConnectorStore.sessionState.collectAsStateWithLifecycle()
-    val verifiedKeys by AiConnectorStore.verifiedConnectorKeys.collectAsStateWithLifecycle()
     val isConnectorMode by AiConnectorStore.isConnectorMode.collectAsStateWithLifecycle()
     val isRunActive by AiActionBannerController.isRunActive.collectAsStateWithLifecycle()
     val isSensitive = remember(url, isIncognito) {
         SensitiveDomainGuard.isSensitive(url, isIncognito)
     }
-    // Show ONLY connectors that are actually live-connected and have started working.
-    val paired = remember(connectors, sessionState, verifiedKeys) {
-        connectors.filter { AiConnectorStore.isConnectorConnectedAndWorking(it, sessionState, verifiedKeys) }
+    // Show all non-revoked paired connectors with honest live/connecting/standby status.
+    val paired = remember(connectors) {
+        connectors.filter { it.state != com.jestk.browser.ai.AiConnectorLifecycleState.REVOKED }
+            .sortedWith(compareByDescending<AiConnectorProfile> { it.isActive }.thenByDescending { it.enabled })
     }
     val showStopButton = isConnectorMode ||
         isRunActive ||

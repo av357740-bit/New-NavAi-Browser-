@@ -34,6 +34,15 @@ object AiResumeChangeChecker {
     @Volatile
     private var snapshotAtPause: PausePageSnapshot? = null
 
+    @Volatile
+    private var pendingResumeDiff: String? = null
+
+    fun consumePendingDiff(): String? {
+        val value = pendingResumeDiff
+        pendingResumeDiff = null
+        return value
+    }
+
     private const val READ_FIELDS_JS = """
         (function(){
           var map={};
@@ -53,7 +62,24 @@ object AiResumeChangeChecker {
 
     fun capturePauseSnapshot() {
         val tab = AiBrowserBridge.activeTab() ?: return
-        val wv = AiBrowserBridge.webViewFor(tab.id) ?: return
+        val wv = AiBrowserBridge.webViewFor(tab.id)
+        if (wv == null) {
+            val geckoUrl = AiBrowserBridge.geckoControllerFor(tab.id)?.currentUrl?.value.orEmpty().ifBlank { tab.url }
+            snapshotAtPause = PausePageSnapshot(tabId = tab.id, url = geckoUrl, fields = emptyMap(), textHash = tab.title.hashCode())
+            scope.launch {
+                val res = AiGeckoBridgeHost.sendDomAction(tab.id, "page_summary", JSONObject().put("maxTextLength", 4000))
+                res.getOrNull()?.let { raw ->
+                    val obj = runCatching { JSONObject(raw) }.getOrNull() ?: return@let
+                    snapshotAtPause = PausePageSnapshot(
+                        tabId = tab.id,
+                        url = obj.optString("url").ifBlank { geckoUrl },
+                        fields = emptyMap(),
+                        textHash = obj.optInt("length", obj.optString("text").length),
+                    )
+                }
+            }
+            return
+        }
         runOnMain {
             wv.evaluateJavascript(READ_FIELDS_JS) { raw ->
                 val obj = runCatching { JSONObject(cleanJs(raw)) }.getOrNull() ?: return@evaluateJavascript
@@ -71,12 +97,23 @@ object AiResumeChangeChecker {
         val before = snapshotAtPause
         snapshotAtPause = null
         val tab = AiBrowserBridge.activeTab()
-        val wv = tab?.let { AiBrowserBridge.webViewFor(it.id) }
-        if (before == null || tab == null || wv == null) {
+        if (before == null || tab == null) {
             onResult?.invoke(null)
             return
         }
         AiStepStatusController.updateStep("resume-check", AiStepLabelTable.labelFor("resume-check"))
+        val wv = AiBrowserBridge.webViewFor(tab.id)
+        if (wv == null) {
+            val afterUrl = AiBrowserBridge.geckoControllerFor(tab.id)?.currentUrl?.value.orEmpty().ifBlank { tab.url }
+            val urlChanged = afterUrl != before.url && afterUrl.isNotBlank()
+            val summary = if (urlChanged) "Page changed · पेज बदला, आपकी जाँच" else null
+            if (summary != null) {
+                pendingResumeDiff = "URL changed from ${before.url} to $afterUrl"
+                _lastSummary.value = summary
+            }
+            onResult?.invoke(summary)
+            return
+        }
         runOnMain {
             wv.evaluateJavascript(READ_FIELDS_JS) { raw ->
                 val obj = runCatching { JSONObject(cleanJs(raw)) }.getOrNull()
@@ -91,19 +128,23 @@ object AiResumeChangeChecker {
                     .map { it.key }
                 val urlChanged = afterUrl != before.url && afterUrl.isNotBlank()
                 val summary = when {
-                    urlChanged ->
-                        "Page badal gaya — aapki permission le rahe"
+                    urlChanged -> "Page changed · पेज बदला"
                     changedKeys.isNotEmpty() -> {
                         val preview = changedKeys.take(2).joinToString(", ")
-                        "Aapne $preview badla — aapki value rakhi gayi"
+                        "Edited: $preview · बदलाव सुरक्षित"
                     }
                     else -> null
+                }
+                if (urlChanged) {
+                    pendingResumeDiff = "URL changed from ${before.url} to $afterUrl"
+                } else if (changedKeys.isNotEmpty()) {
+                    pendingResumeDiff = "Owner edited fields during pause: ${changedKeys.joinToString(", ")}"
                 }
                 _lastSummary.value = summary
                 if (urlChanged) {
                     scope.launch {
                         val answer = AiQuestionController.ask(
-                            question = "Page changed while paused. How should NavAI continue?",
+                            question = "Page changed while paused · पॉज़ के दौरान पेज बदल गया। How should NavAI continue?",
                             suggestions = listOf("Continue here", "Go back", "Pause here"),
                             placeholder = "Type your choice…",
                         )

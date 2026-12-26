@@ -469,7 +469,7 @@ private fun BoxScope.JestkAiOverlays(
             .align(Alignment.TopCenter)
             .statusBarsPadding(),
     )
-    AiPauseOverlay(modifier = Modifier.fillMaxSize())
+    AiPauseOverlay(isVisible = !uiState.isSettingsVisible, modifier = Modifier.fillMaxSize())
     AiQuestionDialog()
     JsDialogHost()
     val isAiSheetVisible by AiConnectorStore.isSheetVisible.collectAsStateWithLifecycle()

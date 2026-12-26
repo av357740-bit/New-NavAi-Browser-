@@ -26,7 +26,8 @@ internal object AiConnectorPersistence {
                     .put("state", item.state.tag)
                     .put("lastUsedAtMs", item.lastUsedAtMs ?: -1L)
                     .put("enabled", item.enabled && item.state != AiConnectorLifecycleState.REVOKED)
-                    .put("isActive", item.isActive && item.state != AiConnectorLifecycleState.REVOKED),
+                    .put("isActive", item.isActive && item.state != AiConnectorLifecycleState.REVOKED)
+                    .put("callCount", item.callCount.coerceAtLeast(0L)),
             )
         }
         return arr.toString()
@@ -46,6 +47,7 @@ internal object AiConnectorPersistence {
                     val name = obj.optString("name", "Connector")
                     val provider = obj.optString("providerLabel", "Custom AI")
                     val bridgeId = obj.optString("bridgeConnectorId").ifBlank { null }
+                    val callCount = obj.optLong("callCount", 0L).coerceAtLeast(0L)
 
                     val isHashRevoked = rawToken.isNotBlank() &&
                         revokedHashes.contains(AiDeviceKeyStore.hashToken(rawToken))
@@ -62,6 +64,7 @@ internal object AiConnectorPersistence {
                                 lastUsedAtMs = used,
                                 enabled = false,
                                 isActive = false,
+                                callCount = callCount,
                             ),
                         )
                         continue
@@ -79,6 +82,7 @@ internal object AiConnectorPersistence {
                             lastUsedAtMs = used,
                             enabled = obj.optBoolean("enabled", true),
                             isActive = obj.optBoolean("isActive", false),
+                            callCount = callCount,
                         ),
                     )
                 }
