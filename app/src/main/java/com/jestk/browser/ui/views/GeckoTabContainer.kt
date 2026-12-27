@@ -286,6 +286,23 @@ internal fun GeckoTabContainer(
     }
 
     LaunchedEffect(controller, tabId, webViewPool) {
+        fun dispatchDownload(event: BrowserTabEvent.DownloadRequested) {
+            if (event.url.isBlank()) return
+            val referer = controller.currentUrl.value
+                ?.takeIf { it.isNotBlank() && !it.equals("about:blank", ignoreCase = true) }
+                ?: currentTargetUrl.value.takeIf { it.isNotBlank() && !it.equals("about:blank", ignoreCase = true) }
+            val userAgent = event.userAgent?.takeIf { it.isNotBlank() }
+            webViewPool.downloads.handleDownload(
+                url = event.url,
+                userAgent = userAgent,
+                contentDisposition = event.contentDisposition,
+                mimeType = event.mimeType,
+                contentLength = event.contentLength,
+                webView = null,
+                referer = referer,
+            )
+        }
+        com.jestk.browser.engine.gecko.GeckoDownloadBridge.drainPending(tabId).forEach(::dispatchDownload)
         controller.events.collect { event ->
             if (shouldReleaseGeckoFirstPaint(event)) {
                 webViewPool.markFirstPaint(tabId)
@@ -309,6 +326,7 @@ internal fun GeckoTabContainer(
                     if (event.url.isNotBlank()) {
                         currentOnEvent.value(BrowserUiEvent.OpenNewTab(url = event.url))
                     }
+                is BrowserTabEvent.DownloadRequested -> dispatchDownload(event)
                 is BrowserTabEvent.FullscreenChanged ->
                     currentOnEvent.value(SetPageFullscreen(event.isFullscreen))
                 else -> Unit

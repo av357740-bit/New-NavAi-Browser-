@@ -28,6 +28,31 @@ data class DecodedDataDownload(
 object GeckoDownloadBridge {
     const val DEFAULT_MAX_DATA_URI_BYTES = 25 * 1024 * 1024
     private const val FALLBACK_FILENAME = "download"
+    private const val MAX_PENDING_PER_TAB = 10
+    private val pendingByTab = java.util.concurrent.ConcurrentHashMap<String, ArrayDeque<BrowserTabEvent.DownloadRequested>>()
+
+    /** Buffers a download event emitted before the tab's UI collector attached. */
+    fun enqueuePending(tabId: String, event: BrowserTabEvent.DownloadRequested) {
+        if (event.url.isBlank()) return
+        synchronized(pendingByTab) {
+            val queue = pendingByTab.getOrPut(tabId) { ArrayDeque() }
+            while (queue.size >= MAX_PENDING_PER_TAB) queue.removeFirst()
+            queue.addLast(event)
+        }
+    }
+
+    /** Returns and removes any buffered download events for [tabId] in arrival order. */
+    fun drainPending(tabId: String): List<BrowserTabEvent.DownloadRequested> {
+        synchronized(pendingByTab) {
+            val queue = pendingByTab.remove(tabId) ?: return emptyList()
+            return queue.toList()
+        }
+    }
+
+    /** Clears buffered download events when a tab is closed. */
+    fun clearPending(tabId: String) {
+        synchronized(pendingByTab) { pendingByTab.remove(tabId) }
+    }
 
     fun classifyUri(uri: String?): DownloadUriKind {
         val lower = uri?.trim()?.lowercase(Locale.US).orEmpty()
