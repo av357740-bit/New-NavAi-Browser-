@@ -1,0 +1,190 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!-- ===== ClassMate alarm engine (TASK 3) ===== -->
+    <!-- Android 13+: the user must allow notifications, otherwise nothing rings. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Exact alarms: standard user-consented SCHEDULE_EXACT_ALARM (Play Protect safe). -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- Put every alarm back on the queue after a restart / app update. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Show the alarm over the lock screen where the platform allows it. -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+    <!-- Android 11+ (API 30+ / targetSdk 34): Required so external http/https links resolve to the default browser -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="http" />
+        </intent>
+    </queries>
+
+    <application
+        android:name=".StudyTrackerApp"
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.StudyTracker">
+
+        <!-- ===== Study Tracker WebApp Shell (slim, Play Protect hardened) ===== -->
+        <activity
+            android:name=".WebAppActivity"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:launchMode="singleTop"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:theme="@style/Theme.StudyTracker">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- ===== Widget-settings screen (URL + sync key shown read-only,
+             widget transparency, add-widget buttons) =====
+             NOTE: this is NOT a launcher entry. It is opened from the web app's
+             own "Widget Settings" button (custom scheme stwidget://settings),
+             which WebAppActivity intercepts, so the app appears only ONCE in the
+             app drawer, as "Study Tracker". The intent-filter below makes the
+             stwidget scheme resolvable to this activity as well. -->
+        <activity
+            android:name=".SettingsActivity"
+            android:exported="true"
+            android:label="@string/settings_short">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="stwidget" />
+            </intent-filter>
+        </activity>
+
+        <!-- ===== ClassMate alarm screen: full screen, over the lock screen,
+             NOT a launcher entry (the app still shows exactly one icon). ===== -->
+        <activity
+            android:name=".AlarmActivity"
+            android:exported="false"
+            android:label="@string/alarm_ringing"
+            android:launchMode="singleTop"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:theme="@style/Theme.StudyTracker.Alarm" />
+
+        <!-- ===== ClassMate alarm engine (TASK 3) ===== -->
+        <!-- Fires for one reminder: shows the notification and re-schedules. -->
+        <receiver android:name=".ReminderReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="com.studytracker.app.ACTION_REMINDER_FIRE" />
+                <action android:name="com.studytracker.app.ACTION_PRE_ALARM" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Snooze (5/10/15/30 min) and Dismiss from the notification. -->
+        <receiver android:name=".AlarmActionReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="com.studytracker.app.ACTION_REMINDER_SNOOZE" />
+                <action android:name="com.studytracker.app.ACTION_REMINDER_DISMISS" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Restores every alarm after a reboot or an app update. -->
+        <receiver
+            android:name=".BootReceiver"
+            android:exported="true"
+            android:directBootAware="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- ===== Smart Notifications periodic background watcher ===== -->
+        <receiver android:name=".SmartNotifReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="com.studytracker.app.ACTION_SMART_NOTIF_TICK" />
+                <action android:name="com.studytracker.app.ACTION_SMART_NOTIF_TEST" />
+                <action android:name="com.studytracker.app.ACTION_MIDNIGHT_WIDGET_REFRESH" />
+            </intent-filter>
+        </receiver>
+
+        <!-- ===== Widget refresh receiver (refresh icon tap) ===== -->
+        <receiver android:name=".RefreshReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="com.studytracker.app.ACTION_REFRESH" />
+            </intent-filter>
+        </receiver>
+
+        <!-- ===== Supplies the scrolling rows inside each widget ===== -->
+        <service
+            android:name=".WidgetListService"
+            android:permission="android.permission.BIND_REMOTEVIEWS"
+            android:exported="false" />
+
+        <!-- ===== Widget tick-box receiver (mark task complete) ===== -->
+        <receiver android:name=".TaskActionReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="com.studytracker.app.ACTION_TICK" />
+            </intent-filter>
+        </receiver>
+
+        <!-- ===== Nine home-screen widgets ===== -->
+        <receiver android:name=".DayWidgetProvider" android:exported="true" android:label="@string/w_day">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_day_info" />
+        </receiver>
+        <receiver android:name=".ExamWidgetProvider" android:exported="true" android:label="@string/w_exam">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_exam_info" />
+        </receiver>
+        <receiver android:name=".RecruitWidgetProvider" android:exported="true" android:label="@string/w_recruit">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_recruit_info" />
+        </receiver>
+        <receiver android:name=".OtherTasksWidgetProvider" android:exported="true" android:label="@string/w_other">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_other_info" />
+        </receiver>
+        <receiver android:name=".ProgressWidgetProvider" android:exported="true" android:label="@string/w_progress">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_progress_info" />
+        </receiver>
+        <receiver android:name=".TodayWidgetProvider" android:exported="true" android:label="@string/w_today">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_today_info" />
+        </receiver>
+        <receiver android:name=".TodayTaskWidgetProvider" android:exported="true" android:label="@string/w_todaytask">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_todaytask_info" />
+        </receiver>
+        <receiver android:name=".ClockWidgetProvider" android:exported="true" android:label="@string/w_clock">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_clock_info" />
+        </receiver>
+        <receiver android:name=".CurrentAffairsWidgetProvider" android:exported="true" android:label="@string/w_current_affairs">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_current_affairs_info" />
+        </receiver>
+
+    </application>
+</manifest>

@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Study Tracker</string>
+    <string name="settings_short">Widget Settings</string>
+    <string name="settings_title">Study Tracker - Widget Settings</string>
+    <string name="lbl_url">App URL (your website)</string>
+    <string name="lbl_key">Sync key</string>
+    <string name="lbl_opacity">Widget transparency</string>
+    <string name="btn_save">Save</string>
+    <string name="btn_refresh">Save &amp; refresh now</string>
+    <string name="w_day">Day</string>
+    <string name="w_exam">Upcoming Exam</string>
+    <string name="w_recruit">Selected Recruitment</string>
+    <string name="w_other">Other Tasks</string>
+    <string name="w_progress">Progress</string>
+    <string name="w_today">Today\'s Plan</string>
+    <string name="w_todaytask">Today\'s Task</string>
+    <string name="w_clock">Clock &amp; Next Alarm</string>
+    <string name="w_current_affairs">Today\'s Current Affairs</string>
+    <string name="launch_url">https://prstudytracker.ai.studio/#home</string>
+    <string name="cd_settings">Widget settings</string>
+    <string name="btn_refresh_only">Refresh widgets now</string>
+    <string name="lbl_status">Last sync: not synced yet - today\'s tasks found: 0</string>
+
+    <!-- Widget settings: the URL and sync key are filled in automatically and
+         shown read-only, so the user never types anything. -->
+    <string name="lbl_url_auto">App URL (filled automatically)</string>
+    <string name="lbl_key_auto">Sync key (filled automatically)</string>
+    <string name="sync_key_missing">Open the app and sign in once</string>
+    <string name="lbl_add_widgets">Widgets (Add, Text &amp; Bullet Settings)</string>
+    <string name="lbl_widget_resize_tip">Tip: Long-press any widget on your home screen to freely resize its width &amp; height. Customize global or per-widget Text Size and Bullet Shape/Size below.</string>
+    <string name="lbl_card_density">Widget card spacing</string>
+    <string name="density_compact">Compact</string>
+    <string name="density_normal">Normal</string>
+    <string name="density_large">Large</string>
+    <string name="btn_reset_all_text_sizes">Reset all widget text &amp; bullet styles</string>
+    <string name="btn_add_widget">Add</string>
+    <string name="pin_unsupported">Your launcher does not support adding widgets directly. Long-press the home screen, open Widgets, then choose Study Tracker.</string>
+    <string name="pin_failed">Could not add the widget automatically. Long-press the home screen and add it from Widgets.</string>
+
+    <!-- Repair / self-heal control: fixes the common broken states automatically
+         (re-reads the sync key, clears bad cached data, redraws all widgets). -->
+    <string name="btn_repair">Repair widgets</string>
+    <string name="lbl_repair_help">Fixes common problems automatically: re-reads your sync key, clears bad cached data and redraws all widgets.</string>
+    <string name="repair_running">Repairing widgets...</string>
+    <string name="repair_done">Widgets repaired</string>
+    <string name="repair_no_key">Widgets redrawn. The sync key is still missing - open the app and sign in once.</string>
+    <!-- ================= ClassMate alarms (native alarm engine) ================= -->
+    <string name="alarm_section_title">ClassMate alarms</string>
+    <string name="alarm_status_loading">Checking alarm status...</string>
+    <string name="alarm_section_help">Reminders ring as a real phone alarm, even when this app is closed. Three things only you can allow - the app cannot allow them for you.</string>
+    <string name="btn_allow_notifications">1. Allow notifications</string>
+    <string name="btn_allow_exact">2. Allow Alarms &amp; reminders</string>
+    <string name="btn_battery_unrestricted">3. Set battery to Unrestricted</string>
+    <string name="btn_test_alarm">Ring a test alarm in 10 seconds</string>
+    <string name="btn_alarm_refresh_status">Refresh alarm status</string>
+    <string name="alarm_guide_title">Step by step (Vivo / Android 15)</string>
+    <string name="alarm_guide_steps">1. ALLOW NOTIFICATIONS\nSettings &gt; Apps &gt; Study Tracker &gt; Notifications &gt; turn on &quot;Allow notifications&quot;. On the same screen open &quot;Lock screen notifications&quot; and choose &quot;Show content&quot; so the alarm is visible on the lock screen.\nFastest way: tap button 1 above.\n\n2. ALLOW &quot;ALARMS &amp; REMINDERS&quot; (exact alarms)\nSettings &gt; Apps &gt; Study Tracker &gt; Special app access &gt; Alarms &amp; reminders &gt; turn ON &quot;Allow setting alarms and reminders&quot;.\nOn Vivo (Funtouch / OriginOS) the same switch is also under: Settings &gt; More settings &gt; Permission manager &gt; Special permissions &gt; Alarms &amp; reminders.\nFastest way: tap button 2 above.\n\n3. SET BATTERY TO UNRESTRICTED\nSettings &gt; Battery &gt; Background power consumption management &gt; Study Tracker &gt; choose &quot;No restrictions&quot;.\nOn Vivo also do these two: Settings &gt; Battery &gt; High background power consumption &gt; Study Tracker &gt; turn the restriction OFF, and i Manager &gt; App manager &gt; Autostart &gt; turn Study Tracker ON.\nFastest way: tap button 3 above.\n\nAfter all three, come back here and tap &quot;Ring a test alarm in 10 seconds&quot;, then close the app. It should ring like a normal phone alarm.</string>
+    <string name="alarm_guide_footnote">If &quot;Alarms &amp; reminders&quot; is not allowed, the app still rings, but Android may delay the reminder by a few minutes. The status above always tells you the truth.</string>
+    <string name="toast_test_alarm_set">Test alarm set - close the app and wait 10 seconds.</string>
+    <string name="toast_test_alarm_failed">Could not set the test alarm. Allow notifications and Alarms &amp; reminders first.</string>
+    <string name="toast_notifications_requested">Answer the system question to allow notifications.</string>
+    <string name="toast_alarm_status_updated">Alarm status updated.</string>
+
+    <!-- Full-screen alarm screen + notification actions -->
+    <string name="alarm_ringing">ClassMate reminder</string>
+    <string name="alarm_default_title">ClassMate reminder</string>
+    <string name="btn_snooze5">Snooze 5 minutes</string>
+    <string name="btn_snooze10">Snooze 10 minutes</string>
+    <string name="btn_snooze15">Snooze 15 minutes</string>
+    <string name="btn_snooze30">Snooze 30 minutes</string>
+    <string name="btn_dismiss">Dismiss</string>
+    <string name="swipe_snooze">← Zzz Snooze</string>
+    <string name="swipe_dismiss">Dismiss →</string>
+    <string name="swipe_hint">Swipe left to snooze · Swipe right to dismiss</string>
+</resources>
