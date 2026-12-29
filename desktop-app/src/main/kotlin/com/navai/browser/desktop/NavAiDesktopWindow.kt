@@ -10,6 +10,8 @@ import java.awt.Font
 import java.awt.Toolkit
 import java.awt.event.ActionEvent
 import java.awt.event.KeyEvent
+import java.awt.event.WindowAdapter
+import java.awt.event.WindowEvent
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
@@ -35,10 +37,12 @@ import javax.swing.event.HyperlinkEvent
 /**
  * Lightweight pure-JDK 17 desktop browser window (`javax.swing`, 0 MB extra dependencies).
  * Connects directly to [DesktopShellState], [DesktopEnginePool], [DesktopSplitLayout],
- * [DesktopBookmarkStore], [DesktopHistoryStore], [DesktopDownloadQueue], and [DesktopWorkspaceStore].
+ * [DesktopBookmarkStore], [DesktopHistoryStore], [DesktopDownloadQueue], [DesktopWorkspaceStore],
+ * [DesktopLibraryPersistence], and [DesktopChromiumLauncher].
  */
 class NavAiDesktopWindow(
     private val engineProfile: DesktopEngineProfile = DesktopEngineProfile.WEBVIEW2_LIGHTWEIGHT,
+    private val persistence: DesktopLibraryPersistence = DesktopLibraryPersistence(),
 ) : JFrame("NavAI Browser Desktop") {
 
     private val enginePool = DesktopEnginePool(profile = engineProfile)
@@ -48,12 +52,16 @@ class NavAiDesktopWindow(
     private val workspaces = DesktopWorkspaceStore()
     private var shellState = DesktopShellState()
     private var splitLayout = DesktopSplitLayout()
+    private var darkMode = false
 
     private val httpClient: HttpClient = HttpClient.newBuilder()
         .followRedirects(HttpClient.Redirect.NORMAL)
         .connectTimeout(Duration.ofSeconds(12))
         .build()
 
+    private val topChrome = JPanel(BorderLayout())
+    private val toolbarRow = JPanel(BorderLayout(6, 0))
+    private val statusBar = JPanel(BorderLayout())
     private val tabBar = JPanel(FlowLayout(FlowLayout.LEFT, 4, 4))
     private val addressField = JTextField()
     private val viewportHost = JPanel(BorderLayout())
@@ -68,21 +76,15 @@ class NavAiDesktopWindow(
         size = Dimension(1280, 800)
         setLocationRelativeTo(null)
 
-        val topChrome = JPanel(BorderLayout()).apply {
-            background = Color(0xF1, 0xF5, 0xF9)
-            border = BorderFactory.createMatteBorder(0, 0, 1, 0, Color(0xCB, 0xD5, 0xE1))
+        restorePersistedLibrary()
+
+        topChrome.apply {
             add(tabBar, BorderLayout.NORTH)
             add(buildToolbar(), BorderLayout.SOUTH)
         }
 
-        val statusBar = JPanel(BorderLayout()).apply {
-            background = Color(0xF8, 0xFA, 0xFC)
-            border = BorderFactory.createCompoundBorder(
-                BorderFactory.createMatteBorder(1, 0, 0, 0, Color(0xE2, 0xE8, 0xF0)),
-                BorderFactory.createEmptyBorder(4, 10, 4, 10),
-            )
+        statusBar.apply {
             statusLabel.font = Font(Font.SANS_SERIF, Font.PLAIN, 11)
-            statusLabel.foreground = Color(0x47, 0x55, 0x69)
             add(statusLabel, BorderLayout.WEST)
         }
 
@@ -91,13 +93,62 @@ class NavAiDesktopWindow(
         add(viewportHost, BorderLayout.CENTER)
         add(statusBar, BorderLayout.SOUTH)
 
+        addWindowListener(object : WindowAdapter() {
+            override fun windowClosing(e: WindowEvent?) {
+                persistLibrary()
+            }
+        })
+
+        applyThemeColors()
         installShortcuts()
         openNewTab(DesktopUrlResolver.HOME_URI)
     }
 
+    private fun restorePersistedLibrary() {
+        val snapshot = persistence.load()
+        darkMode = snapshot.darkMode
+        snapshot.bookmarks.forEach { bookmarks.add(it.url, it.title, it.folder) }
+        snapshot.history.asReversed().forEach {
+            history.recordVisit(it.url, it.title, isIncognito = false)
+        }
+    }
+
+    private fun persistLibrary() {
+        persistence.save(
+            bookmarks = bookmarks.search(""),
+            history = history.all(),
+            darkMode = darkMode,
+        )
+    }
+
+    private fun applyThemeColors() {
+        val chromeBg = if (darkMode) Color(0x0F, 0x17, 0x2A) else Color(0xF1, 0xF5, 0xF9)
+        val barBg = if (darkMode) Color(0x1E, 0x29, 0x3B) else Color.WHITE
+        val statusBg = if (darkMode) Color(0x0F, 0x17, 0x2A) else Color(0xF8, 0xFA, 0xFC)
+        val borderCol = if (darkMode) Color(0x33, 0x41, 0x55) else Color(0xCB, 0xD5, 0xE1)
+        val fg = if (darkMode) Color(0xE2, 0xE8, 0xF0) else Color(0x47, 0x55, 0x69)
+
+        topChrome.background = chromeBg
+        topChrome.border = BorderFactory.createMatteBorder(0, 0, 1, 0, borderCol)
+        tabBar.background = chromeBg
+        toolbarRow.background = barBg
+        statusBar.background = statusBg
+        statusBar.border = BorderFactory.createCompoundBorder(
+            BorderFactory.createMatteBorder(1, 0, 0, 0, borderCol),
+            BorderFactory.createEmptyBorder(4, 10, 4, 10),
+        )
+        statusLabel.foreground = fg
+        addressField.background = if (darkMode) Color(0x0F, 0x17, 0x2A) else Color.WHITE
+        addressField.foreground = if (darkMode) Color(0xF8, 0xFA, 0xFC) else Color(0x0F, 0x17, 0x2A)
+        addressField.caretColor = addressField.foreground
+        addressField.border = BorderFactory.createCompoundBorder(
+            BorderFactory.createLineBorder(borderCol, 1, true),
+            BorderFactory.createEmptyBorder(5, 10, 5, 10),
+        )
+    }
+
     private fun buildToolbar(): JPanel {
-        val row = JPanel(BorderLayout(6, 0)).apply {
-            background = Color.WHITE
+        val row = toolbarRow.apply {
             border = BorderFactory.createEmptyBorder(6, 8, 6, 8)
         }
         val navButtons = JPanel(FlowLayout(FlowLayout.LEFT, 4, 0)).apply {
@@ -115,17 +166,15 @@ class NavAiDesktopWindow(
         }
         addressField.apply {
             font = Font(Font.SANS_SERIF, Font.PLAIN, 13)
-            border = BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(Color(0xCB, 0xD5, 0xE1), 1, true),
-                BorderFactory.createEmptyBorder(5, 10, 5, 10),
-            )
             addActionListener { navigateActiveTab(text) }
         }
         val rightButtons = JPanel(FlowLayout(FlowLayout.RIGHT, 4, 0)).apply {
             isOpaque = false
-            add(compactButton("★", "Bookmark current page") { bookmarkActiveTab() })
+            add(compactButton("★", "Bookmark current page (Ctrl+D)") { bookmarkActiveTab() })
+            add(compactButton("App", "Open current site in native Edge/Chrome App Mode") { openInNativeChromium() })
             add(compactButton("Split", "Toggle 2-pane split view") { toggleSplitView() })
-            add(compactButton("Library", "Bookmarks, History & Downloads") { showLibraryDialog() })
+            add(compactButton("Library", "Bookmarks, History & Downloads (Ctrl+H)") { showLibraryDialog() })
+            add(compactButton("Theme", "Toggle Dark / Light theme") { toggleTheme() })
             add(compactButton("Ext", "Extensions info") { showExtensionsDialog() })
         }
         row.add(navButtons, BorderLayout.WEST)
@@ -167,6 +216,12 @@ class NavAiDesktopWindow(
         }
         bindShortcut(root, KeyStroke.getKeyStroke(KeyEvent.VK_R, mod), "reloadTab") {
             reloadActiveTab()
+        }
+        bindShortcut(root, KeyStroke.getKeyStroke(KeyEvent.VK_D, mod), "bookmarkTab") {
+            bookmarkActiveTab()
+        }
+        bindShortcut(root, KeyStroke.getKeyStroke(KeyEvent.VK_H, mod), "openLibrary") {
+            showLibraryDialog()
         }
         bindShortcut(root, KeyStroke.getKeyStroke(KeyEvent.VK_TAB, mod), "nextTab") {
             shellState = shellState.applyShortcut(DesktopShortcut.NEXT_TAB)
@@ -295,15 +350,39 @@ class NavAiDesktopWindow(
         if (active.url == DesktopUrlResolver.HOME_URI) return
         val saved = bookmarks.add(active.url, active.title)
         if (saved != null) {
+            persistLibrary()
             statusLabel.text = "Bookmarked: ${saved.title}"
         }
+    }
+
+    private fun openInNativeChromium() {
+        val active = shellState.activeTab ?: return
+        val targetUrl = if (active.url == DesktopUrlResolver.HOME_URI) "https://duckduckgo.com" else active.url
+        val launched = DesktopChromiumLauncher.launch(targetUrl)
+        if (!launched) {
+            JOptionPane.showMessageDialog(
+                this,
+                "Could not find Microsoft Edge or Google Chrome on this PC.\nInstall Edge or Chrome to open heavy JS sites in full App Mode.",
+                "Native App Mode",
+                JOptionPane.INFORMATION_MESSAGE,
+            )
+        } else {
+            statusLabel.text = "Opened in native Chromium App Mode: $targetUrl"
+        }
+    }
+
+    private fun toggleTheme() {
+        darkMode = !darkMode
+        applyThemeColors()
+        persistLibrary()
+        syncUi()
     }
 
     private fun toggleSplitView() {
         splitLayout = if (splitLayout.mode == DesktopSplitMode.DUAL) {
             splitLayout.closeToSingle()
         } else {
-            val first = shellState.activeTabId ?: return
+            val first = shellState.activeTabId
             if (shellState.tabs.size < 2) {
                 openNewTab(DesktopUrlResolver.HOME_URI)
             }
